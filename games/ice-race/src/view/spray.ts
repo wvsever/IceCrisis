@@ -31,6 +31,17 @@ export class Spray extends EngineSpray {
   }
   /** Goes to a course, once there is something to draw with. */
   enter(renderer: WebGPURenderer, still: Still, webgpu: boolean, course: Course) { this.course = course; this.renderer = renderer; this.under(renderer, webgpu, { map: still.shadows.depthTexture!, matrix: still.aim(renderer)[0], high: 0.75 }, course.sea); }
+  /**
+   * A boat that comes down on the water from `high` metres. The hull pushes the water out to both sides, low and wide, and it flies along with the boat.
+   * So it stands beside the boat as two wings, and neither hides the boat nor flies into the camera behind it.
+   */
+  land(x: number, z: number, yaw: number, vx: number, vz: number, high: number) {
+    const s = Math.sin(yaw), c = Math.cos(yaw), hard = Math.min(high, 3), y = this.level(x, z), out = 3 + hard * 1.9,
+      wing = { x: x + s * 0.9, y: y + 0.05, z: z + c * 0.9, floor: y, mx: vx, mz: vz, carry: 0.84, ax: -s * 2.6, az: -c * 2.6, ox: -c * out, oz: s * out, apart: 1.3, wide: 0.2 };
+    this.jet({ ...wing, kind: DROP, count: 90 + hard * 420, up: 1.7 + hard * 0.95, loose: 1.3, size: 0.036, life: 0.65 + hard * 0.16 });
+    this.jet({ ...wing, kind: SHEET, count: 5 + hard * 9, up: 1 + hard * 0.7, loose: 0.7, size: 0.17 + hard * 0.05, life: 0.34 + hard * 0.05 });
+    this.jet({ ...wing, kind: MIST, count: hard * 3, up: 0.6 + hard * 0.3, carry: 0.55, loose: 0.7, size: 0.45 + hard * 0.1, life: 1.3 });
+  }
   /** What a boat throws up while it drives, each frame. */
   boat(b: Stir, seconds: number, eye: { x: number; z: number }) {
     const { x, y, z, vx, vz, speed, slip, boost } = b; if (speed < 5 || Math.hypot(x - eye.x, z - eye.z) > FAR) return;

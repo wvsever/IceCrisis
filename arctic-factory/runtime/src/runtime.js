@@ -5,7 +5,7 @@ import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { BackendError, gpuIdle, startRenderer } from './backend.js';
 import { normalizeLighting, exposureFromEv100 } from './lighting.js';
 import { readContent } from './content.js';
-import { chooseReviewLevel, distanceToBox, summarizeLods, TERRAIN_REVIEW_MAX_ERROR_PIXELS } from './lod.js';
+import { chooseReviewLevel, distanceToBox, summarizeLods, TERRAIN_REVIEW_MAX_ERROR_PIXELS, reviewLodChoice } from './lod.js';
 import { createNoiseTexture, createWaveTexture } from './noise.js';
 import { STRUCTURE_MATERIAL } from './structure.js';
 import { createSun, shadowReceiver } from './shadows.js';
@@ -142,13 +142,16 @@ export async function createRuntime(pkg, options) {
     };
 
     /** Picks every instance's level for a camera by its descriptor policy. Same camera and viewport, same answer. */
-    const chooseLods = spec => instances.map(({ instance, levels, box, scale }) => {
+    const chooseLods = spec => {
+      if (options.reviewLod && instances.filter(({instance}) => instance.id === options.reviewLod.instance).length !== 1) throw Error('review-lod instance must exist exactly once');
+      return instances.map(({ instance, levels, box, scale }) => {
       const distance = distanceToBox(spec.position, box.min.toArray(), box.max.toArray());
-      const choice = chooseReviewLevel(instance.assetId, instance.lodPolicy, [...levels].map(([lod, l]) => ({ lod, geometricErrorMetres: l.error * scale })),
-        { distance, verticalFovDegrees: spec.verticalFovDegrees, viewportHeight: height * (options.dpr ?? 1), pixelThreshold });
+      const errors = [...levels].map(([lod, l]) => ({ lod, geometricErrorMetres: l.error * scale }));
+      const view = { distance, verticalFovDegrees: spec.verticalFovDegrees, viewportHeight: height * (options.dpr ?? 1), pixelThreshold };
+      const choice = reviewLodChoice(options.reviewLod, instance.id, errors, view, chooseReviewLevel(instance.assetId, instance.lodPolicy, errors, view));
       if (!levels.has(choice.lod)) throw new Error(`Instance ${instance.id}: no lod${choice.lod}`);
       return { id: instance.id, node: instance.node, ...choice, distanceMetres: Math.round(distance * 100) / 100 };
-    });
+    }); };
 
     const runtime = {
       renderer, scene, camera, backend,
@@ -214,7 +217,7 @@ export async function createRuntime(pkg, options) {
       report() {
         return {
           state, backend, waterOpticalProfile, shoreFoamProfile, reflectionProfile, cloudModel, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, lampExposure: exposureFromEv100(current.profile.lampExposureEv100), sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
-          lod: { method: 'scene descriptor policy per instance; terrain review refines by actual screen-space error', pixelThreshold, terrainReviewMaxErrorPixels: TERRAIN_REVIEW_MAX_ERROR_PIXELS, summary: summarizeLods(current.lods), instances: current.lods },
+          lod: { reviewOverride: options.reviewLod ?? null, method: 'scene descriptor policy per instance; terrain review refines by actual screen-space error', pixelThreshold, terrainReviewMaxErrorPixels: TERRAIN_REVIEW_MAX_ERROR_PIXELS, summary: summarizeLods(current.lods), instances: current.lods },
           localFixtures: { method: 'photographic yard and entrance spill spotlights', castShadows: false, lights: yardPlan },
           reflection: { method: 'planar mirror pass', size: [water.reflectionTarget.width, water.reflectionTarget.height] },
           shadows: { method: 'fitted cascades', cascades: 4, mapSize: shadowMapSize,

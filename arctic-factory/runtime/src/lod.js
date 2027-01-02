@@ -78,3 +78,18 @@ export function summarizeLods(choices) {
   }
   return summary;
 }
+
+// Isolated review override only; never change descriptor policies or game selection.
+export function parseReviewLod(value) {
+  if (value == null) return null;
+  const m = /^([A-Za-z0-9][A-Za-z0-9_.:/-]{0,127})=([0-9]|[1-9][0-9])$/.exec(value);
+  if (!m) throw Error('review-lod must be INSTANCE=LEVEL');
+  return { instance: m[1], level: Number(m[2]) };
+}
+export function reviewLodChoice(override, instanceId, levels, view, choice) {
+  if (!override || override.instance !== instanceId) return choice;
+  const level = levels.find(l => l.lod === override.level);
+  if (!level) throw Error('Instance '+instanceId+': unavailable review lod'+override.level);
+  return {...choice, lod: level.lod, policy: 'review-override',
+    projectedErrorPixels: Math.round(100*projectedErrorPixels(level.geometricErrorMetres,view.distance,view.verticalFovDegrees,view.viewportHeight))/100};
+}

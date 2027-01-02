@@ -6,6 +6,7 @@
 import { mkdirSync } from 'node:fs';
 import { bot } from '../tests/bot.ts';
 import { courseOf } from '../src/sim/courses.ts';
+import { decode } from '../src/sim/race.ts';
 import { launch, listen, options, seen, serve, witness } from './browser.mjs';
 import { courses } from './views.mjs';
 
@@ -20,7 +21,7 @@ const shot = (page, name) => page.screenshot({ path: `${folder}/${name}.png` });
 const open = async (url, name) => {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   listen(page, (p) => problems.push(`${name}: ${p}`)); await witness(page);
-  await page.exposeFunction('bot', (b, side) => bot(courseOf(course), b, side)); await page.goto(url); return page;
+  await page.exposeFunction('bot', (b, side) => decode(bot(courseOf(course), b, side))); await page.goto(url); return page;
 };
 const enter = async (page, name) => { await page.fill('#name', name); await page.click('#join'); await page.waitForSelector('#lobby:not([hidden])'); };
 /** Presses the keys of the game in the page, from what its own copy of the race says. */
@@ -28,8 +29,8 @@ const autopilot = (page, line) => page.evaluate((side) => {
   const { iceRace } = window, held = new Set(), key = (code, on) => { if (on === held.has(code)) return; if (on) held.add(code); else held.delete(code); dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, cancelable: true })); };
   setInterval(async () => {
     const p = iceRace.pilot, b = p?.race?.boats[p.mine]; if (!b) return;
-    const control = await window.bot({ ...b }, side);
-    key('KeyW', control % 9 > 5); key('KeyE', control >= 18); key('KeyA', control % 3 === 0); key('KeyD', control % 3 === 2);
+    const { gas, wheel, boost } = await window.bot({ ...b }, side);
+    key('KeyW', gas > 0); key('KeyE', boost); key('KeyA', wheel < 0); key('KeyD', wheel > 0);
   }, 30);
 }, line);
 

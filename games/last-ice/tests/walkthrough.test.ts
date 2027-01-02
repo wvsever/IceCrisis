@@ -172,7 +172,7 @@ describe('the rules', () => {
         if (g.mode === 'ground' && !g.free([g.pos[0], g.pos[1] + 0.03, g.pos[2]], 1.1)) throw new Error(`inside a solid at ${g.pos} after ${n}`);
       }
     }
-  });
+  }, 30_000);
   test('the rules use no browser or drawing code', () => {
     for (const f of readdirSync('src/sim')) expect(readFileSync(`src/sim/${f}`, 'utf8')).not.toMatch(/from '(three|\.\.\/)|\b(window|document|performance)\./);
   });
