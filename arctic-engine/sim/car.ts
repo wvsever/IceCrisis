@@ -128,7 +128,8 @@ export function drive(spec: CarSpec, c: Car, controls: Controls, ground: Pick<Gr
   const own = Math.max(0, turns * ratio * (30 / Math.PI)), slipping = Math.max(own, spec.idle + gas * (back || c.gear === 1 ? 2600 : 600)); c.rpm += (Math.min(slipping, spec.redline + 300) - c.rpm) * Math.min(1, 14 * dt);
   c.shift = Math.max(0, c.shift - dt);
   // By the speed over the ground as well, or wheels that spin on ice would go through all gears.
-  if (!back && !c.shift && c.air < 0.1) { const real = (Math.max(0, ahead0) / radius) * ratio * (30 / Math.PI), next = spec.gears[c.gear], lower = spec.gears[c.gear - 2]; if (next && own > spec.redline * 0.95 && real > spec.redline * 0.55) { c.gear++; c.shift = 0.12; } else if (lower && (own < 3300 || real < 1300) && real * (lower / spec.gears[c.gear - 1]!) < spec.redline * 0.78) { c.gear--; c.shift = 0.1; } }
+  // And what is right for the gear above is not at once right for the one below, or a car that spins its wheels changes up and down all the time.
+  if (!back && !c.shift && c.air < 0.1) { const real = (Math.max(0, ahead0) / radius) * ratio * (30 / Math.PI), next = spec.gears[c.gear], lower = spec.gears[c.gear - 2]; if (next && own > spec.redline * 0.95 && real > spec.redline * 0.5) { c.gear++; c.shift = 0.12; } else if (lower && (own < 3300 || real < 1300) && real * (lower / spec.gears[c.gear - 1]!) < spec.redline * 0.42) { c.gear--; c.shift = 0.1; } }
   const crank = c.shift ? 0 : gas > 0 ? pull(spec, Math.max(c.rpm, spec.idle)) * gas * (1 - c.harm.engine) : -Math.min(60, own * 0.012), even = (crank * ratio * 0.88) / 4, rearward = spec.rearward ?? 0.5, torques = [even * 2 * (1 - rearward), even * 2 * rearward] as const, coupled = 1 - Math.abs(2 * rearward - 1);
 
   const was = { vx: c.vx, vz: c.vz }, h = dt / PARTS; c.hit = c.bang = 0; const flew = c.air;
