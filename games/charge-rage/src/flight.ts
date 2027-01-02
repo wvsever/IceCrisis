@@ -1,4 +1,4 @@
-/** The way of the camera from the roof of the office, over the bear that cooks on the terrace, to its place behind the truck. Pure. */
+/** The way of the camera from the roof of the office, over the bears that cook on the terrace, to its place behind the truck. Pure. */
 import { LEVEL } from './sim/yard.ts';
 
 export type Spot = readonly [number, number, number];

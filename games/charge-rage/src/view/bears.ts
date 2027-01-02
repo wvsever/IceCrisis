@@ -1,7 +1,7 @@
 /**
- * The two polar bears, both upright and both only for the eye. One sits at the wheel of the open truck, leans into every slide and looks where the truck goes or back
+ * The polar bears, all upright and all only for the eye. One sits at the wheel of the open truck, leans into every slide and looks where the truck goes or back
  * at whoever watches. The other cooks
- * on the terrace, in the hat of a chef, and walks between its crates, its table and the green egg.
+ * on the terrace, in the hat of a chef, and walks between its crates, its table and the green egg. Two smaller ones help it: one cuts carrots, one stirs the soup.
  */
 import { BoxGeometry, BufferAttribute, type BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, MathUtils, Mesh, MeshStandardMaterial, Quaternion, SkinnedMesh, SphereGeometry, Vector2, Vector3, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -16,7 +16,7 @@ import { Mover } from '../../../../arctic-engine/creatures/mover.ts';
 import { Reach } from '../../../../arctic-engine/creatures/reach.ts';
 import { scarf } from '../../../../arctic-engine/creatures/scarf.ts';
 import { newWalker } from '../../../../arctic-engine/sim/walker.ts';
-import { CRATE, GRATE, PLATES, TABLE, meal, type Meal } from '../sim/meal.ts';
+import { CRATE, GRATE, help, HELPERS, type Job, PLATES, POT, TABLE, meal, type Meal } from '../sim/meal.ts';
 import { EGG } from '../sim/yard.ts';
 import { RIM } from './truck.ts';
 
@@ -71,18 +71,20 @@ function trout(material: MeshStandardMaterial) {
 /** The cook, and what it works with. Everything stands in the world, on the terrace. */
 export class Cook {
   readonly root = new Group(); private readonly bear: Chef; private readonly fish = trout(plain(0xffffff, 0.35)); private readonly full = [0, 1, 2].map(() => trout(plain(DONE.getHex(), 0.5))); private readonly was = new Vector3(); private readonly where = new Vector3(); private place = ''; private moved = 9; private time = 0; private stare = 0;
-  private readonly lying: Group[];
+  private readonly lying: Group[]; private readonly helpers: Helper[]; private turn = 0;
   constructor(model: Model) {
+    this.helpers = [new Helper(model, 'cut', 1.55), new Helper(model, 'stir', 1.6)]; this.root.add(...this.helpers.map((h) => h.root), ...kitchen());
     this.bear = new Chef(model); this.root.add(this.bear.root, this.fish, ...this.full); const blue = new MeshStandardMaterial({ vertexColors: true, roughness: 0.2, side: DoubleSide }), board = new Mesh(new BoxGeometry(0.62, 0.03, 0.4).translate(TABLE.x - 0.1, y + TABLE.high + 0.015, TABLE.z + 0.2), plain(0xa9783f)); board.receiveShadow = board.castShadow = true; this.root.add(board);
     this.full.forEach((f, n) => { const p = plate(n), dish = new Mesh(mergeGeometries([glazed(new LatheGeometry([[0, 0], [0.1, 0], [0.165, 0.024], [0.172, 0.03]].map(([r, h]) => new Vector2(r, h)), 40), 0x27639a), glazed(new LatheGeometry([[0.172, 0.03], [0.158, 0.029]].map(([r, h]) => new Vector2(r, h)), 40), 0x1d4f86), glazed(new LatheGeometry([[0.158, 0.029], [0.112, 0.01], [0, 0.008]].map(([r, h]) => new Vector2(r, h)), 40), 0xf1efe8)])!.translate(p.x, p.y - 0.033, p.z), blue); dish.castShadow = dish.receiveShadow = true; f.position.copy(p); f.rotation.y = Math.PI / 2 + 0.3; this.root.add(dish); });
     for (const [x, z, turn] of [[-0.12, -0.08, 0.3], [0.1, -0.12, -0.4], [-0.05, 0.12, 1.2], [-0.2, 0.1, 2]] as const) { const f = trout(plain(RAW.getHex(), 0.35)); f.position.set(CRATE.x + x, y + CRATE.high - 0.05, CRATE.z + z); f.rotation.y = turn; this.root.add(f); }
     this.lying = this.bear.tools.map((tool, n) => { const copy = tool.clone(); copy.position.fromArray(([[TABLE.x - 0.58, y + TABLE.high + 0.02, TABLE.z + 0.2], [TABLE.x - 0.58, y + TABLE.high + 0.01, TABLE.z - 0.1], [EGG[0] + 0.6, y + 0.82, EGG[2]]] as const)[n]! as unknown as number[]); copy.rotation.set(0, n === 2 ? 0.2 : Math.PI, 0); copy.scale.setScalar(1.8); this.root.add(copy); return copy; });
   }
-  /** Goes to this moment of its work, for tests and pictures. */ skip(to: number, truck: Vector3) { this.time = to - 1.5; for (let n = 0; n < 30; n++) this.update(truck, false, 0.05); }
-  /** It minds its work, and now and then looks up at the truck; for a good donut at once. */
-  update(truck: Vector3, good: boolean, seconds: number) {
+  /** Goes to this moment of its work, for tests and pictures. */ skip(to: number, truck: Vector3) { this.time = to - 1.5; for (let n = 0; n < 30; n++) this.update(truck, false, 0.05, 0); }
+  /** It minds its work, and now and then looks up at the truck; for a good donut at once. `far`: how far away whoever watches is; from afar the helpers move in every other picture. */
+  update(truck: Vector3, good: boolean, seconds: number, far: number) {
     this.time += seconds; this.stare = good ? 2.5 : Math.max(0, this.stare - seconds); const { bear, fish, where, time } = this, now = meal(time), held = ['knife', 'salt', 'slice'].indexOf(now.holds ?? ''); bear.tools.forEach((t, n) => { t.visible = n === held; }); this.lying.forEach((t, n) => { t.visible = n !== held; });
     bear.work(now, truck, this.stare > 0, this.time, seconds);
+    this.turn = far > 18 ? 1 - this.turn : -1; this.helpers.forEach((h, n) => { h.late += seconds; if (this.turn < 0 || this.turn === n) { h.assist(truck, this.stare > 0, this.time, h.late); h.late = 0; } });
     // The fish goes to its next place in a third of a second. On the grill it is turned over once, high up.
     if (now.fish !== this.place) { this.was.copy(fish.position); this.moved = this.place ? 0 : 9; this.place = now.fish; } this.moved += seconds;
     const wide = Math.atan2(Math.cos(now.yaw), -Math.sin(now.yaw)), toss = now.task === 'grill' ? (now.done - 0.5) / 0.07 : -1; fish.rotation.set(0, 0, 0);
@@ -93,7 +95,7 @@ export class Cook {
 }
 class Chef extends Upright {
   private readonly aim = new Vector3(); private readonly left = new Vector3(); private readonly right = new Vector3(); private hold = 1; private readonly tongue: Object3D; private readonly jaw: Object3D;
-  constructor(model: Model) { super(model, 1.8, 0.98, false); this.tongue = this.joint('tongue'); this.jaw = this.joint('jaw'); }
+  constructor(model: Model, size = 1.8) { super(model, size, 0.98, false); this.tongue = this.joint('tongue'); this.jaw = this.joint('jaw'); }
   protected override dress() {
     // The hat stands straight up between the ears.
     const head = this.joint('head'), l = this.joint('ear.L').getWorldPosition(new Vector3()), r = this.joint('ear.R').getWorldPosition(new Vector3()), hat = new Group(), puffs = [0, 1, 2, 3, 4, 5].map((n) => new SphereGeometry(0.062, 14, 10).translate(Math.cos((n / 6) * Math.PI * 2) * 0.06, 0.165, Math.sin((n / 6) * Math.PI * 2) * 0.06));
@@ -117,6 +119,27 @@ class Chef extends Upright {
     else { hold = 0; aim.set(now.x + Math.sin(now.yaw) * 6, y + 0.9 + now.up * 0.6, now.z + Math.cos(now.yaw) * 6); tilt = 0; }
     if (stare && task !== 'walk') aim.copy(truck); this.hold = damp(this.hold, hold, 7, seconds); this.pose({ tilt, turn, aim, left, right, points, hold: this.hold, up: now.up, way: now.way, speed: now.speed }, seconds);
   }
+}
+/** One that helps the cook. It faces the office, so that its face is seen from the roof. */
+class Helper extends Chef {
+  /** Seconds since it last moved. */ late = 0; private readonly job: Job; private readonly to = new Vector3(); private readonly a = new Vector3(); private readonly b = new Vector3();
+  constructor(model: Model, job: Job, size: number) { super(model, size); this.job = job; const [x, z] = HELPERS[job]; this.root.position.set(x, y + 0.03, z); this.tools.forEach((t, n) => { t.visible = n === (job === 'cut' ? 0 : 3); }); }
+  protected override dress() {
+    super.dress(); const slice = this.tools[2]!, ladle = new Group().copy(slice, false), steel = plain(0xb9bec2, 0.35, 1); ladle.add(new Mesh(bar(0.009, 0.36, 0.12), plain(0x6a4426)), new Mesh(new SphereGeometry(0.045, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).translate(0, 0.01, 0.33), steel)); ladle.traverse((m) => { m.castShadow = true; }); slice.parent!.add(ladle); this.tools.push(ladle);
+  }
+  assist(truck: Vector3, stare: boolean, time: number, seconds: number) {
+    const { job, to, a, b } = this, { works, up } = help(job, time); this.time = time + (job === 'cut' ? 1.7 : 3.9); const t = this.time;
+    if (job === 'cut') { to.copy(CUTS).setY(CUTS.y + up * 0.9); to.z += up * 3; a.copy(CUTS).add(rim.set(0.15, 0.05, -0.03)); b.copy(CUTS).add(rim.set(-0.1 + Math.sin(t * 0.8) * 0.06, 0.1 + wave(t * 13) * 0.13 * works + up * 0.06, -0.04)); }
+    else { const round = t * 2.3; to.set(POT.x, y + POT.high + up * 0.35, POT.z); a.set(POT.x + POT.r + 0.05, y + POT.high + 0.02, POT.z - 0.1); b.set(POT.x + Math.cos(round) * 0.09 * works, y + POT.high + 0.24 + up * 0.28, POT.z - 0.17 + Math.sin(round) * 0.08 * works - up * 0.12); }
+    if (stare) to.copy(truck); this.pose({ tilt: Math.sin(t * 2.1) * 0.03 + (job === 'cut' ? 0.2 : 0.05) * works, turn: Math.sin(t * 0.7) * 0.05, aim: to, left: a, right: b, points: paws.set(0, -0.6, 0.8) }, seconds);
+  }
+}
+/** The middle of the board with carrots. */ const CUTS = new Vector3(TABLE.x - 0.4, y + TABLE.high + 0.05, TABLE.z - 0.32);
+/** What the helpers work with: a small board, carrots, and an iron pot of soup on three legs. */
+function kitchen(): Mesh[] {
+  const at = (g: BufferGeometry) => g.translate(CUTS.x, CUTS.y - 0.05, CUTS.z), carrot = (x: number, z: number, way: number) => at(new CylinderGeometry(0.008, 0.022, 0.17, 10).rotateX(Math.PI / 2).rotateY(way).translate(x, 0.047, z)), slices = Array.from({ length: 9 }, (_, n) => at(new CylinderGeometry(0.02, 0.02, 0.01, 10).translate(-0.2 + (n % 5) * 0.034, 0.031, 0.02 + Math.floor(n / 5) * 0.045 + (n % 2) * 0.012)));
+  const legs = [0, 1, 2].map((n) => { const a = (n / 3) * Math.PI * 2 + 0.5; return new CylinderGeometry(0.014, 0.014, 0.62, 8).translate(POT.x + Math.cos(a) * 0.19, y + 0.31, POT.z + Math.sin(a) * 0.19); }), { r, high } = POT, pot = new LatheGeometry(([[0, -0.28], [r * 0.7, -0.27], [r * 0.98, -0.2], [r, -0.06], [r * 0.95, 0], [r * 0.88, 0], [r * 0.9, -0.1], [0, -0.1]] as const).map(([x, h]) => new Vector2(x, h)), 32).translate(POT.x, y + high, POT.z), iron = plain(0x17191b, 0.55, 0.4); iron.side = DoubleSide;
+  const all = [new Mesh(at(new BoxGeometry(0.5, 0.026, 0.27).translate(0, 0.013, 0)), plain(0xc79a5c)), new Mesh(mergeGeometries([carrot(0.1, -0.02, 1.3), carrot(0.19, 0.07, 1.1), ...slices])!, plain(0xf07a12, 0.55)), new Mesh(mergeGeometries([...legs, pot])!, iron), new Mesh(new CylinderGeometry(r * 0.9, r * 0.9, 0.01, 28).translate(POT.x, y + high - 0.05, POT.z), plain(0xd9822b, 0.25))]; for (const m of all) m.castShadow = m.receiveShadow = true; return all;
 }
 /** Red and white, in knitted ribs: the brightest thing in the yard. */
 function knitted() {
