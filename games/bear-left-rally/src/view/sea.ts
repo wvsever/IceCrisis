@@ -17,7 +17,7 @@ import { lace as laceOf, mirrorsLikeWater, roughWater, seenSlope, tilted, windWa
 import { waveTexture } from '../../../../arctic-engine/water/water-waves.ts';
 import { cellAt, crests, disc, trainsAt } from '../../../../arctic-engine/water/wave-trains.ts';
 import type { Stage } from '../sim/stage.ts';
-import { FERRIES, Ferries, HALF, type Ship } from './ferry.ts';
+import { FERRIES, Ferries, FJORD, HALF, type Ship } from './ferry.ts';
 import { FLATTENS, LEFT, OFFING, Shore } from './shore.ts';
 
 type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Float = Node<'float'>;
@@ -34,7 +34,7 @@ export class Sea {
   readonly root = new Group(); readonly shore: Shore; readonly ferries: Ferries;
   private readonly time = uniform(0); private readonly water: Mesh; private readonly picture = waveTexture(); private readonly spray: Spray; private readonly ships = Array.from({ length: FERRIES }, () => new Vector4(0, 1e6, 0, 1)); private readonly was: Float32Array; private readonly seed: Float32Array; private clock = NaN;
   constructor(renderer: WebGPURenderer, stage: Stage, whole: boolean, dark: number) {
-    const shore = this.shore = new Shore(stage, whole); this.ferries = new Ferries(dark); this.was = new Float32Array(shore.rocks.length).fill(NaN); this.seed = Float32Array.from(shore.rocks, (_, n) => Math.abs(Math.sin(n * 127.1) * 43758.5) % 1);
+    const shore = this.shore = new Shore(stage, whole); this.ferries = new Ferries(dark, stage.hills?.fjord ? FJORD : undefined); this.was = new Float32Array(shore.rocks.length).fill(NaN); this.seed = Float32Array.from(shore.rocks, (_, n) => Math.abs(Math.sin(n * 127.1) * 43758.5) % 1);
     const water = this.water = new Mesh(disc(REACH), this.material()); water.rotation.x = -Math.PI / 2; water.frustumCulled = false; water.receiveShadow = true; water.renderOrder = 5; water.name = 'open sea';
     const { time } = this; this.spray = new Spray({ wind: [5.5, 0.8], time, torn: slopeOf(NOISE), lit: litDrop, shade: SHADE, shown: (light) => shownOf(light).mul(NOW.air) as Vec3 });
     this.spray.level = (x, z) => this.high(x, z); this.spray.open = (x, z) => shore.much(x, z); this.spray.under(renderer, (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true, null, SWELL);
@@ -47,7 +47,7 @@ export class Sea {
     const { time, picture, shore } = this, m = new MeshStandardNodeMaterial({ color: 0x0a252c, roughness: 0.13, metalness: 0 }); m.name = 'Open sea'; mirrorsLikeWater(m);
     const trains = trainsAt(SWELL, time), ships = uniformArray<'vec4'>(this.ships, 'vec4');
     /** Metres to the land, share of the swell, and depth. Beyond the map the sea is open. */
-    const land = (p: Vec2) => { const at = p.sub(vec2(shore.x, shore.z)).div(vec2(shore.w, shore.h)).toVar(), side = at.sub(0.5).abs(), on = smoothstep(0.485, 0.499, max(side.x, side.y)).oneMinus(); return mix(vec3(OFFING, 1, 9), texture(shore.map, at).level(float(0)).xyz, on) as unknown as Vec3; };
+    const land = (p: Vec2) => { const at = p.sub(vec2(shore.x, shore.z)).div(vec2(shore.w, shore.h)).toVar(), side = at.sub(0.5).abs(), on = smoothstep(0.485, 0.499, max(side.x, side.y)).oneMinus(); return mix(vec3(OFFING, shore.open, 9), texture(shore.map, at).level(float(0)).xyz, on) as unknown as Vec3; };
     const open = (l: Vec3) => l.y.mul(mix(float(LEFT), float(1), smoothstep(...FLATTENS, l.x))) as Float;
     const foam = property('float', 'seaFoam') as unknown as Float & { assign(v: unknown): void }, wave = property('vec3', 'seaWave') as unknown as Vec3 & { assign(v: unknown): void }, tilt = property('vec2', 'seaTilt') as unknown as Vec2 & { assign(v: unknown): void }, rough = property('float', 'seaRough') as unknown as Float & { assign(v: unknown): void };
     m.positionNode = Fn(() => { const p = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz.toVar(), l = land(p).toVar(); return positionGeometry.add(vec3(0, 0, trains(p, cellAt(length(positionGeometry.xy))).x.mul(open(l)))); })();

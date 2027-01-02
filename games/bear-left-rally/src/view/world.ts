@@ -66,7 +66,7 @@ export class World {
 
   private async build(camera: PerspectiveCamera, given: OpenLandscape | null, note: (text: string) => void) {
     // The islands of the Factory lie on the same numbers as the stage, so its rock takes over where the snow of the road ends. The other hills are of the game alone.
-    const openLand = given && (await holds(this.stage.id)) ? given : null, at = ORIGINS[this.stage.id] ?? FJORD, islands = !!this.stage.hills?.ocean, { scene, sun, renderer, stage, light } = this, night = light.night.much > 0, webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
+    const openLand = given && (await holds(this.stage.id)) ? given : null, at = ORIGINS[this.stage.id] ?? FJORD, islands = !!this.stage.hills?.ocean && !this.stage.hills.fjord, { scene, sun, renderer, stage, light } = this, night = light.night.much > 0, webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
     useLight(light); scene.fogNode = finished(); sight.land = true; camera.layers.enable(FINE);
     this.sky = skyMaterial(renderer, { shown: shownOf, ...(night ? { night, aurora: { ...AURORA, from: SIDE } } : {}) }); this.dome = new Mesh(new SphereGeometry(900, 48, 32), this.sky.material); this.dome.scale.setScalar(16); this.dome.frustumCulled = false; this.dome.renderOrder = 9; scene.add(this.dome);
     this.sphere = new SkyAround(renderer, light, { night }); scene.environment = this.sphere.texture; scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;

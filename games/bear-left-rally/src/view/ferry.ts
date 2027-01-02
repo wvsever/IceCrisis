@@ -15,6 +15,8 @@ import { flag } from './norway.ts';
 /** They keep to the right of the way, by so many metres. */ const RIGHT = 24;
 /** The way through the islands: in from the sea, past the high bridge, and out again around the skerries. `tests/atlantic.test.ts` says whether it is free. */
 export const WAY = roadOf([[-420, 3600], [-330, 2400], [-275, 1500], [-275, 900], [-290, 520], [-215, 260], [-165, 90], [-240, -90], [-400, -210], [-500, -380], [-545, -760], [-545, -1500], [-500, -2400], [-560, -3600]]);
+/** The same along the fjord of Vallavik, under its bridge. */
+export const FJORD = roadOf([[-1500, -700], [-900, -640], [-450, -585], [0, -575], [450, -560], [900, -610], [1500, -720]]);
 /** Where a ferry is and the way it heads, one long. */ export interface Ship { x: number; z: number; fx: number; fz: number }
 
 const NAVY = 0x0c2146, WHITE = 0xd9dddd, RUBBER = 0x14171a, RED = 0x6b1d18, GREEN = 0x1f4f3a, ORANGE = 0xb5301a, DARK = 0x10171b, GREY = 0x8b9396, DECK = 3.4, ROOF = 12.2;
@@ -77,15 +79,16 @@ export function ferry() {
 
 export class Ferries {
   readonly root = new Group(); readonly ships: Ship[] = Array.from({ length: FERRIES }, () => ({ x: 0, z: 0, fx: 0, fz: 1 }));
-  private readonly bodies: Group[]; private readonly shapes = ferry(); private readonly skin = new MeshStandardMaterial({ vertexColors: true, roughness: 0.42 }); private readonly panes = glazing('dark'); private readonly cloth = flag();
-  constructor(dark: number) {
+  private readonly way: typeof WAY; private readonly bodies: Group[]; private readonly shapes = ferry(); private readonly skin = new MeshStandardMaterial({ vertexColors: true, roughness: 0.42 }); private readonly panes = glazing('dark'); private readonly cloth = flag();
+  constructor(dark: number, way = WAY) {
+    this.way = way;
     // At dusk the saloon is lit.
     this.panes.emissive.setHex(0xffc27a); this.panes.emissiveIntensity = 0.04 + 1.1 * dark; const waves = new PlaneGeometry(2.4, 1.75, 12, 1).translate(1.2, 0, 0), p = waves.attributes.position!; for (let k = 0; k < p.count; k++) p.setZ(k, Math.sin(p.getX(k) * 3.4) * 0.1 * p.getX(k)); waves.computeVertexNormals();
     this.bodies = this.ships.map(() => { const g = new Group(); g.name = 'ferry'; g.add(new Mesh(this.shapes.paint, this.skin), new Mesh(this.shapes.glass, this.panes)); for (const e of [-1, 1]) { const f = new Mesh(waves, this.cloth); f.position.set(0.4, 24.2, e * 22); f.rotation.y = Math.PI / 2; g.add(f); } this.root.add(g); return g; });
   }
   /** `high`: height of the water at a place. They turn back at the ends of their way, far out at sea, and have a bow there as well. */
   update(time: number, high: (x: number, z: number) => number) {
-    const { length } = WAY; this.ships.forEach((s, n) => {
+    const { way: WAY } = this, { length } = WAY; this.ships.forEach((s, n) => {
       const round = (((time * SPEED + [0.36, 1.43, 0.85][n]! * length) % (2 * length)) + 2 * length) % (2 * length), there = round < length, p = WAY.pointAt(there ? round : 2 * length - round), way = there ? 1 : -1, fx = p.tx * way, fz = p.tz * way, x = p.x - fz * RIGHT, z = p.z + fx * RIGHT; Object.assign(s, { x, z, fx, fz });
       // Long as it is, it feels only part of each wave.
       const fore = high(x + fx * 34, z + fz * 34), aft = high(x - fx * 34, z - fz * 34), left = high(x + fz * 7, z - fx * 7), right = high(x - fz * 7, z + fx * 7), b = this.bodies[n]!; b.position.set(x, (fore + aft + left + right) * 0.11, z); b.rotation.set(-Math.atan2((fore - aft) * 0.42, 68), Math.atan2(fx, fz), Math.atan2((left - right) * 0.2, 14), 'YXZ');
