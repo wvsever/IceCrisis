@@ -128,13 +128,16 @@ test('shared software WebGPU scene captures two cameras and rejects a failed swi
   });
 });
 
-test('experimental fjord optical profile is rendered and identified in capture receipts', { timeout: 300000 }, async () => {
+test('experimental fjord optical profile is rendered and identified in capture receipts', { timeout: 600000 }, async () => {
   const out = join(work, 'webgpu-optical-fjord');
-  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases', 'fjord-coast:clear-daylight', '--size', '320x180', '--water-optical-profile', 'fjord', '--no-build']), dist });
+  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases', 'fjord-coast:clear-daylight,fjord-waterline:clear-daylight', '--size', '320x180', '--water-optical-profile', 'fjord', '--reuse-scene', '--no-build']), dist });
   assert.equal(summary.passed, true);
   assert.equal(summary.waterOpticalProfile, 'fjord');
-  const record = JSON.parse(await readFile(join(out, 'fjord-coast--clear-daylight.json')));
-  assert.equal(record.receipt.waterOpticalProfile, 'fjord');
-  assert.equal(record.receipt.backend.actual, 'webgpu');
-  assert.deepEqual(record.problems, []);
+  for (const id of ['fjord-coast--clear-daylight', 'fjord-waterline--clear-daylight']) {
+    const record = JSON.parse(await readFile(join(out, id + '.json')));
+    assert.equal(record.receipt.waterOpticalProfile, 'fjord');
+    assert.equal(record.receipt.backend.actual, 'webgpu');
+    assert.deepEqual(record.problems, []);
+  }
+  assert.notEqual(summary.cases[0].imageSha256, summary.cases[1].imageSha256);
 });
