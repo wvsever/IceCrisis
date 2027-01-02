@@ -32,6 +32,7 @@ on:
       - 'arctic-factory/producer/af_producer/structures/landmark.py'
       - 'arctic-factory/producer/af_producer/structures/landmark_green.py'
       - 'arctic-factory/scenes/AF-LANDSCAPE-006.layout.json'
+      - 'arctic-factory/runtime/src/lighting.js'
       - 'arctic-factory/runtime/src/shadows.js'
       - 'arctic-factory/runtime/src/shadow-detail.js'
 permissions:
@@ -118,8 +119,15 @@ jobs:
         id: identity
         run: |
           set -euo pipefail
+          # Additional time-of-day views only when the lighting recipes change in a PR.
+          limit=11
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] && ! git diff --quiet '${{ github.event.pull_request.base.sha }}' "$HEAD_SHA" -- arctic-factory/runtime/src/lighting.js; then
+            CASE+=',office-front:sunrise,office-front:sunset,office-front:blue-hour,office-front:polar-night'
+            limit=15
+            echo "CASE=$CASE" >> "$GITHUB_ENV"
+          fi
           IFS=, read -ra views <<< "$CASE"
-          [[ "${#views[@]}" -ge 1 && "${#views[@]}" -le 11 ]]
+          [[ "${#views[@]}" -ge 1 && "${#views[@]}" -le "$limit" ]]
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then [[ "${#views[@]}" == 1 ]]; fi
           for view in "${views[@]}"; do
             case "$SCENE:$view" in

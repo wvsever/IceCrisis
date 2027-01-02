@@ -1,7 +1,7 @@
 // Analytic sky, height haze and sky-derived image-based lighting, all from one set of uniforms.
 import { Color, PMREMGenerator, Scene, Vector3 } from 'three/webgpu';
 import { Fn, cameraPosition, exp, float, max, mix, normalWorldGeometry, normalize, output, positionWorld, pow, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
-import { HAZE_SUNWARD, HORIZON_DECAY, exposureFromEv100, skyIlluminance, sunDirection } from './lighting.js';
+import { HAZE_SUNWARD, HORIZON_DECAY, exposureFromEv100, skyIlluminance, sunDirection, directSunLux, cloudRadiance } from './lighting.js';
 
 import { reflectedGroundRadiance } from './ground-light.js';
 import { cloudCoverageEdges } from './cloud-coverage.js';
@@ -76,10 +76,10 @@ export function createAtmosphere(noiseTexture) {
       const set = (node, v, k = e) => node.value.setRGB(v[0] * k, v[1] * k, v[2] * k);
       const dir = sunDirection(p.sun.azimuthDegrees, p.sun.elevationDegrees);
       u.sun.value.set(...dir);
-      const lux = p.sun.illuminanceLux * (dir[1] > 0 ? 1 : 0);
+      const lux = directSunLux(p);
       set(u.sunLight, p.sun.color.map(c => c * lux));
       set(u.zenith, p.sky.zenith); set(u.horizon, p.sky.horizon); set(u.sunward, p.sky.sunward);
-      set(u.cloud, p.sky.horizon.map((h, i) => (h * 0.4 + p.sky.sunward[i] * 0.6) * p.sky.cloudLuminance / Math.max(1, (p.sky.horizon[1] * 0.4 + p.sky.sunward[1] * 0.6))));
+      set(u.cloud, cloudRadiance(p));
       set(u.hazeTint, p.haze.tint, 1);
       u.cloudCover.value = p.sky.cloudCover; u.glow.value = p.sky.glow;
       const [edgeLow, edgeHigh] = cloudCoverageEdges(p.sky.cloudCover);
