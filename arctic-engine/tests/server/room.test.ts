@@ -32,6 +32,13 @@ describe('a room with courses', () => {
     expect(room.phase).toBe('results'); room.leave(b.id, b); room.tidy(Date.now() + 3000); expect(a.last('room').result).toEqual(['A', 'B', 'X', 'Y']); a.say({ t: 'bots', count: 0 }); a.say({ t: 'start' }); expect(room.phase).toBe('active'); expect(a.last('room').result).toBeNull();
   });
 });
+describe('a room where the host chooses what to play', () => {
+  it('waits for everyone to be ready, and starts what was chosen', () => {
+    const { room, starts } = game({ courses: undefined, choices: ['calm', 'storm'], usual: 0 }), a = new Person(room), b = new Person(room, 'B'); expect(a.last('room').course).toBe('calm');
+    b.say({ t: 'course', course: 'storm' }); a.say({ t: 'course', course: 'other' }); expect(room.course).toBe('calm'); a.say({ t: 'course', course: 'storm' }); expect(b.last('room').course).toBe('storm'); expect(b.last('room').players[1]!.ready).toBe(false);
+    a.say({ t: 'start' }); expect(room.phase).toBe('lobby'); b.say({ t: 'ready', on: true }); a.say({ t: 'start' }); expect(starts).toEqual([{ slots: [a.id, b.id], course: 'storm' }]); a.say({ t: 'course', course: 'calm' }); expect(room.course).toBe('storm');
+  });
+});
 describe('a room', () => {
   it('lets people keep their mark, and gives bots the others', () => {
     const { room } = game(), a = new Person(room), b = new Person(room, 'B'), marks = () => a.last('room').players.map((p) => p.mark); expect(marks()).toEqual([0, 1, 3, 2]);
