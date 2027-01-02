@@ -13,13 +13,15 @@ import { likeness, packed, paintable, undimmed } from './backdrop.ts';
 type Vec3 = Node<'vec3'>;
 /** What is dear to shade, by the name of its material, and how wide it has to be to count as land, metres. */
 const LAND = /^af-(rock|snow|glacial-ice)/, WIDE = 120;
+/** Rock that was set down on the land, such as boulders and the ground under a house. It is as dear at any width. */
+const PLACED = 'af-rock/placed';
 /** Metres along the side of a square that is drawn in full or not. */
 const SQUARE = 40;
 
-/** The land in `root`: the wide pieces, and the boulders and blocks of ice of which there are many. */
+/** The land in `root`: the wide pieces, what was set down on them, and the blocks of ice of which there are many. */
 export function landIn(root: Object3D): Mesh[] {
   const found: Mesh[] = [], box = new Box3(), size = new Vector3(); root.updateMatrixWorld(true);
-  root.traverse((o) => { if (!(o instanceof Mesh) || !LAND.test((o.material as Material).name)) return; if (o instanceof InstancedMesh) { found.push(o); return; } o.geometry.computeBoundingBox(); box.copy(o.geometry.boundingBox!).applyMatrix4(o.matrixWorld).getSize(size); if (Math.max(size.x, size.z) > WIDE) found.push(o); });
+  root.traverse((o) => { if (!(o instanceof Mesh) || !LAND.test((o.material as Material).name)) return; if (o instanceof InstancedMesh || (o.material as Material).name === PLACED) { found.push(o); return; } o.geometry.computeBoundingBox(); box.copy(o.geometry.boundingBox!).applyMatrix4(o.matrixWorld).getSize(size); if (Math.max(size.x, size.z) > WIDE) found.push(o); });
   return found;
 }
 
@@ -41,7 +43,7 @@ export function squares(geometry: BufferGeometry, place: Matrix4, size: number, 
 
 export interface NearLandOptions { /** Metres from the eye within which land is drawn in full. */ reach?: number; /** Metres along the side of a square. */ square?: number; /** The layer of what is drawn in full, which a mirror does not look at. */ layer?: number }
 /** A square of land, and the mesh that draws it once the eye has been near. */
-interface Lot { piece: Mesh; material: Material; start: number; count: number; box: Box3; mesh: Mesh | null; held: boolean }
+interface Lot { piece: Mesh; material: Material; order: number; start: number; count: number; box: Box3; mesh: Mesh | null; held: boolean }
 /** Metres: the side of the fields by which squares are found, how far ahead of `reach` a square is made ready, and how far past it it stays. */
 const FIELD = 200, AHEAD = 40, KEPT = 60, fieldAt = (x: number, z: number) => x * 65_536 + z;
 export class NearLand {
@@ -59,9 +61,9 @@ export class NearLand {
         const { geometry } = piece, rest = new InstancedMesh(geometry, worn, piece.count), all = Array.from({ length: piece.count }, (_, n) => { const place = new Matrix4(); piece.getMatrixAt(n, place); return { place, ball: (geometry.computeBoundingSphere(), geometry.boundingSphere!.clone()).applyMatrix4(place).applyMatrix4(piece.matrixWorld), close: null }; });
         rest.matrixAutoUpdate = false; rest.matrix.copy(piece.matrix); rest.renderOrder = 6; rest.frustumCulled = piece.frustumCulled = false; piece.layers.set(layer); piece.parent!.add(rest); this.many.push({ close: piece, rest, all }); continue;
       }
-      const { geometry, material } = piece, lots = squares(geometry, piece.matrixWorld, square);
+      const { geometry, material } = piece, whole = (material as Material).name === PLACED, order = Math.max(6, piece.renderOrder), lots = squares(geometry, piece.matrixWorld, whole ? Infinity : square);
       for (const { start, count, box } of lots) {
-        const lot: Lot = { piece, material: material as Material, start, count, box, mesh: null, held: false }, kind = `${(material as Material).uuid} ${piece.receiveShadow} ${Object.keys(geometry.attributes).join()}`; if (!this.kinds!.has(kind)) this.kinds!.set(kind, lot);
+        const lot: Lot = { piece, material: material as Material, order, start, count, box, mesh: null, held: false }, kind = `${(material as Material).uuid} ${piece.receiveShadow} ${Object.keys(geometry.attributes).join()}`; if (!this.kinds!.has(kind)) this.kinds!.set(kind, lot);
         for (let x = Math.floor(box.min.x / FIELD); x <= Math.floor(box.max.x / FIELD); x++) for (let z = Math.floor(box.min.z / FIELD); z <= Math.floor(box.max.z / FIELD); z++) { const field = this.fields.get(fieldAt(x, z)); if (field) field.push(lot); else this.fields.set(fieldAt(x, z), [lot]); }
       }
       // After everything that is solid, so what lies in front of it costs nothing here.
@@ -89,10 +91,10 @@ export class NearLand {
     return n;
   }
   /** A square shares the points and the index of its piece. */
-  private made({ piece, material, start, count, box }: Lot): Mesh {
+  private made({ piece, material, order, start, count, box }: Lot): Mesh {
     const { geometry } = piece, part = new BufferGeometry(); for (const name in geometry.attributes) part.setAttribute(name, geometry.attributes[name]!); part.setIndex(geometry.index); part.setDrawRange(start, count);
     part.boundingBox = box.clone().applyMatrix4(new Matrix4().copy(piece.matrixWorld).invert()); part.boundingSphere = part.boundingBox.getBoundingSphere(new Sphere());
-    const mesh = new Mesh(part, material); mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false; mesh.matrix.copy(piece.matrixWorld); mesh.matrixWorld.copy(piece.matrixWorld); mesh.receiveShadow = piece.receiveShadow; mesh.renderOrder = piece.renderOrder; mesh.layers.set(this.layer); return mesh;
+    const mesh = new Mesh(part, material); mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false; mesh.matrix.copy(piece.matrixWorld); mesh.matrixWorld.copy(piece.matrixWorld); mesh.receiveShadow = piece.receiveShadow; mesh.renderOrder = order; mesh.layers.set(this.layer); return mesh;
   }
 }
 
