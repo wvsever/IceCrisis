@@ -7,7 +7,7 @@ Used by Ice Race, Last Bear Standing and Arctic Rescue.
 - [`recipe.ts`](recipe.ts): `fromRecipe` makes a state of a light recipe in lux and cd/m², such as those of the Arctic Factory after its `normalizeLighting`. The engine does not import the factory; a game hands the recipe over.
 - [`light.ts`](light.ts): `useLight` turns a state on, and `NOW` has its values for materials. `DAYLIGHT` is for colours that were chosen by day.
 - [`sky.ts`](sky.ts), [`aurora.ts`](aurora.ts): the sky with clouds, stars and northern lights. It works out the light on its clouds in each picture, so the sun may move.
-- [`closing.ts`](closing.ts): cloud that closes in over it with the weather.
+- [`closing.ts`](closing.ts): cloud that closes in over it with the weather. `skyBehind` is that same sky as a colour, for mountains to fade into: with an even grey they would stand in a storm sky as pale shapes. The games on foot take it as `airBehind` from `client/weather.ts`.
 - [`around.ts`](around.ts): the light of the sky on everything, taken anew when the time of day has changed enough to show.
 - [`drift.ts`](drift.ts): shadows of clouds on the land.
 
