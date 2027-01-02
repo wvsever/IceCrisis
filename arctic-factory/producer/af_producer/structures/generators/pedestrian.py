@@ -64,7 +64,8 @@ def pedestrian(k, p, components, materials):
                                   (length / n - .004, .08, w), materials.deck.surface, tint,
                                   materials.deck.wear, along="z")
                     else:
-                        k.box((length / 2, -.04, 0), (length, .08, w), *materials.deck, along="z")
+                        k.box((length / 2, -.04, 0), (length, .08, w), *materials.deck, along="z",
+                              cell=1.0 if k.detail == 1 else None)
             for side in (-1, 1):
                 z = side * (w / 2 - .12)
                 k.beam((0, -.16, z), (run, rise - .16, z), .12, .20, *materials.framing)
