@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-KARTVERKET-VALLAVIK-001",
+  "title": "Roads, tunnels, kerbs and walls of the roundabout inside the mountain at Vallavik and the Hardanger Bridge (Fv572, Rv13), from the road register of Statens vegvesen, and the land, the fjord and the mountains around, from Kartverket's height models",
+  "sourceType": "external-dataset",
+  "provider": "Kartverket; Statens vegvesen",
+  "product": "National height model with a grid of 1 m, read as rasters: NHM_DTM_25832 (ground). National road database NVDB: road network, and object types 67 (tunnel tubes), 60 (bridges), 9 (kerbs), 49 (traffic islands) and 503 (paved areas behind the kerbs)",
+  "edition": "As served on 2 January 2027",
+  "itemId": "NHM_DTM_25832; NVDB road network, 67, 60, 9, 49 and 503 on FV572 and RV13 in municipalities 4618, 4619 and 4620",
+  "url": "https://hoydedata.no/arcgis/rest/services/NHM_DTM_25832/ImageServer",
+  "retrievedOn": "2027-01-02",
+  "artisticSource": false,
+  "geographicClaim": true,
+  "spatial": {
+    "crs": "EPSG:25832",
+    "extent": [
+      374897,
+      6701389,
+      386912,
+      6712909
+    ],
+    "verticalReference": "NN2000",
+    "resolutionMetres": 1,
+    "nodata": "none used: water is stored as 0"
+  },
+  "bytes": 476623,
+  "sha256": "532faf8057e1add841f2e3245ed3f0497d3ed321390eda791b0492124a9ced14",
+  "licence": {
+    "name": "CC BY",
+    "version": "4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Height data: © Kartverket, CC BY 4.0. Roads, tunnels and roundabout: Statens vegvesen (NVDB), NLOD. Changed: reduced and smoothed.",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": [
+      "Name Kartverket and Statens vegvesen with their licences (CC BY 4.0; NLOD 2.0, https://data.norge.no/nlod/en/2.0), and say that the data was changed."
+    ]
+  },
+  "accessRequirements": "None. Open services without an account. The game reads a copy of sources/measured/vallavik.json, which bytes and sha256 describe, and needs no network.",
+  "transformations": [
+    {
+      "tool": "sources/survey_vallavik.py",
+      "version": "1",
+      "description": "The line and height of the roads from the road register, joined by the right-hand lanes around the ring, smoothed, one station every 5 m. The kerbs, the small islands and the walls of the cavern from the register with fewer points, none of those left out farther than 0.12 m from the line. The ground averaged to a grid of 6 m in steps of 0.1 m, the mountains to one of 45 m in steps of 2 m. Not turned, one to one."
+    }
+  ],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "Norwegian roads workstream agent, not an owner decision",
+    "decidedOn": "2027-01-02",
+    "rationale": "data.norge.no lists the 1 m height data of Kartverket as CC BY 4.0 and the road database of Statens vegvesen as NLOD 2.0. Covers isolated DEV and TST work only. Check both licences again at the source before a release."
+  },
+  "limitations": [
+    "No height model sees into a mountain: inside it everything is from the road register.",
+    "The register has no height of the roof, no size of the pillar and no shape of the ring of lamps. They are not in this file.",
+    "The heights in the register jump by up to nine metres over 380 m of the old tunnel (metres 4076 to 4456 of Fv572). There the road goes evenly from one end to the other.",
+    "The models say nothing of the depth of the fjord."
+  ]
+}
