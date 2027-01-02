@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-35f4f32e-805d-4778-b097-2f82457874c2",
+  "sessionId": "afr22-composition-baseline",
+  "operation": "landscape.capture",
+  "baseCommit": "a13c2ac21df96e1d50d2b3daa40b108bac4392d1",
+  "createdAt": "2027-01-02T07:06:00Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-006",
+    "camera": "office-overview",
+    "lighting": "clear-daylight",
+    "backend": "webgpu"
+  }
+}
