@@ -57,7 +57,7 @@ The menu has a part **Try new graphics** with a box for each thing that is being
 
 | Flag | What it does |
 |---|---|
-| `steady` | Upscaling: draws 67% of the width and height (50% on a slow card) and builds the [whole picture from several](../../arctic-engine/picture/README.md#fewer-points-several-pictures-trial). WebGPU only |
+| `steady` | Upscaling: draws 77% of the width and height (50% on a slow card) and builds the [whole picture from several](../../arctic-engine/picture/README.md#fewer-points-several-pictures-trial). WebGPU only. To compare, `?flags=steady&share=0.67` draws another part |
 
 ## Known limits
 
