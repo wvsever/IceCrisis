@@ -1,0 +1,22 @@
+# The broken top of a glacier: horns of ice with the blocks that came down from them.
+schemaVersion: 1
+id: seracs
+title: Seracs with fallen blocks
+generator: ice-arrangement
+part: {asset: AF-NATURE-001}
+components:
+  - {id: horns, type: ice-spires, height: 6.5, count: 6, lean: 0.35}
+  - {id: low-horns, type: ice-spires, position: [4.4, 0, 1.4], rotation: {yaw: 80}, height: 3.4, count: 3, lean: 0.15}
+  - {id: block-a, type: ice-block, size: 1, stock: true}
+  - {id: block-b, type: ice-block, size: 1, shape: slab, clear: 0.85, stock: true}
+  - {id: blocks, type: scatter, stock: [block-a, block-b], count: 20, area: [7, 5.5], size: [0.3, 1.5], small: 2, gap: 1, hollow: 0.4, lean: 20}
+variants:
+  count: 3
+  seed: 2027
+  fields:
+    components.horns.height: {min: 4.5, max: 9, step: 0.5}
+    components.horns.count: {min: 4, max: 8}
+    components.horns.lean: {min: 0.15, max: 0.6}
+    components.low-horns.position.0: {min: 3.6, max: 5.2}
+    components.blocks.count: {min: 12, max: 28}
+provenance: {source: original-design}

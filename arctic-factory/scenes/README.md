@@ -56,6 +56,14 @@ $AF_BLENDER_PYTHON review_landscape.py --out /tmp/look-2 --before /tmp/look-1 --
 
 `review_landscape.py` builds through the same cache, draws each `--cases camera:light,...` with Cycles and in the software WebGPU viewer, from one camera and in one size, and writes `sheet.png`: before, after, and the difference four times as strong. A picture comes from the cache when its package, renderer, camera, light and settings are the same as before; a new commit alone draws nothing again. `--package` photographs an existing package. Each picture keeps the receipt of its renderer, and `review.json` holds the measured differences, times and hashes of the inputs. The pictures are small by default (640x360, 24 samples): enough to see a change, too coarse to judge the finest detail.
 
+For high-quality CPU reference comparisons, select the existing Cycles profile rather than only increasing samples:
+
+```sh
+$AF_BLENDER_PYTHON review_landscape.py --scene AF-LANDSCAPE-006 --cases office-front:clear-daylight,office-entry:neutral-overcast --quality inspection --threads 4 --out /tmp/office-inspection
+```
+
+`inspection` defaults to 1280x720 and 160 samples; `full` to 1920x1080 and 768 samples. They also increase bounce limits and tighten adaptive noise thresholds, as in the direct Blender renderer. `--size` and `--samples` override the profile defaults; `--seed` defaults to 1 and `--threads 0` uses automatic CPU threads. Both backends use the selected image dimensions. Cycles cache keys and comparison receipts distinguish quality, sample count, seed and thread settings; older review receipts are interpreted as the historical preview configuration. WebGPU cache keys do not depend on Cycles settings. Keep settings identical for before/after differences; changes to quality are not photographic improvements by themselves.
+
 The sheet also marks places that may be wrong: no detail in the light or the dark, nothing to see close to the camera, and a pattern that comes back at a fixed distance. These are simple measures of brightness ([compare.mjs](../runtime/compare.mjs)). Calm water counts as flat, a fence as a pattern, and a fault without such a sign is not found. Somebody has to look at the picture.
 
 ### Photographic structure and object cameras (AFR-10)
@@ -77,6 +85,8 @@ The camera records are ordinary immutable scene descriptor inputs, so the existi
 - **LOD:** a policy sets the error allowed in pixels and minimum distances. Switch distances are computed per part from its measured error.
 - **Floes:** the explicit floes are placed first. Drift floes come from the producer, minus those that touch an explicit floe or a keep-out circle. A floe within `clearChannelHalfWidthMetres` (85 m) of the channel centre stops the build; 0 means that no boat has to pass.
 - **Structures:** `y` is metres above the sea, `ground` for the highest ground under the part, `floe` for the level that a quarter of the ice stays below, under a part of AF-SEAICE-002 on a floe, or `beside` for the level of an earlier placement. Ground that rises more than `maxGroundRangeMetres` under a part stops the build. `fill` lays rock fill, 12 m deep, under a part on rough ground.
+- **Collections:** `structures.collections` fills sites with the members of a [collection of YAML definitions](../docs/structure-definitions.md#variants-and-collections); reading the layout turns them into placements.
+- **Assets in part:** a scene holds every part of an asset that it uses. For an asset named in `structures.onlyPlaced` it holds the placed parts only, and the descriptor lists them. Do not name an asset there if the game puts parts of it somewhere by itself.
 - **Clearance anchors:** each names a producer anchor; the composer writes its built position. The landings follow the terrain if it changes. The cameras do not.
 - **Checks:** `check` tests cameras, channel, floe depth and the waterline view of the glacier against the LOD0 triangles. A ship must float clear of the ground, a platform must stand in water and neither may reach into the channel. Every foot of a land part must reach the ground or rock fill, which must not rise into it.
 

@@ -3,7 +3,7 @@
 generate, render, inspect, correct.
 
     python scenes/review_landscape.py --out DIR [--before EARLIER_DIR] [--scene AF-LANDSCAPE-001] [--cases camera:light,...]
-        [--size 640x360] [--samples 24] [--renderers cycles,webgpu] [--allow-dirty] [--cache DIR | --no-cache] [--package PACKAGE]
+        [--quality preview|inspection|full] [--size WIDTHxHEIGHT] [--samples N] [--seed N] [--threads N] [--renderers cycles,webgpu] [--allow-dirty] [--cache DIR | --no-cache] [--package PACKAGE]
 
 Every case is drawn with Cycles (producer/af_producer/blender_scene.py) and in the software WebGPU viewer (runtime/capture.mjs),
 from the same camera and in the same size. Land, structures and pictures come from the cache of build_landscape.py while nothing
@@ -32,6 +32,8 @@ import build_landscape as b
 
 ROOT = b.ROOT
 RUNTIME = ROOT / "runtime"
+sys.path.insert(0, str(ROOT / "producer"))
+from af_producer.render_quality import QUALITY, review_settings
 VIEWER = ("src", "index.html", "main.js", "capture.mjs", "vite.config.js", "package-lock.json", "tools/browser.mjs", "tools/preview.mjs", "tools/serve.mjs")
 # A close view: it shows the surfaces. Name a wide one too with --cases when shapes change.
 CASES = {"AF-LANDSCAPE-001": "fjord-coast:clear-daylight", "AF-LANDSCAPE-002": "settlement-village:afternoon-daylight",
@@ -95,7 +97,8 @@ def display(command: list[str]) -> list[str]:
 
 def draw_cycles(run, package: Path, folder: Path, cases: list[str], a) -> None:
     run([blender(), "-b", "--factory-startup", "-P", str(ROOT / "producer/af_producer/blender_scene.py"), "--", "--package", str(package),
-         "--out", str(folder), "--cases", ",".join(cases), "--size", a.size, "--samples", str(a.samples)], ROOT)
+         "--out", str(folder), "--cases", ",".join(cases), "--size", a.size, "--samples", str(a.samples),
+         "--quality", a.quality, "--seed", str(a.seed), "--threads", str(a.threads)], ROOT)
     report = read(folder / "renders.json")
     for case in report.pop("cases"):                            # one receipt per picture, as the viewer writes them
         (folder / f"{case['caseId']}.json").write_text(json.dumps({**report, **case}, indent=2) + "\n", encoding="utf-8")
@@ -107,6 +110,10 @@ def draw_webgpu(run, package: Path, folder: Path, cases: list[str], a) -> None:
 
 
 DRAW = {"cycles": draw_cycles, "webgpu": draw_webgpu}
+
+
+def cycle_settings(a):
+    return {"quality": a.quality, "samples": a.samples, "seed": a.seed, "threads": a.threads}
 
 
 def review(a) -> dict:
@@ -124,7 +131,6 @@ def review(a) -> dict:
         built = b.build(out / "landscape", "full", a.allow_dirty, a.scene, directory)
         (out / "landscape" / "build-report.json").write_text(json.dumps(built, indent=2) + "\n", encoding="utf-8")
         package = out / "landscape" / "package"
-    sys.path.insert(0, str(ROOT / "producer"))
     from af_producer.cache import Cache, _files, digest, forget
     cache, run = Cache(directory), b.Runner(str(directory or ""))
     for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS"):     # Cycles and the browser may use every CPU
@@ -134,7 +140,7 @@ def review(a) -> dict:
     cases = plan(scene, a.cases or CASES.get(scene["sceneId"], ""))
     browser = run(["node", "--input-type=module", "-e", "import { loadPlaywright } from './tools/browser.mjs';"
                    "console.log(process.env.AF_CHROMIUM || loadPlaywright().chromium.executablePath())"], RUNTIME).strip()
-    tools = {"cycles": lambda: {"blender": run([blender(), "-b", "--version"], ROOT).splitlines()[0], "samples": a.samples},
+    tools = {"cycles": lambda: {"blender": run([blender(), "-b", "--version"], ROOT).splitlines()[0], "settings": cycle_settings(a)},
              "webgpu": lambda: {"viewer": digest(tuple(f for name in VIEWER for f in _files(RUNTIME / name))), "browser": browser}}
 
     def keys(renderer):
@@ -171,7 +177,7 @@ def review(a) -> dict:
                     cache.put(p["key"], out / renderer, names(p["case"]), f"{renderer} {p['case']}")
     cache.trim()
     result = {"scene": scene["sceneId"], "sceneRevision": scene["revision"], "commit": b.git("rev-parse", "HEAD"), "size": a.size,
-              "samples": a.samples, "before": str(a.before.resolve()) if before else None, "seconds": seconds, "pictures": [p for renderer in renderers for p in pictures[renderer]]}
+              "samples": a.samples, "cyclesSettings": cycle_settings(a), "before": str(a.before.resolve()) if before else None, "seconds": seconds, "pictures": [p for renderer in renderers for p in pictures[renderer]]}
     (out / "review.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     start = time.perf_counter()
     print(run(display(["node", str(RUNTIME / "compare.mjs"), "--out", str(out)]), RUNTIME), end="")
@@ -188,13 +194,20 @@ def main() -> int:
     parser.add_argument("--scene", choices=b.SCENES, default=b.SCENES[0])
     parser.add_argument("--package", type=Path, help="photograph this package instead of building one")
     parser.add_argument("--cases", help="camera:light,...; default one close view")
-    parser.add_argument("--size", default="640x360")
-    parser.add_argument("--samples", type=int, default=24, help="of Cycles")
+    parser.add_argument("--quality", choices=QUALITY, default="preview", help="Cycles path-tracing profile")
+    parser.add_argument("--size", help="WIDTHxHEIGHT for both renderers; defaults to the chosen profile")
+    parser.add_argument("--samples", type=int, help="override Cycles sample limit")
+    parser.add_argument("--seed", type=int, default=1, help="Cycles sampling seed")
+    parser.add_argument("--threads", type=int, default=0, help="Cycles CPU threads; 0 uses all available")
     parser.add_argument("--renderers", default="cycles,webgpu", choices=("cycles,webgpu", "cycles", "webgpu"))
     parser.add_argument("--allow-dirty", action="store_true", help="build uncommitted work")
     parser.add_argument("--cache", type=Path)
     parser.add_argument("--no-cache", action="store_true")
     a = parser.parse_args()
+    try:
+        vars(a).update(review_settings(a.quality, a.size, a.samples, a.seed, a.threads))
+    except ValueError as error:
+        parser.error(str(error))
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         result = review(a)
