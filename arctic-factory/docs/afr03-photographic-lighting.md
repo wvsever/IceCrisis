@@ -44,3 +44,19 @@ Inspect actual images and existing source photos, not AI enhancements or only di
 4. Repeat matched views with original PNGs; separate physical GPU performance from CPU software WebGPU. Preserve existing gameplay and DEV stage.
 
 This first change concerns comparison provenance only. It does not alter rendered lighting or establish visual improvement. Three focused dependency-free comparison tests passed locally; full runtime, browser and Blender checks remain unverified in this session.
+
+## Iteration 2 — verified baseline and surrounding-ground reflection
+
+The three office-front requests succeeded on software WebGPU, at source commit `01e98b0d3157df5b2ad52fc6856b3cc368484f9c`, scene revision `r-e4836f1fdb021179d9f1eb72395bcdad`, 1920x1080. The archive SHA-256 and original PNG SHA-256 were independently matched to each trusted REF receipt before opening the originals.
+
+| Lighting | Actions run | Artifact ID | Original PNG SHA-256 | Median brick luma |
+| --- | --- | --- | --- | --- |
+| Clear daylight | [53216362384](https://github.com/wvsever/IceCrisis/actions/runs/53216362384) | 18432411454 | 16ef36837aebdb40b70b3d00f34a688934d5c363368325a95921008597f51264 | 69.1 |
+| Overcast | [53216814802](https://github.com/wvsever/IceCrisis/actions/runs/53216814802) | 18432233911 | f6f08a70961e4ae9efec9d3667c72dbf47aaed484122e19c273696041d8ec5b2 | 50.8 |
+| Golden hour | [53217088708](https://github.com/wvsever/IceCrisis/actions/runs/53217088708) | 18432845689 | 6dcd46a86f2900b37743ada8dae42de796b4d457e6e0d3265121430794e03bf8 | 24.9 |
+
+The same normalized rectangle x=[0.38,0.41), y=[0.52,0.61) was sampled in all images. Luma is median Rec.709-weighted encoded RGB (0–255), not a physical luminance measurement. The golden-hour facade appears very dark against the snow and the mountain. Contact shading is also weak. The existing constant surrounding albedo of 0.22 was intended for mostly dark water and partly snow, not a close view of a snowy car park.
+
+Add an optional bounded `sky.parameters.groundAlbedo` value to the existing descriptor-driven WebGPU viewer. For the office scene use an artistic, unmeasured mean reflectance of 0.5, accounting for mixed snow, paving, structures and surrounding water. Legacy profiles still use 0.22. The Lambertian lower-hemisphere radiance remains E * albedo / pi, calculated in linear RGB before exposure; direct sun, sky luminance, geometry, material values, exposure, game code and camera positions are unchanged. This raises the approximate ground contribution by 2.27x for the HQ, **not** the final pixel brightness. Cycles already traces geometry-based indirect illumination and does not receive this additional artificial fill. This is not full GI and may over-light some enclosed or occluded surfaces. Contact shadow improvements remain separate.
+
+The layout change triggers the existing office PR capture. Inspect the candidate clear-daylight original and request golden-hour/overcast after merge using exact revision; no visual improvement is claimed until candidate originals are inspected. The fjord baseline was queued when these observations were recorded. No new workflow or renderer, no hardware requirement. Do not compare changed scene dependencies as if they were identical.
