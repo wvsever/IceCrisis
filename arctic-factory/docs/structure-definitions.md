@@ -107,7 +107,7 @@ One module in [`generators/`](../producer/af_producer/structures/generators/) fo
 - **To migrate a part:** put `Defined("name")` in `PARTS` in its place, or `"name": {"defined": true}` in `items.json`. Name, order and chance stay, so the GLB can stay identical byte for byte. Compare pictures or hashes before and after, and keep later improvements apart.
 - **To read the numbers of a definition elsewhere:** `importlib.import_module(f"{__package__}.definitions").resolve("ID")` inside the function that needs them, and name the ID in `Part(reads=...)`. An ordinary import would tie every part of the module to the loader and make a circle.
 - **To look different with the same YAML:** raise the `version` of the generator if the change is meant to be visible in the provenance.
-- **For a new asset:** add its ID to `DEFINED` in `assets.py` and in `compose.py`, and to the [catalogue](../contracts/catalogue.json). A scene loads whole assets, so a large collection gets one of its own.
+- **For a new asset:** add its ID to `DEFINED` in `assets.py` and in `compose.py`, and to the [catalogue](../contracts/catalogue.json). A scene loads whole assets, unless its layout names them in `structures.onlyPlaced`: then it holds only the parts it places. A large collection still gets an asset of its own.
 
 ## What is built again
 

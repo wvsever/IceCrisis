@@ -22,12 +22,24 @@ def ground_footprint(m):
     return [p.min(0).tolist(), p.max(0).tolist()]
 
 
+def chosen(assets, parts=None):
+    """(asset, part) of everything to make. In `parts` NAME limits all assets, for quick previews only, and ASSET/NAME limits that
+    asset alone, for a scene that holds only what it places."""
+    names, limits = {x for x in parts or () if "/" not in x}, {}
+    for asset, name in (x.split("/", 1) for x in parts or () if "/" in x):
+        if asset not in assets or asset not in MODULES or name not in {p.name for p in parts_of(asset)}:
+            raise ValueError(f"there is no part {asset}/{name} in the requested assets")
+        limits.setdefault(asset, set()).add(name)
+    return [(a, p.name) for a in assets if a in MODULES for p in parts_of(a)
+            if (p.name in limits[a] if a in limits else not names or p.name in names)]
+
+
 def build(profile="full", seed=SEED, out=None, assets=ASSETS, parts=None, workers=None):
-    """Build the requested assets into `out`. `parts` limits which parts are made, for quick previews only."""
+    """Build the requested assets into `out`, or only some of their `parts`; see chosen()."""
     start = time.perf_counter(); result, stages = {}, []
     os.makedirs(out, exist_ok=True)
     base = {"generator": "af_producer.structures 1", "profile": profile, "seed": seed, "units": "metres"}
-    jobs = [(a, p.name, profile, seed) for a in assets if a in MODULES for p in parts_of(a) if not parts or p.name in parts]
+    jobs = [(asset, name, profile, seed) for asset, name in chosen(assets, parts)]
     made, reused = {}, 0
     keys = [part_key(*job) for job in jobs]
     if jobs:
