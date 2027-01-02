@@ -573,10 +573,10 @@ def _stain_lines(sites):
     return [x + d for x, _, _ in sites for d in (-.17, -.09, 0, .09, .17)]
 
 
-def _cope(k, runs, Y, height=.5, depth=.42, key="", tint=(.76, .75, .72)):
+def _cope(k, runs, Y, height=.5, depth=.42, key="", finish=("concrete", (.76, .75, .72), .4)):
     """Concrete head beam along a wall at local z = 0 with a steel edge, over the given (u0, u1) runs; chipped and rubbed."""
     for i, (a, b) in enumerate(runs):
-        k.box(((a + b) / 2, Y - height / 2, -depth / 2), (b - a, height, depth), "concrete", tint, .4, skip="+y" if k.detail < 2 else "", cell=_lod(k, .9, 3, 9))
+        k.box(((a + b) / 2, Y - height / 2, -depth / 2), (b - a, height, depth), *finish, skip="+y" if k.detail < 2 else "", cell=_lod(k, .9, 3, 9))
         if k.detail == 2:
             continue
         n = _lod(k, max(1, round((b - a) / 3)), 1)
@@ -604,15 +604,15 @@ def _wall_ladder(k, x, y0, Y, depth=.34, width=.72, key=""):
         k.icicles((-.2, .62, -.10), (.2, .62, -.10), .28, key + "li", .07, .9)
 
 
-def _quay_kerb(k, a, b, stripes=False):
+def _quay_kerb(k, a, b, stripes=False, finish=("concrete", (.80, .75, .60), .5), pair=((.88, .68, .20), (.24, .235, .23))):
     """Chamfered kerb between two points at deck level, with a rubbed steel nosing; striped where people climb."""
     a, b = np.array(a, float), np.array(b, float); L = np.linalg.norm(b - a); yaw = np.degrees(np.arctan2(b[0] - a[0], b[2] - a[2]))
     outline = [(-.15, -.01), (.15, -.01), (.15, .17), (.10, .22), (-.10, .22), (-.15, .17)] if k.detail == 0 else [(-.15, -.01), (.15, -.01), (.15, .22), (-.15, .22)]
     n = max(1, round(L / .5)) if stripes and k.detail < 2 else 1
     with k.at(a, yaw=yaw):
         for i in range(n):
-            tint = ((.88, .68, .20), (.24, .235, .23))[i % 2] if stripes else (.80, .75, .60)
-            k.prism(outline, L * i / n, L * (i + 1) / n, "concrete", tint, .5, caps=i in (0, n - 1))
+            tint = pair[i % 2] if stripes else finish[1]
+            k.prism(outline, L * i / n, L * (i + 1) / n, finish[0], tint, finish[2], caps=i in (0, n - 1))
 
 
 # ---- things that stand on a quay -----------------------------------------------------------------------------------

@@ -51,39 +51,39 @@ def _resample(line, step):
     at = np.linspace(0, s[-1], max(2, int(round(s[-1] / step)) + 1)); return np.stack([np.interp(at, s, line[:, i]) for i in range(3)], 1)
 
 
-def _carriageway(k, line, half, yellow=True):
+def _carriageway(k, line, half, yellow=True, edges=True, tint=TAR, middle=YELLOW):
     """Asphalt between the kerbs with its lines: white at both edges, a broken yellow one in the middle."""
     with k.using(snow=0):                                           # it is always bare: no film of snow
-        _asphalt(k, line, half, yellow)
+        _asphalt(k, line, half, yellow, edges, tint, middle)
 
 
-def _asphalt(k, line, half, yellow):
-    x = np.linspace(-half, half, _lod(k, 7, 3, 2)); _sweep(k, line, np.stack([x, .05 + .02 * (1 - (x / half) ** 2)], 1), "asphalt", TAR, .35, False)
+def _asphalt(k, line, half, yellow, edges, tint, middle):
+    x = np.linspace(-half, half, _lod(k, 7, 3, 2)); _sweep(k, line, np.stack([x, .05 + .02 * (1 - (x / half) ** 2)], 1), "asphalt", tint, .35, False)
     if k.detail == 2:
         return
     lift = _lod(k, .078, .095); strip = lambda a, w: [(a - w / 2, lift), (a + w / 2, lift)]
-    for s in (-1, 1):
+    for s in (-1, 1) if edges else ():
         _sweep(k, line, strip(s * (half - .28), .11), "moulded", WHITE, .5, False)
     fine = _resample(line, 1.0)
     for i in range(1, len(fine) - 9, 12) if yellow else ():      # nine metres of paint, three of road
-        _sweep(k, fine[i:i + 10:_lod(k, 3, 9)], strip(0, .11), "moulded", YELLOW, .45, False)
+        _sweep(k, fine[i:i + 10:_lod(k, 3, 9)], strip(0, .11), "moulded", middle, .45, False)
 
 
-def _railing(k, line, height=1.15):
+def _railing(k, line, height=1.15, coat=lambda wear: ("painted-steel", RAIL, wear)):
     """Steel posts with three rails, as on the bridges of the Atlantic road."""
     line = np.asarray(line, float); up = lambda y: line + (0, y, 0)
     if k.detail == 2:
-        _sweep(k, line, [(-.05, height), (.05, height), (.05, height - .5), (-.05, height - .5)], "painted-steel", RAIL, .4); return
+        _sweep(k, line, [(-.05, height), (.05, height), (.05, height - .5), (-.05, height - .5)], *coat(.4)); return
     for y, r in ((height, .055), (height * .68, .038), (height * .38, .038)) if k.detail == 0 else ((height, .06), (height * .5, .05)):
-        k.pipe(up(y), r, "painted-steel", RAIL, .4, _lod(k, 6, 3))
+        k.pipe(up(y), r, *coat(.4), _lod(k, 6, 3))
     for p in _resample(line, _lod(k, 2.0, 6.0)):
-        k.beam(p - (0, .1, 0), p + (0, height, 0), .07, .11, "painted-steel", RAIL, .45)
+        k.beam(p - (0, .1, 0), p + (0, height, 0), .07, .11, *coat(.45))
 
 
-def _deck(k, line, half, railing=_railing, road=None, tint=CONCRETE):
-    """What the bridges carry: kerbs, railings and the road. `railing` and `road` draw other ones."""
+def _deck(k, line, half, railing=_railing, road=None, tint=CONCRETE, kerb=None):
+    """What the bridges carry: kerbs, railings and the road. `railing` and `road` draw other ones, `kerb` is another finish."""
     for s in (-1, 1):
-        _sweep(k, line, np.array([(-.2, .2), (.2, .2), (.2, -.02), (-.2, -.02)]) + (s * (half - .2), 0), "concrete", tint, .35)
+        _sweep(k, line, np.array([(-.2, .2), (.2, .2), (.2, -.02), (-.2, -.02)]) + (s * (half - .2), 0), *(kerb or ("concrete", tint, .35)))
         railing(k, _offset(line, s * (half - .2), .2))
     (road or _carriageway)(k, line, half - .42)
 
@@ -115,20 +115,24 @@ def high_bridge(k, length=258.2, crest=28.6, width=7.6):
     _high(k, line, half)
 
 
-def _columns(k, top, sea, width, tint=CONCRETE):
+def _columns(k, top, sea, width, tint=CONCRETE, paint=None):
     """Pair of round columns under a cross beam. Y = 0 is the road, `top` the soffit of the beams and `sea` the level of the water."""
-    k.box((0, top - .55, 0), (.9, 1.1, width * .62), "concrete", tint, .55)
+    paint = paint or (lambda wear: ("concrete", tint, wear)); k.box((0, top - .55, 0), (.9, 1.1, width * .62), *paint(.55))
     for z in (-1, 1):
-        k.cylinder((0, sea - 9, z * width * .31), (0, top, z * width * .31), .55, "concrete", tint, .6, _lod(k, 20, 10, 6))
+        k.cylinder((0, sea - 9, z * width * .31), (0, top, z * width * .31), .55, *paint(.6), _lod(k, 20, 10, 6))
 
 
-def _low(k, line, half, span=22, girder=1.0, pier=_columns, foot=None, tint=CONCRETE, **deck):
-    """Concrete beams along a line on piers about `span` apart. `girder` scales the depth of the beams, and the end walls reach down to `foot`."""
+def _low(k, line, half, span=22, girder=1.0, pier=_columns, foot=None, tint=CONCRETE, beams=None, ends=None, **deck):
+    """Concrete beams along a line on piers about `span` apart. `girder` scales the depth of the beams, and the end walls reach down to `foot`.
+
+    `beams` draws others than the pair of concrete ones, from the line, half the width and the depth at each station; `ends` is another finish of the end walls."""
     width = 2 * half; s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]); n = max(1, int(round(s[-1] / span))); bay = s[-1] / n
     near = np.abs(s / bay - np.round(s / bay)) * 2; deep = bay * (.045 + .022 * (1 - np.clip(near * 2, 0, 1))) * girder
     one = np.ones_like(deep); col = lambda a, y: np.stack([a * one, y * one], -1)
     _sweep(k, line, [(-half, 0), (half, 0), (half, -.3), (-half, -.3)], "concrete", tint, .45)
-    for z in (-.55, .55):
+    if beams:
+        beams(k, line, half, deep)
+    for z in (-.55, .55) if not beams else ():
         b = half * .24; _sweep(k, line, np.stack([col(z * half * 1.1 - b, -.28), col(z * half * 1.1 + b, -.28), col(z * half * 1.1 + b * .85, -.28 - deep), col(z * half * 1.1 - b * .85, -.28 - deep)], 1), "concrete", tint, .5)
     side = _across(line)
     for i in range(n + 1):
@@ -137,7 +141,7 @@ def _low(k, line, half, span=22, girder=1.0, pier=_columns, foot=None, tint=CONC
             if 0 < i < n:
                 pier(k, top, -y, width, tint)
             else:
-                low = -4.6 if foot is None else foot - y; k.box((.9 if i == 0 else -.9, round((low - .2) / 2, 9), 0), (1.9, round(-.2 - low, 9), width * .97), "concrete", tint, .55)
+                low = -4.6 if foot is None else foot - y; k.box((.9 if i == 0 else -.9, round((low - .2) / 2, 9), 0), (1.9, round(-.2 - low, 9), width * .97), *(ends or ("concrete", tint, .55)))
     _deck(k, line, half, tint=tint, **deck)
 
 

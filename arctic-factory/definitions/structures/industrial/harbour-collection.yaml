@@ -8,8 +8,26 @@ members:
   - {definition: supply-quay}
   - {definition: settlement-quay}
   - {definition: settlement-quays}
+  - {definition: village-wharf}
+  - {definition: village-wharves}
+  - {definition: old-stone-quay}
+  - {definition: container-terminal}
+  - {definition: cargo-quays}
+  - {definition: timber-port}
+  - {definition: marina-pier}
+  - {definition: fuel-quay}
   - {definition: arch-bridge}
   - {definition: truss-bridge}
   - {definition: plank-bridge}
   - {definition: plank-bridges}
   - {definition: harbour-bridge}
+  - {definition: cable-bridge}
+  - {definition: cable-bridges}
+  - {definition: suspension-bridge}
+  - {definition: deck-arch-bridge}
+  - {definition: basket-arch-bridge}
+  - {definition: stone-viaduct}
+  - {definition: town-bridge}
+  - {definition: snake-bridge}
+  - {definition: trestle-bridge}
+  - {definition: road-bridges}
