@@ -12,11 +12,11 @@ on:
       scene:
         description: Landscape
         type: choice
-        options: [AF-LANDSCAPE-001, AF-LANDSCAPE-006, AF-LANDSCAPE-002, AF-LANDSCAPE-007, AF-LANDSCAPE-009]
+        options: [AF-LANDSCAPE-001, AF-LANDSCAPE-006, AF-LANDSCAPE-002, AF-LANDSCAPE-007, AF-LANDSCAPE-009, AF-LANDSCAPE-004, AF-LANDSCAPE-005, AF-LANDSCAPE-008]
       camera:
         description: Fixed camera of the landscape
         type: choice
-        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam, fjord-overhead, office-overview, office-front, office-gable, office-terrace, office-street, office-chargers, office-yard, offshore-platform, offshore-field, settlement-overview, settlement-harbour, settlement-village, harbour-quay-deck, harbour-overhead, office-parking-pedestrian, office-parking-driver, office-parking-detail, office-parking-overhead, road-pedestrian, road-driver, road-detail, road-overhead, estate-overview, estate-boat, estate-lane, estate-plant, estate-halls]
+        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam, fjord-overhead, office-overview, office-front, office-gable, office-terrace, office-street, office-chargers, office-yard, offshore-platform, offshore-field, settlement-overview, settlement-harbour, settlement-village, harbour-quay-deck, harbour-overhead, office-parking-pedestrian, office-parking-driver, office-parking-detail, office-parking-overhead, road-pedestrian, road-driver, road-detail, road-overhead, estate-overview, estate-boat, estate-lane, estate-plant, estate-halls, bay-bears, bay-play, bay-castle, bay-arch, bay-overview, home-ice, home-far, home-ridge, home-yard, home-sea, home-overview, home-east, home-office, home-camp, harbour-overview, harbour-boat, supply-quay-deck, fishing-quay, foot-bridge, south-cove, village, office-west, office-roof, office-entry, office-basement, office-garage]
       lighting:
         description: Lighting profile
         type: choice
@@ -169,7 +169,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then [[ "${#views[@]}" == 1 ]]; fi
           for view in "${views[@]}"; do
             case "$SCENE:$view" in
-              AF-LANDSCAPE-001:fjord-*|AF-LANDSCAPE-006:office-*|AF-LANDSCAPE-002:offshore-platform:*|AF-LANDSCAPE-002:offshore-field:*|AF-LANDSCAPE-002:settlement-overview:*|AF-LANDSCAPE-002:settlement-harbour:*|AF-LANDSCAPE-002:settlement-village:*|AF-LANDSCAPE-002:harbour-quay-deck:*|AF-LANDSCAPE-002:harbour-overhead:*|AF-LANDSCAPE-007:road-pedestrian:*|AF-LANDSCAPE-007:road-driver:*|AF-LANDSCAPE-007:road-detail:*|AF-LANDSCAPE-007:road-overhead:*|AF-LANDSCAPE-009:estate-overview:*|AF-LANDSCAPE-009:estate-boat:*|AF-LANDSCAPE-009:estate-lane:*|AF-LANDSCAPE-009:estate-plant:*|AF-LANDSCAPE-009:estate-halls:*) ;;
+              AF-LANDSCAPE-001:fjord-*|AF-LANDSCAPE-006:office-*|AF-LANDSCAPE-002:offshore-platform:*|AF-LANDSCAPE-002:offshore-field:*|AF-LANDSCAPE-002:settlement-overview:*|AF-LANDSCAPE-002:settlement-harbour:*|AF-LANDSCAPE-002:settlement-village:*|AF-LANDSCAPE-002:harbour-quay-deck:*|AF-LANDSCAPE-002:harbour-overhead:*|AF-LANDSCAPE-007:road-pedestrian:*|AF-LANDSCAPE-007:road-driver:*|AF-LANDSCAPE-007:road-detail:*|AF-LANDSCAPE-007:road-overhead:*|AF-LANDSCAPE-009:estate-overview:*|AF-LANDSCAPE-009:estate-boat:*|AF-LANDSCAPE-009:estate-lane:*|AF-LANDSCAPE-009:estate-plant:*|AF-LANDSCAPE-009:estate-halls:*|AF-LANDSCAPE-004:bay-bears:*|AF-LANDSCAPE-004:bay-play:*|AF-LANDSCAPE-004:bay-castle:*|AF-LANDSCAPE-004:bay-arch:*|AF-LANDSCAPE-004:bay-overview:*|AF-LANDSCAPE-005:home-ice:*|AF-LANDSCAPE-005:home-far:*|AF-LANDSCAPE-005:home-ridge:*|AF-LANDSCAPE-005:home-yard:*|AF-LANDSCAPE-005:home-sea:*|AF-LANDSCAPE-005:home-overview:*|AF-LANDSCAPE-005:home-east:*|AF-LANDSCAPE-005:home-office:*|AF-LANDSCAPE-005:home-camp:*|AF-LANDSCAPE-008:harbour-overview:*|AF-LANDSCAPE-008:harbour-boat:*|AF-LANDSCAPE-008:supply-quay-deck:*|AF-LANDSCAPE-008:fishing-quay:*|AF-LANDSCAPE-008:foot-bridge:*|AF-LANDSCAPE-008:south-cove:*|AF-LANDSCAPE-008:village:*) ;;
               *) exit 1 ;;
             esac
             camera="${view%%:*}"; light="${view#*:}"

@@ -77,3 +77,77 @@ test('road and parking review allowlists agree with the real layouts and refuse 
     assert.throws(() => resolveLandscape({ ...request, parameters: { ...request.parameters, scene, camera: other } }, main, env), /no camera/);
   }
 });
+
+test('expanded fixed review views agree across registry, request schema, workflow and real layouts', () => {
+  const registry = JSON.parse(readFileSync(new URL('../contracts/operations.json', import.meta.url)));
+  const allowed = registry.operations['landscape.capture'];
+  const schema = JSON.parse(readFileSync(new URL('../contracts/request.schema.json', import.meta.url)));
+  const findLandscape = value => {
+    if (!value || typeof value !== 'object') return undefined;
+    if (value.properties?.operation?.const === 'landscape.capture' && value.properties?.parameters?.properties?.camera) return value;
+    return Object.values(value).map(findLandscape).find(Boolean);
+  };
+  const parameters = findLandscape(schema).properties.parameters.properties;
+  const workflow = readFileSync(new URL('../../.github/workflows/remote-factory-landscape.yml', import.meta.url), 'utf8');
+  assert.deepEqual(parameters.scene.enum, allowed.parameters.scene);
+  assert.deepEqual(parameters.camera.enum, allowed.parameters.camera);
+  assert.deepEqual(parameters.lighting.enum, allowed.parameters.lighting);
+  const choices = [...workflow.matchAll(/^        options: \[([^\]]+)\]$/gm)].map(m => m[1].split(', '));
+  assert.deepEqual(choices[0], allowed.parameters.scene);
+  assert.deepEqual(choices[1], allowed.parameters.camera);
+  assert.deepEqual(new Set(choices[2]), new Set(allowed.parameters.lighting));
+  assert.equal(allowed.expectedCaseCount, 1);
+  assert.equal(allowed.budget.minutes, 20);
+  assert.equal(allowed.budget.bytes, 20000000);
+  const groups = {
+  "AF-LANDSCAPE-004": [
+    "bay-bears",
+    "bay-play",
+    "bay-castle",
+    "bay-arch",
+    "bay-overview"
+  ],
+  "AF-LANDSCAPE-005": [
+    "home-ice",
+    "home-far",
+    "home-ridge",
+    "home-yard",
+    "home-sea",
+    "home-overview",
+    "home-east",
+    "home-office",
+    "home-camp"
+  ],
+  "AF-LANDSCAPE-008": [
+    "harbour-overview",
+    "harbour-boat",
+    "supply-quay-deck",
+    "fishing-quay",
+    "foot-bridge",
+    "south-cove",
+    "village"
+  ],
+  "AF-LANDSCAPE-006": [
+    "office-west",
+    "office-roof",
+    "office-entry",
+    "office-basement",
+    "office-garage"
+  ]
+};
+  for (const [scene, cameras] of Object.entries(groups)) {
+    const bytes = readFileSync(new URL('../../arctic-factory/scenes/' + scene + '.layout.json', import.meta.url));
+    const env = { ancestor: older => older === commit, read: (_, path) => path.endsWith('.layout.json') ? bytes : Buffer.from('entrypoint') };
+    assert.ok(allowed.parameters.scene.includes(scene));
+    for (const camera of cameras) {
+      assert.ok(allowed.parameters.camera.includes(camera));
+      if (scene !== 'AF-LANDSCAPE-006') assert.ok(workflow.includes(scene + ':' + camera + ':*'));
+      for (const lighting of allowed.parameters.lighting) {
+        const ask = { ...request, parameters: { ...request.parameters, scene, camera, lighting } };
+        assert.equal(resolveLandscape(ask, main, env).resolved.sceneCommit, commit);
+      }
+    }
+    const ask = { ...request, parameters: { ...request.parameters, scene, camera: 'fjord-overview' } };
+    assert.throws(() => resolveLandscape(ask, main, env), /no camera/);
+  }
+});
