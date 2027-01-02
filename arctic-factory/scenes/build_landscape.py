@@ -2,13 +2,14 @@
 """One command from a checkout to a runtime package of a landscape.
 
     python scenes/build_landscape.py --out DIR [--scene AF-LANDSCAPE-001] [--profile full|fixture] [--allow-dirty]
-                                     [--small] [--cache DIR | --no-cache] [--jobs N]
+                                     [--small] [--cache DIR [--steps] | --no-cache] [--jobs N]
 
 Stages: producer build, materials, structures and their surfaces side by side; then compose, clearance check with contract
 validation, package. Packaging resolves the scene first and applies the revocations of the committed contracts/registry.json.
 --small adds DIR/package-small, the same package made smaller for games to load, and DIR/small-report.json; it needs `npm ci` in runtime/.
 Finished steps are kept in a cache (af_producer/cache.py) and used again while nothing they depend on has changed. A build that
-was stopped goes on from there: start it again with a new DIR.
+was stopped goes on from there: start it again with a new DIR. With --steps the cache holds the steps of this build and nothing else,
+not the finished landscape either: small enough to carry from one runner to the next.
 The canonical interpreter is the Python bundled with Blender 4.5.14; every Python stage uses the one that runs
 this script. DIR must be new or empty and outside the repository. DIR/build-report.json records commit, worktree
 state, toolchain, revisions and measured time per stage.
@@ -140,8 +141,8 @@ def tree_bytes(directory: Path) -> int:
 
 
 def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], cache_directory: Path | None = None, jobs: int | None = None,
-          small: bool = False, *, camera_plan: Path | None = None, decoration_plan: Path | None = None) -> dict:
-    begin = time.perf_counter()
+          small: bool = False, *, steps: bool = False, camera_plan: Path | None = None, decoration_plan: Path | None = None) -> dict:
+    begin, clock = time.perf_counter(), time.time()
     out = out.resolve()
     if out.is_relative_to(ROOT.parent):
         raise BuildError(f"--out must be outside the repository: {out}")
@@ -246,7 +247,7 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
     whole_key = lambda: cache.key("landscape", [], scene=scene, profile=profile, commit=commit, dirty=bool(changes), node=node, cameraLayoutSha256=custom_sha if camera_plan is not None else None,
                                   decorationLayoutSha256=custom_sha if decoration_plan is not None else None,
                                   tree=digest(tuple(file for name in INPUTS for file in _files(ROOT / name))))
-    if cache:
+    if cache and not steps:
         whole = whole_key()
         if cache.get(whole, out):
             results = json.loads(saved.read_text(encoding="utf-8"))
@@ -302,7 +303,9 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
     stage("package", ["node", str(ROOT / "runtime" / "tools" / "package.mjs"), "--store", str(store), "--registry", str(registry),
                       "--scene", scene, "--revision", revision, "--out", str(package)], ROOT / "runtime")
     results = {"revisions": composed["revisions"], "instances": composed["instances"], "clearance": checked}
-    if cache:
+    if cache and steps:
+        cache.trim(since=clock)
+    elif cache:
         start = time.perf_counter()
         saved.write_text(json.dumps(results), encoding="utf-8")
         forget()
@@ -329,13 +332,14 @@ def main() -> int:
     parser.add_argument("--camera-plan", type=Path, help="append validated world-space DEV cameras from JSON")
     parser.add_argument("--decoration-plan", type=Path, help="append baseline-bound decorative proposals for DEV review only")
     parser.add_argument("--cache", type=Path, help="directory of finished steps; default AF_CACHE or ~/.cache/arctic-factory")
+    parser.add_argument("--steps", action="store_true", help="keep only the steps of this build in the cache, for a cache that goes from runner to runner")
     parser.add_argument("--no-cache", action="store_true", help="make everything and keep nothing, as a test of reproducibility must")
     parser.add_argument("--jobs", type=int, help="processes side by side; default the number of CPUs, 1 when less than 7 GB of memory is free")
     arguments = parser.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))     # so that the stages are stopped too
     try:
         report = build(arguments.out, arguments.profile, arguments.allow_dirty, arguments.scene,
-                       None if arguments.no_cache else cache_directory(arguments.cache), arguments.jobs, arguments.small, camera_plan=arguments.camera_plan, decoration_plan=arguments.decoration_plan)
+                       None if arguments.no_cache else cache_directory(arguments.cache), arguments.jobs, arguments.small, steps=arguments.steps, camera_plan=arguments.camera_plan, decoration_plan=arguments.decoration_plan)
     except (BuildError, subprocess.CalledProcessError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

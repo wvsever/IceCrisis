@@ -91,11 +91,14 @@ class Surface:
 
     def distance(self, point: np.ndarray, reach: float) -> float:
         """Distance to the nearest triangle, or `reach` if none is nearer."""
-        near = lambda low, high: (np.maximum(np.maximum(low - point, point - high), 0) ** 2).sum(1) < reach ** 2
-        t, low, high = self._take(near(self.low, self.high))
-        t = t[near(low, high)]
+        outside = lambda low, high: (np.maximum(np.maximum(low - point, point - high), 0) ** 2).sum(1)
+        t, low, high = self._take(outside(self.low, self.high) < reach ** 2)
+        apart = outside(low, high)
+        t, apart = t[apart < reach ** 2], apart[apart < reach ** 2]
         if not len(t):
             return reach
+        # No triangle is nearer than its bounds, and the nearest corner is a point of one: only what could beat it is worked out.
+        t = t[apart <= ((t[:, 0] - point) ** 2).sum(1).min() + 1e-6]
         n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
         n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
         inside, best = np.ones(len(t), bool), np.full(len(t), np.inf)

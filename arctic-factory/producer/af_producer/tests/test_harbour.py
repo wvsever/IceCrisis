@@ -52,6 +52,36 @@ def legacy_asphalt(k, line, half, yellow, edges, tint, middle):
         roads._sweep(k, fine[i:i + 10:roads._lod(k, 3, 9)], strip(0, .11), "moulded", middle, .45, False)
 
 
+def legacy_icicles(self, a, b, length=.35, key="ice", spacing=.11, cover=.7, tint=(.86, .93, .97), wear=.35):
+    """Previous eave mesh, retained only for the historical harbour baseline."""
+    from af_producer.structures.kit import _v
+    if self.detail:
+        return
+    a, b = _v(a), _v(b); m = int(np.linalg.norm(b - a) / spacing)
+    for i in range(m):
+        t = (i + self.rand((key, i), .1, .9)) / m
+        j = t * m * spacing / 1.3; f = j % 1; j = int(j)
+        here = self.rand((key, "c", j)) * (1 - f) + self.rand((key, "c", j + 1)) * f
+        if here > .2 + .6 * cover or self.rand((key, "s", i)) > cover + .2:
+            continue
+        h = length * (.15 + .85 * self.rand((key, "h", i)) ** 2.2) * (1.25 - here); r = .006 + .045 * h
+        p = a + (b - a) * t; lean = _v((self.rand((key, "x", i), -.03, .03), 0, self.rand((key, "z", i), -.03, .03))) * h
+        self.lathe([(0, 0), (r * .22, h * .06), (r * .5, h * .45), (r * .8, h * .8), (r * 1.7, h * 1.02)], "ice", tint, wear, 5, p - (0, h, 0) + lean, crease=80)
+
+
+def with_icicle_chunks(part, detail, method):
+    from unittest.mock import patch
+    ice = []
+    def record(k, *args, **kwargs):
+        start = len(k.chunks)
+        method(k, *args, **kwargs)
+        ice.extend(k.chunks[start:])
+    with patch.object(Kit, "icicles", record):
+        chunks = drawn(part, detail)
+    ids = {id(c) for c in ice}
+    return chunks, ice, [c for c in chunks if id(c) not in ids]
+
+
 def drawn(part, detail):
     k = Kit(SEED, detail, part.name); part.make(k); return k.chunks
 
@@ -86,6 +116,20 @@ class HarbourTest(unittest.TestCase):
             part = next(p for p in parts_of(asset) if p.name == name)
             for detail, (pieces, triangles, surface) in enumerate(levels):
                 with self.subTest(name, detail=detail):
+                    if name == "jetty_concrete" and detail == 0:
+                        old, old_ice, old_rest = with_icicle_chunks(part, detail, legacy_icicles)
+                        c, ice, rest = with_icicle_chunks(part, detail, Kit.icicles)
+                        self.assertEqual((len(old), sum(len(x[6]) for x in old)), (pieces, triangles))
+                        self.assertAlmostEqual(area(old), surface, delta=.01)
+                        self.assertEqual((len(c), sum(len(x[6]) for x in c)), (pieces, 137640))
+                        self.assertTrue(old_ice and ice)
+                        self.assertEqual(len(old_ice), len(ice))
+                        self.assertEqual(sum(len(x[6]) for x in ice) - sum(len(x[6]) for x in old_ice), 1855)
+                        self.assertAlmostEqual(area(c) - area(ice), area(old) - area(old_ice), delta=.01)
+                        for before, after in zip(old_rest, rest, strict=True):
+                            for a, b in zip(before, after, strict=True):
+                                np.testing.assert_array_equal(a, b)
+                        continue
                     c = drawn(part, detail)
                     if name in PAINT_TRIANGLES and detail < 2:
                         from unittest.mock import patch

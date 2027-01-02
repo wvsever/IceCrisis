@@ -90,5 +90,39 @@ class SnowMeshTest(unittest.TestCase):
             self.assertFalse(kit.chunks)
 
 
+class IcicleMeshTest(unittest.TestCase):
+    def generate(self, seed=11, detail=0, **kwargs):
+        k = Kit(seed, detail, "afr05-icicles")
+        options = dict(length=.62, spacing=.085, cover=1, key="edge")
+        options.update(kwargs)
+        k.icicles((0, 3, 0), (0, 3, 6), **options)
+        return k
+
+    def test_no_icicles_for_absent_ice_or_coarse_lod(self):
+        for options in ({"cover": 0}, {"length": 0}, {"spacing": 0}, {"detail": 1}, {"detail": 2}):
+            self.assertFalse(self.generate(**options).chunks)
+
+    def test_icicles_are_attached_and_finite(self):
+        k = self.generate()
+        self.assertTrue(k.chunks)
+        for chunk in k.chunks:
+            p, n = chunk[:2]
+            self.assertTrue(np.isfinite(p).all())
+            self.assertTrue(np.isfinite(n).all())
+            self.assertTrue(np.all(chunk[4] == INDEX["ice"]))
+            self.assertGreaterEqual(p[:, 1].max(), 3)
+            self.assertLess(p[:, 1].min(), 3)
+            self.assertLessEqual(np.abs(p[:, 0]).max(), .10)
+
+    def test_icicle_profiles_are_deterministic(self):
+        first, repeat = self.generate(), self.generate()
+        self.assertEqual(len(first.chunks), len(repeat.chunks))
+        for a, b in zip(first.chunks, repeat.chunks):
+            np.testing.assert_array_equal(a[0], b[0])
+            np.testing.assert_array_equal(a[6], b[6])
+        other = self.generate(seed=12)
+        self.assertFalse(np.array_equal(first.chunks[0][0], other.chunks[0][0]))
+
+
 if __name__ == "__main__":
     unittest.main()

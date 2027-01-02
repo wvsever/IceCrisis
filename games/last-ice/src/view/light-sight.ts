@@ -19,12 +19,16 @@ const spot = new Vector3(), a = new Vector3(), b = new Vector3(), all = new Matr
 const beyond = (box: Box3, planes: readonly Plane[]) => { for (const { normal: n, constant } of planes) if (n.x * (n.x > 0 ? box.max.x : box.min.x) + n.y * (n.y > 0 ? box.max.y : box.min.y) + n.z * (n.z > 0 ? box.max.z : box.min.z) + constant < 0) return true; return false; };
 /** Whether the straight line from `from` to the point enters the box. */
 function stops({ min, max }: Box3, from: Vector3, x: number, y: number, z: number): boolean {
-  let enter = 0, leave = 1;
-  for (const k of ['x', 'y', 'z'] as const) {
-    const o = from[k], d = (k === 'x' ? x : k === 'y' ? y : z) - o;
-    if (Math.abs(d) < 1e-9) { if (o < min[k] || o > max[k]) return false; continue; }
-    const p = (min[k] - o) / d, q = (max[k] - o) / d; enter = Math.max(enter, Math.min(p, q)); leave = Math.min(leave, Math.max(p, q)); if (enter > leave) return false;
-  }
+  // Written out for each axis: this is asked tens of thousands of times for a picture.
+  let enter = 0, leave = 1, d = x - from.x;
+  if (Math.abs(d) < 1e-9) { if (from.x < min.x || from.x > max.x) return false; }
+  else { const p = (min.x - from.x) / d, q = (max.x - from.x) / d; enter = Math.max(enter, Math.min(p, q)); leave = Math.min(leave, Math.max(p, q)); if (enter > leave) return false; }
+  d = y - from.y;
+  if (Math.abs(d) < 1e-9) { if (from.y < min.y || from.y > max.y) return false; }
+  else { const p = (min.y - from.y) / d, q = (max.y - from.y) / d; enter = Math.max(enter, Math.min(p, q)); leave = Math.min(leave, Math.max(p, q)); if (enter > leave) return false; }
+  d = z - from.z;
+  if (Math.abs(d) < 1e-9) { if (from.z < min.z || from.z > max.z) return false; }
+  else { const p = (min.z - from.z) / d, q = (max.z - from.z) / d; enter = Math.max(enter, Math.min(p, q)); leave = Math.min(leave, Math.max(p, q)); if (enter > leave) return false; }
   return true;
 }
 /** What a solid box hides from one place has no dents, so a thing is hidden when all corners of its box are. */

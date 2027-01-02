@@ -8,7 +8,7 @@ import { index as n, stretched, type F, type Reveals, type V2, type V3, type V4 
 
 /** How many bursts there can be at once, how many flecks and chips of ice each has, and for how many seconds at most one is seen. Of snow there are only `GRAINS`. */
 const SLOTS = 20, EACH = 800, GRAINS = 480, CHIPS = 26, LIFE = 2.6;
-/** Of the flecks of a splash, so many are mist and the others drops. */ const MIST = 16;
+/** Of the flecks of a splash, so many are mist and the others drops. */ const MIST = 44;
 /** Parts of the sheet of water: around, and from the sea up to its rim. */ const AROUND = 88, UP = 9;
 /** Seconds after which nothing is left in the air of a splash, and of a puff of snow. */ const WET = 1.7, DRY = 1.5;
 /** Metres a second at which the rim of the water goes up and outward, and how far from the middle it starts, for a power of 1. */ const RISES = 3.9, SPREADS = 1.5, STARTS = 0.3;
@@ -74,7 +74,7 @@ export class Bursts {
         const slow = select(isSnow, select(mist, 0.55, 0.45), select(mist, 0.3, large.mul(3).add(1.1))).toVar(), gone = exp(age.div(slow).negate()).oneMinus().mul(slow).toVar(), then = age.sub(gone), sink = select(mist, -0.35, slow.mul(-FALL)), wind = windSpeed.mul(select(mist, 0.35, select(isSnow, 0.25, 0.06)));
         const v = vec3(sin(turn).mul(out), up, cos(turn).mul(out)).toVar(), ring = root.mul(select(mist, 0.2, STARTS)), fly = v.mul(gone).add(vec3(windWay.x.mul(wind), sink, windWay.y.mul(wind)).mul(then)).add(vec3(sin(turn).mul(ring), 0, cos(turn).mul(ring))).toVar();
         const p = place.xyz.add(fly).toVar(), speed = mix(vec3(windWay.x.mul(wind), sink, windWay.y.mul(wind)), v, exp(age.div(slow).negate()));
-        const fade = select(mist, smoothstep(0, 0.12, age).mul(smoothstep(select(isSnow, 1.4, 1.3), 0.25, age)).mul(select(isSnow, 0.05, 0.11)), smoothstep(-0.06, 0.02, fly.y).mul(smoothstep(1.9, 0.9, age)).mul(select(isSnow, 0.85, 0.95)));
+        const fade = select(mist, smoothstep(0, 0.09, age).mul(smoothstep(select(isSnow, 1.4, 1.3), 0.25, age)).mul(select(isSnow, 0.05, 0.15)), smoothstep(-0.06, 0.02, fly.y).mul(smoothstep(1.9, 0.9, age)).mul(select(isSnow, 0.85, 0.95)));
         const few = step(luck(6), power.mul(1.5).add(0.2)).mul(select(isSnow, step(own, GRAINS - 1), 1)), wide = select(mist, l5.mul(l5).mul(0.6).add(select(isSnow, 0.14, 0.3)).mul(age.mul(1.9).add(0.55)).mul(min(root, 1.2)), select(isSnow, l5.mul(l5).mul(0.055).add(0.01), large.mul(0.016).add(l5.mul(0.006)).add(0.006).mul(root)));
         // Drops let the sea and the sky through; only the light in them is white.
         const tone = luck(7), colour = select(drop, mix(vec3(0.5, 0.68, 0.76), vec3(1, 1, 1), tone), mix(vec3(0.74, 0.82, 0.89), vec3(1, 1, 1), pow(tone, 0.6))).mul(white);
@@ -86,13 +86,13 @@ export class Bursts {
     m.fragmentNode = Fn(() => {
       const to = vec4(0).toVar(), a = spot.x, s = spot.y, age = sort.y, seed = sort.z.mul(7.3), sheet = sort.x.greaterThan(1.5).toVar();
       // Both pictures are read before the ways part: a graphics card finds the right size of one only where all points do the same.
-      const first = cloud(select(sheet, vec2(a.mul(9).add(seed), s.mul(0.34).sub(age.mul(0.2)).add(seed)), spot.mul(0.21).add(vec2(sort.z.mul(3.1), sort.z.mul(5.7))))).toVar(), second = cloud(vec2(a.mul(5).add(seed), s.mul(0.95).sub(age.mul(0.6)))).toVar();
+      const first = cloud(select(sheet, vec2(a.mul(5).add(seed), s.mul(0.62).sub(age.mul(0.2)).add(seed)), spot.mul(0.21).add(vec2(sort.z.mul(3.1), sort.z.mul(5.7))))).toVar(), second = cloud(vec2(a.mul(3).add(seed), s.mul(1.3).sub(age.mul(0.6)))).toVar();
       If(sheet, () => {
-        // Strings of water that run up the sheet, and lumps that decide where it tears: at the rim first, and in the end everywhere.
-        const strings = first, fine = sin(a.mul(620).add(second.mul(23))).mul(0.5).add(0.5), lumps = second.mul(0.5).add(strings.mul(0.42)).add(fine.mul(smoothstep(0.1, 0.34, age)).mul(0.14)).toVar();
+        // Folds and strings of water that run up the sheet, not much longer than they are wide or it looks like icicles, and lumps that decide where it tears: at the rim first, and in the end everywhere.
+        const strings = first, fine = sin(a.mul(620).add(second.mul(23))).mul(0.5).add(0.5), lumps = second.mul(0.5).add(strings.mul(0.42)).add(fine.mul(smoothstep(0.1, 0.34, age)).mul(0.07)).toVar();
         const torn = age.mul(0.95).add(s.mul(s).mul(0.15)).add(0.2), left = smoothstep(torn, torn.add(0.07), lumps).toVar(), thick = smoothstep(0.38, 0.68, strings).toVar(), edge = smoothstep(torn.add(0.16), torn.add(0.03), lumps).mul(smoothstep(0.05, 0.3, age));
         const shine = max(thick.mul(0.75), edge.mul(0.85)).add(s.mul(0.12)).min(1).toVar();
-        to.assign(vec4(mix(vec3(0.4, 0.6, 0.68), vec3(0.97, 0.99, 1), shine).mul(white), left.mul(shine.mul(0.6).add(0.2)).mul(smoothstep(0.5, 0.3, age)).mul(smoothstep(0, 0.07, look.y)).mul(look.w)));
+        to.assign(vec4(mix(vec3(0.4, 0.6, 0.68), vec3(0.97, 0.99, 1), shine).mul(white), left.mul(shine.mul(0.46).add(0.14)).mul(smoothstep(0, 0.07, age)).mul(smoothstep(0.46, 0.2, age)).mul(smoothstep(0, 0.07, look.y)).mul(look.w)));
       }).Else(() => {
         const q = spot.mul(spot).oneMinus().max(0).toVar(), full = q.x.mul(q.y).toVar(), soft = full.mul(full.mul(0.6).add(0.4)).toVar();
         // A drop has an edge; mist has none, but it is not even either.

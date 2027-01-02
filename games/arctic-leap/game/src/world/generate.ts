@@ -169,6 +169,13 @@ export function generateCourse(seed: number, count = FLOE_COUNT, profile: Course
   throw new Error(`Seed ${seed}: no complete validated ${profile} course`);
 }
 
+/** The same course with ice that drifts and turns `pace` times as fast. Only some courses stay possible: check the result with `courseProblem`. */
+export function quicken(course: Course, pace: number): Course {
+  if (pace === 1) return course;
+  const faster = (sway: Floe['turn']) => ({ ...sway, rate: sway.rate * pace });
+  return { ...course, floes: course.floes.map((f) => ({ ...f, driftX: faster(f.driftX), driftZ: faster(f.driftZ), turn: faster(f.turn) })) };
+}
+
 /** The kinds of floe in the order of a varied course: all five come by before one returns, and never the same one twice in a row. */
 function variedModels(count: number, random: () => number): FloeModel[] {
   const out: FloeModel[] = [];

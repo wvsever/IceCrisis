@@ -97,8 +97,8 @@ class Office(unittest.TestCase):
             "office-vegetation-spruce-crown": ("spruce-6", 6., 10.),
             "office-vegetation-young": ("young-spruce-3", 5., 10.),
             "office-vegetation-hedge": ("hedge-4", 2.5, 5.),
-            # The beech uses a distant, narrow-FOV viewpoint for clearance.
-            "office-vegetation-beech": ("beech", 25., 30.),
+            # Inspect the beech from the open side of the tree line.
+            "office-vegetation-beech": ("beech", 9., 12.),
         }
         for camera, (part, minimum, maximum) in expected.items():
             with self.subTest(camera=camera):
@@ -114,11 +114,11 @@ class Office(unittest.TestCase):
                 self.assertGreater(target[1], centre[1])
                 self.assertGreater(np.linalg.norm(position - target), 1.)
                 if camera == "office-vegetation-beech":
-                    self.assertTrue(16 <= c["verticalFovDegrees"] <= 20)
+                    self.assertTrue(40 <= c["verticalFovDegrees"] <= 48)
                     # Bound the target-plane framing as well as the camera distance.
                     frame_height = (2 * np.linalg.norm(position - target)
                                     * np.tan(np.deg2rad(c["verticalFovDegrees"]) / 2))
-                    self.assertTrue(7. <= frame_height <= 11.)
+                    self.assertTrue(7. <= frame_height <= 10.)
                 else:
                     self.assertTrue(30 <= c["verticalFovDegrees"] <= 55)
                 self.assertTrue(0 < c["near"] < c["far"])
@@ -128,6 +128,26 @@ class Office(unittest.TestCase):
         self.assertIn("office-yard", cameras)
         self.assertTrue({"neutral-overcast", "clear-daylight"} <=
                         {p["id"] for p in LAYOUT["lighting"]["profiles"]})
+
+    def test_beech_camera_clears_neighbouring_tree_centres(self):
+        camera = next(c for c in LAYOUT["cameras"]
+                      if c["id"] == "office-vegetation-beech")
+        start = np.array(camera["position"])[[0, 2]]
+        end = np.array(camera["target"])[[0, 2]]
+        segment = end - start
+        # Conservative horizontal envelopes for neighbouring tree families.
+        # This is a placement-level guard, not a rendered visibility test.
+        radii = {"spruce": 4.5, "spruce_broad": 4.5, "spruce_small": 2.5,
+                 "spruce_young_narrow": 2.5, "spruce_old": 6.,
+                 "beech": 7., "beech_full": 7.}
+        for p in self.parts.values():
+            if p["id"] == "beech" or p["part"] not in radii:
+                continue
+            with self.subTest(neighbour=p["id"]):
+                offset = np.array([p["x"], p["z"]]) - start
+                t = np.clip(np.dot(offset, segment) / np.dot(segment, segment), 0., 1.)
+                clearance = np.linalg.norm(offset - t * segment) - radii[p["part"]]
+                self.assertGreater(clearance, 1.)
 
     def test_spruce_variants_are_registered_and_reused(self):
         trees = [p for p in self.parts.values()

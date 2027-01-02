@@ -1,0 +1,22 @@
+# DEV extension of the AF-LANDSCAPE-002 timber pier. Existing bridge kit; all dimensions in metres.
+schemaVersion: 1
+id: harbour-shore-walkway
+title: Timber shore-access walkway
+generator: girder-bridge
+part: {asset: AF-HARBOUR-001}
+parameters:
+  length: 12
+  height: 2
+  width: 3.2
+  span: 6
+  rise: 0
+  girder: 0.5
+  foot: -3.2
+  beams: plate
+  pier: trestle
+  railing: timber
+  road: planks
+materials:
+  girders: {tint: [0.34, 0.28, 0.24], wear: 0.8}
+  timber: {tint: [0.62, 0.57, 0.50], wear: 0.55}
+provenance: {source: original-design}

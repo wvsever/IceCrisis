@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runRooms } from '../../../arctic-engine/server/host.ts';
 import type { Line } from '../../../arctic-engine/server/room.ts';
 import { TAKEN_OVER, REFUSED } from '../../../arctic-engine/net/names.ts';
-import { AWAY, MODE } from '../server/mode.ts';
+import { AWAY, easing, MODE, RaceMatch } from '../server/mode.ts';
 import { PROTOCOL, type FromClient, type FromServer } from '../src/net/protocol.ts';
-import { encode, LAPS, RATE, speedOf, unpack } from '../src/sim/race.ts';
+import { decode, encode, IDLE, LAPS, RATE, speedOf, unpack } from '../src/sim/race.ts';
 import { HARBOUR } from '../src/sim/harbour.ts';
 import { PACK_ICE } from '../src/sim/pack-ice.ts';
 import { bot } from './bot.ts';
@@ -25,6 +25,20 @@ function party(count: number, computers = 0) {
   ids.forEach((id) => room.told(id, { t: 'ready', course: PACK_ICE.id })); room.told(ids[0]!, { t: 'computers', count: computers });
   return { room, lines, ids };
 }
+
+describe('computer bears', () => {
+  it('wait for a player who is far behind, and never for one in front', () => {
+    expect([-50, 0, 15].map((ahead) => easing(3, ahead))).toEqual([3, 3, 3]); expect(easing(3, 35)).toBe(24); expect(easing(3, 400)).toBe(45);
+  });
+  it('a player who uses the gas less than half of the time still races against them', () => {
+    const slots = [-1, -2, 1, -3], m = new RaceMatch(PACK_ICE.id, slots, 1); let key = IDLE;
+    while (!m.over) { const t = m.race.tick; if (t % 14 === 0) { const k = decode(bot(PACK_ICE, m.race.boats[2]!, 2, false, t)); key = encode(((t % 60) + 60) % 60 < 35 ? Math.min(0, k.gas) : k.gas, k.wheel, k.space, k.boost); } m.step(slots.map((id) => (id > 0 ? key : IDLE))); }
+    const times = m.race.boats.map((b) => b.finish / RATE); expect(Math.min(...times)).toBeGreaterThan(0); expect(times[2]! - Math.min(...times)).toBeLessThan(15);
+  });
+  it('race as before when no player is left', () => {
+    const m = new RaceMatch(PACK_ICE.id, [-1, 1], 1); m.leave(1); while (!m.over) m.step([IDLE, IDLE]); expect(m.race.boats[0]!.finish / RATE).toBeLessThan(105);
+  });
+});
 
 describe('room', () => {
   it('takes eight players with their own colours and refuses the ninth', () => {
