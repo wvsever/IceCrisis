@@ -579,14 +579,33 @@ def sea(n):
         height = n.add(height, n.mul(n.noise(metres, 3, 0.55, offset, (1, 0.55, 1)), tall))
     calm = n.add(n.mul(n.ramp(n.noise(420, 3), 0.35, 0.65), 0.75), 0.25)                # cat's paws and slicks
     normal = bumped(n, height, calm)
-    down = n.new("ShaderNodeBsdfRefraction", {"Color": rgba((1, 1, 1)), "Roughness": 0.0, "IOR": 1.333, "Normal": normal})
-    back = n.new("ShaderNodeBsdfDiffuse", {"Color": rgba((0.010, 0.040, 0.046))})
-    body = n.new("ShaderNodeMixShader", (0.45, down, back))
-    gloss = n.new("ShaderNodeBsdfAnisotropic", {"Color": rgba((1, 1, 1)), "Roughness": 0.06, "Normal": normal})
-    surface = n.new("ShaderNodeMixShader", (n.new("ShaderNodeFresnel", {"IOR": 1.333, "Normal": normal}), body, gloss))
-    # Light reaches what lies under water; without caustics a refracting surface would block the sun.
+    return water_optics(n, normal, n.blend(calm, 0.012, 0.06))
+
+
+WATER_IOR = 1.333
+WATER_SURFACE_BACKSCATTER = 0.05  # artistic proxy, not a measured scattering coefficient
+
+
+def water_optics(n, normal, roughness):
+    """Coupled dielectric reflection/refraction with separate depth absorption.
+
+    The same microfacet distribution handles both lobes, including total
+    internal reflection. Keep a small front-face diffuse proxy until the
+    CPU reference renderer supports actual in-water scattering.
+    """
+    dielectric = n.new("ShaderNodeBsdfGlass", {
+        "Color": rgba((1, 1, 1)), "Roughness": roughness,
+        "IOR": WATER_IOR, "Normal": normal}, distribution="GGX")
+    backface = n.new("ShaderNodeNewGeometry", output="Backfacing")
+    proxy_weight = n.mul(n.math("SUBTRACT", 1.0, backface), WATER_SURFACE_BACKSCATTER)
+    back = n.new("ShaderNodeBsdfDiffuse", {"Color": rgba((0.010, 0.040, 0.046)), "Normal": normal})
+    surface = n.new("ShaderNodeMixShader", (proxy_weight, dielectric, back))
+    # Without refractive caustics, retain a straight-through shadow proxy.
+    # Its neutral interface transmission avoids adding another spectral tint
+    # to the absorption that is already accumulated inside the water volume.
     shadow = n.new("ShaderNodeLightPath", output="Is Shadow Ray")
-    clear = n.new("ShaderNodeBsdfTransparent", {0: rgba((0.9, 0.93, 0.93))})
+    f0 = ((WATER_IOR - 1) / (WATER_IOR + 1)) ** 2
+    clear = n.new("ShaderNodeBsdfTransparent", {0: rgba((1 - f0,) * 3)})
     strongest = max(ABSORPTION_WATER)
     volume = n.new("ShaderNodeVolumeAbsorption", {"Color": rgba([1 - k / strongest for k in ABSORPTION_WATER]), "Density": strongest})
     return n.new("ShaderNodeMixShader", (shadow, surface, clear)), volume
