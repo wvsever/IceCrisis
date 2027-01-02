@@ -11,11 +11,15 @@ export interface Journey {
 }
 export const FIRST: Journey = { crossing: 1, points: 0, streak: 0 };
 
-/** Courses of `varied-v3` that the tests check in full, so a journey never comes to one that cannot be crossed. */
-export const CHECKED_SEEDS = 50;
+/** How much faster the ice drifts and turns: a little more with every crossing. */
+export const FASTEST = 1.6;
+export const paceOf = (crossing: number) => Math.min(FASTEST, Math.round(10 + Math.max(1, crossing) - 1) / 10);
+
+/** Seeds of `varied-v3` whose courses stay possible at every pace of a journey. So a journey never comes to a course that cannot be crossed. `VITE_JOURNEY=all npx vitest run tests/journey.test.ts` checks them all. */
+export const SEEDS = [1, 10, 12, 13, 14, 15, 16, 17, 31, 41, 42, 44, 46, 49, 52, 57, 59, 63, 66, 67, 69, 70, 74, 77, 80, 81, 84, 88, 89, 90, 93, 94, 99, 102, 103, 104] as const;
 /** Everyone gets the same crossings in the same order, so results can be compared. */
 export const crossingCourse = (crossing: number): { seed: number; course: CourseProfile } =>
-  ({ seed: crossing <= 1 ? LAUNCH_SEED : (crossing - 2) % CHECKED_SEEDS + 1, course: 'varied-v3' });
+  ({ seed: crossing <= 1 ? LAUNCH_SEED : SEEDS[(crossing - 2) % SEEDS.length]!, course: 'varied-v3' });
 
 /** How much faster the water takes energy: a little more with every crossing. */
 export const COLDEST = 1.5;

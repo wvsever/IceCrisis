@@ -34,8 +34,8 @@ import { DT, JUMP } from './simulation/constants';
 import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { modelsFor } from './assets/ids';
-import { coldOf, onwards, type Best, type Journey } from './session/journey';
-import { FLOE_COUNT, generateCourse, isCourseProfile, LAUNCH_SEED } from './world/generate';
+import { coldOf, onwards, paceOf, type Best, type Journey } from './session/journey';
+import { FLOE_COUNT, generateCourse, isCourseProfile, LAUNCH_SEED, quicken } from './world/generate';
 
 export interface GameOptions { /** Startup validation is complete; the container can now become visible. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; /** Which kind of course the seed gives. Left out, the seed decides. */ course?: string; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; diagnosticView?: DiagnosticView; diagnosticPresentation?: DiagnosticPresentation; reducedMotion?: boolean; audio?: AudioAccess; /** Left out, the course stands by itself. */ journey?: Journey; /** The player goes on. Everything of this crossing has been released. */ onNext?(next: Journey): void; /** Keeps the result and returns the best one until now, if there was one. */ onResult?(result: Best): Best | null; onDebug?(view: DebugView): void }
 export interface DebugView { startupTiming?(): GameStartupReport; graphics(): GraphicsDiagnostics & { probe: ProbeResult; startup: StartupSelection; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number; gtao?: SceneView['gtaoDiagnostics']; recovery?: ReturnType<RecoveryLifecycle<PreparedRecoveryScene<SceneView>>['diagnostics']>; lastDeviceLoss?: DeviceLoss | null; recoveryCleanupFailure?: string | null }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null; bearLighting(): ReturnType<SceneView['bearLightingReport']>; bearAnimation?(): ReturnType<SceneView['animationReport']>; bearProvenance(): ReturnType<SceneView['bearProvenanceReport']>; selectDiagnosticView?(view: DiagnosticView, expectedTick?: number): void }
@@ -57,7 +57,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   if (presentation.previewBatch && (options.light !== 'daylight' || !options.onDebug))
     throw Error('Preview batching requires explicit daylight debug capture');
   const profile = presentation.light === 'neutral' ? VPT_NEUTRAL : LIGHTS[options.light ?? 'daylight'];
-  const seed = options.seed ?? LAUNCH_SEED, course = generateCourse(seed, FLOE_COUNT, isCourseProfile(options.course) ? options.course : undefined), needed: readonly string[] = modelsFor(course);
+  const seed = options.seed ?? LAUNCH_SEED, course = quicken(generateCourse(seed, FLOE_COUNT, isCourseProfile(options.course) ? options.course : undefined), options.journey ? paceOf(options.journey.crossing) : 1), needed: readonly string[] = modelsFor(course);
   const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU(options.graphicsRecoveryProbe) : { status: 'not-requested' };
   startupTiming?.mark('courseAndProbe', performance.now());
   // The sounds are made beside all the rest, and are needed last. Opening them never fails.
