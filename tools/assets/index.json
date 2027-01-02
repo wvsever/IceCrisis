@@ -1620,6 +1620,16 @@
       "revisions": []
     },
     {
+      "id": "AF-LANDSCAPE-008",
+      "maker": "arctic-factory",
+      "kind": "scene",
+      "category": "AF-13",
+      "title": "Working harbour made from structure definitions",
+      "state": "producer",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
       "id": "AF-ROCK-001",
       "maker": "arctic-factory",
       "kind": "model",
