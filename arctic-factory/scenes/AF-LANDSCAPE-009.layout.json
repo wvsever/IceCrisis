@@ -1,0 +1,636 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene-layout",
+  "sceneId": "AF-LANDSCAPE-009",
+  "title": "Industrial estate on the open coast, made from structure definitions",
+  "origin": "On the water in the fjord mouth; -Z is up-fjord, +X is right, sea level is Y = 0",
+  "extent": {
+    "min": [
+      -6000,
+      -300,
+      -11000
+    ],
+    "max": [
+      6000,
+      2000,
+      1000
+    ]
+  },
+  "lodPolicies": [
+    {
+      "id": "landform",
+      "maxErrorPixels": 2.5,
+      "referenceHeightPixels": 1080,
+      "referenceVerticalFovDegrees": 50,
+      "minSwitchDistancesMetres": [
+        800,
+        2500
+      ]
+    },
+    {
+      "id": "glacier-ice",
+      "maxErrorPixels": 3,
+      "referenceHeightPixels": 1080,
+      "referenceVerticalFovDegrees": 50,
+      "minSwitchDistancesMetres": [
+        600,
+        2000
+      ]
+    },
+    {
+      "id": "floe",
+      "maxErrorPixels": 1.5,
+      "referenceHeightPixels": 1080,
+      "referenceVerticalFovDegrees": 50,
+      "minSwitchDistancesMetres": [
+        60,
+        250
+      ]
+    },
+    {
+      "id": "structure",
+      "maxErrorPixels": 3,
+      "referenceHeightPixels": 1080,
+      "referenceVerticalFovDegrees": 50,
+      "minSwitchDistancesMetres": [
+        60,
+        250
+      ]
+    }
+  ],
+  "tileSets": [
+    {
+      "assetId": "AF-TERRAIN-001",
+      "idPrefix": "terrain",
+      "lodPolicy": "landform"
+    },
+    {
+      "assetId": "AF-GLACIER-001",
+      "idPrefix": "glacier",
+      "lodPolicy": "glacier-ice"
+    }
+  ],
+  "floes": {
+    "assetId": "AF-SEAICE-001",
+    "lodPolicy": "floe",
+    "clearChannelHalfWidthMetres": 85,
+    "drift": "producer",
+    "keepOut": [
+      {
+        "id": "harbour",
+        "x": 455,
+        "z": -2998,
+        "radiusMetres": 98
+      },
+      {
+        "id": "anchorage",
+        "x": 385,
+        "z": -2950,
+        "radiusMetres": 45
+      },
+      {
+        "id": "south-cove",
+        "x": 600,
+        "z": -2875,
+        "radiusMetres": 55
+      },
+      {
+        "id": "north-cove",
+        "x": 528,
+        "z": -3104,
+        "radiusMetres": 26
+      },
+      {
+        "id": "sea-stacks",
+        "x": 500,
+        "z": -3165,
+        "radiusMetres": 26
+      },
+      {
+        "id": "sea-stacks-low",
+        "x": 545,
+        "z": -2862,
+        "radiusMetres": 28
+      }
+    ],
+    "explicit": []
+  },
+  "structures": {
+    "lodPolicy": "structure",
+    "maxGroundRangeMetres": 5.8,
+    "onlyPlaced": [
+      "AF-INDUSTRY-001",
+      "AF-PROP-001"
+    ],
+    "placements": [
+      {
+        "id": "estate-fill",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "ground_works",
+        "x": 2300,
+        "y": 15,
+        "z": 248,
+        "yawDegrees": 0
+      },
+      {
+        "id": "estate-yard",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "works_yard",
+        "x": 2300,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 248,
+        "yawDegrees": 0
+      },
+      {
+        "id": "power-station",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "power_station",
+        "x": 2252,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 214,
+        "yawDegrees": 180
+      },
+      {
+        "id": "process-plant",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "process_plant",
+        "x": 2308,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 211,
+        "yawDegrees": 180
+      },
+      {
+        "id": "gas-terminal",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "gas_terminal",
+        "x": 2359,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 212,
+        "yawDegrees": 180
+      },
+      {
+        "id": "tank-south",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "port_tank_002",
+        "x": 2235,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 247,
+        "yawDegrees": 0
+      },
+      {
+        "id": "tank-tall",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "port_tank_005",
+        "x": 2256,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 248,
+        "yawDegrees": 0
+      },
+      {
+        "id": "tank-slim",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "farm_tank_002",
+        "x": 2272,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 248,
+        "yawDegrees": 180
+      },
+      {
+        "id": "tank-small",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "port_tank_006",
+        "x": 2285,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 248,
+        "yawDegrees": 0
+      },
+      {
+        "id": "silo-1",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "yard_silo_001",
+        "x": 2319,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 246,
+        "yawDegrees": 180
+      },
+      {
+        "id": "silo-2",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "yard_silo_003",
+        "x": 2329,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 246,
+        "yawDegrees": 180
+      },
+      {
+        "id": "silo-3",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "yard_silo_005",
+        "x": 2339,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 246,
+        "yawDegrees": 180
+      },
+      {
+        "id": "container-row",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "container_row",
+        "x": 2354,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 246,
+        "yawDegrees": 90
+      },
+      {
+        "id": "container-load",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "container_load_002",
+        "x": 2366,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 244,
+        "yawDegrees": 0
+      },
+      {
+        "id": "mast",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "signal_mast_002",
+        "x": 2378.5,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 249,
+        "yawDegrees": 0
+      },
+      {
+        "id": "hall-barrel",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "works_hall_barrel",
+        "x": 2233,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 286,
+        "yawDegrees": 0
+      },
+      {
+        "id": "hall-park",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "park_hall_004",
+        "x": 2281.5,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 285,
+        "yawDegrees": 0
+      },
+      {
+        "id": "hall-shed",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "estate_shed_003",
+        "x": 2318.5,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 285,
+        "yawDegrees": 0
+      },
+      {
+        "id": "hall-red",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "workshop_hall_red",
+        "x": 2364,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 285,
+        "yawDegrees": 0
+      },
+      {
+        "id": "lamp-1",
+        "assetId": "AF-PROP-001",
+        "part": "lamp_post",
+        "x": 2221,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 256,
+        "yawDegrees": 0
+      },
+      {
+        "id": "lamp-2",
+        "assetId": "AF-PROP-001",
+        "part": "lamp_post",
+        "x": 2265,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 256,
+        "yawDegrees": 0
+      },
+      {
+        "id": "lamp-3",
+        "assetId": "AF-PROP-001",
+        "part": "lamp_post",
+        "x": 2310,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 256,
+        "yawDegrees": 0
+      },
+      {
+        "id": "lamp-4",
+        "assetId": "AF-PROP-001",
+        "part": "lamp_post",
+        "x": 2346,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 256,
+        "yawDegrees": 0
+      },
+      {
+        "id": "lamp-5",
+        "assetId": "AF-PROP-001",
+        "part": "lamp_post",
+        "x": 2290,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 238,
+        "yawDegrees": 180
+      },
+      {
+        "id": "lamp-6",
+        "assetId": "AF-PROP-001",
+        "part": "lamp_post",
+        "x": 2346,
+        "y": "beside",
+        "beside": "estate-fill",
+        "z": 238,
+        "yawDegrees": 180
+      },
+      {
+        "id": "offshore-satellite",
+        "assetId": "AF-INDUSTRY-001",
+        "part": "platform_satellite",
+        "x": 2450,
+        "y": 0,
+        "z": 720,
+        "yawDegrees": 25
+      }
+    ]
+  },
+  "cameras": [
+    {
+      "id": "estate-overview",
+      "purpose": "The whole estate from above the shore",
+      "position": [
+        2205,
+        58.5,
+        405
+      ],
+      "target": [
+        2308,
+        16.5,
+        242
+      ],
+      "verticalFovDegrees": 44,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "estate-boat",
+      "purpose": "From a boat in front of the shore",
+      "position": [
+        2325,
+        5,
+        520
+      ],
+      "target": [
+        2300,
+        20.5,
+        250
+      ],
+      "verticalFovDegrees": 30,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "estate-lane",
+      "purpose": "Eye height on the main lane, between halls and tanks",
+      "position": [
+        2217.5,
+        16.9,
+        261
+      ],
+      "target": [
+        2340,
+        21.5,
+        253
+      ],
+      "verticalFovDegrees": 55,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "estate-plant",
+      "purpose": "The process plant and gas terminal across the back lane",
+      "position": [
+        2295,
+        16.9,
+        236
+      ],
+      "target": [
+        2328,
+        21.5,
+        210
+      ],
+      "verticalFovDegrees": 58,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "estate-halls",
+      "purpose": "The coloured halls from the top of the yard",
+      "position": [
+        2386,
+        23.5,
+        232
+      ],
+      "target": [
+        2300,
+        16.5,
+        278
+      ],
+      "verticalFovDegrees": 50,
+      "near": 0.2,
+      "far": 14000
+    }
+  ],
+  "lighting": {
+    "assetId": "AF-LIGHT-001",
+    "profiles": [
+      {
+        "id": "neutral-overcast",
+        "sunAzimuthDegrees": 215,
+        "sunElevationDegrees": 32,
+        "sunColour": [
+          1,
+          0.98,
+          0.95
+        ],
+        "sunIlluminanceLux": 12000,
+        "sky": {
+          "recipe": "overcast",
+          "parameters": {
+            "zenithScale": 1.15,
+            "horizonScale": 0.9,
+            "cloudCover": 0.7,
+            "cloudLuminance": 4300
+          }
+        },
+        "haze": {
+          "colour": [
+            0.94,
+            0.97,
+            1
+          ],
+          "densityPerMetre": 4e-05,
+          "heightFalloffMetres": 900
+        },
+        "weather": "overcast",
+        "exposureEv100": 12.4
+      },
+      {
+        "id": "clear-daylight",
+        "sunAzimuthDegrees": 155,
+        "sunElevationDegrees": 28,
+        "sunColour": [
+          1,
+          0.94,
+          0.86
+        ],
+        "sunIlluminanceLux": 82000,
+        "sky": {
+          "recipe": "clear",
+          "parameters": {}
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 4e-05,
+          "heightFalloffMetres": 1100
+        },
+        "weather": "clear",
+        "exposureEv100": 13.7
+      },
+      {
+        "id": "golden-hour",
+        "sunAzimuthDegrees": 318,
+        "sunElevationDegrees": 9,
+        "sunColour": [
+          1,
+          0.63,
+          0.34
+        ],
+        "sunIlluminanceLux": 26000,
+        "sky": {
+          "recipe": "golden-hour",
+          "parameters": {}
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 3.2e-05,
+          "heightFalloffMetres": 900
+        },
+        "weather": "clear",
+        "exposureEv100": 11.7
+      },
+      {
+        "id": "afternoon-daylight",
+        "sunAzimuthDegrees": 228,
+        "sunElevationDegrees": 30,
+        "sunColour": [
+          1,
+          0.94,
+          0.86
+        ],
+        "sunIlluminanceLux": 82000,
+        "sky": {
+          "recipe": "clear",
+          "parameters": {}
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 4e-05,
+          "heightFalloffMetres": 1100
+        },
+        "weather": "clear",
+        "exposureEv100": 13.7
+      }
+    ]
+  },
+  "clearanceAnchors": [
+    {
+      "id": "channel-mouth",
+      "terrainAnchor": "channel-mouth",
+      "radiusMetres": 85
+    },
+    {
+      "id": "channel-start",
+      "terrainAnchor": "channel-start",
+      "radiusMetres": 85
+    },
+    {
+      "id": "channel-middle",
+      "terrainAnchor": "channel-middle",
+      "radiusMetres": 85
+    },
+    {
+      "id": "glacier-viewpoint",
+      "terrainAnchor": "glacier-viewpoint",
+      "radiusMetres": 85
+    },
+    {
+      "id": "landing-1",
+      "terrainAnchor": "shore-landing-1",
+      "radiusMetres": 20
+    },
+    {
+      "id": "landing-2",
+      "terrainAnchor": "shore-landing-2",
+      "radiusMetres": 20
+    },
+    {
+      "id": "landing-3",
+      "terrainAnchor": "shore-landing-3",
+      "radiusMetres": 20
+    }
+  ],
+  "adapters": [
+    {
+      "game": "ice-race",
+      "status": "untested"
+    }
+  ],
+  "limitations": [
+    "Artistic composition with generic buildings; not a real place.",
+    "It is the ground of AF-LANDSCAPE-002 with other structures; no game uses it.",
+    "Collision and navigation belong to the games.",
+    "Lighting has only been reviewed on a software renderer."
+  ]
+}

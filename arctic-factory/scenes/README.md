@@ -11,6 +11,7 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 | AF-LANDSCAPE-006.layout.json | The head office with its car park on the frozen fjord, for Charge Rage; seven cameras |
 | AF-LANDSCAPE-007.layout.json | 3.2 km of the real Atlantic road with its four bridges and a small village, for Bear Left Rally; thirteen cameras |
 | AF-LANDSCAPE-008.layout.json | A working harbour on the shore of 002, almost all of it from [YAML definitions](../definitions/README.md), with two collections; seven cameras. No game uses it |
+| AF-LANDSCAPE-009.layout.json | An industrial estate on a level stretch of the open coast: power station, process plant, gas terminal, halls, tanks, silos and containers from [YAML definitions](../definitions/structures/industrial/README.md) on one rock fill; five cameras. No game uses it |
 | preview_structures.py | Renders single structure parts on a review islet, or with `--together 8` eight side by side |
 | layout.schema.json | Structure of a layout. Unknown keys are refused. |
 | af_scenes/ | Validation, composition and clearance check. Standard library only, except `check`, which needs NumPy |
