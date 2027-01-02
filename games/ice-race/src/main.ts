@@ -212,7 +212,7 @@ function draw(race: Race | null, ids: number[], part: number, seconds: number) {
     if (is.caught) { if (!stage!.snow) spray.splash(pose.x, pose.z, 3); if (own) { sound.play('fish'); if (!taught) { taught = true; big('Tap space to boost', 1.8, 'hint'); } } }
     if (is.fired && own) sound.play('boost');
     if (stage!.snow) { if (race) stage!.snow.moved(n, v as ScooterView, pose, boat, is, seconds, eye); if (is.landed && own) { sound.play('thud', is.landed); chase.shake(is.landed * 0.3); } return; }
-    if (is.landed) { spray.splash(pose.x, pose.z, 2 + is.landed * 14, boat.vx, boat.vz); if (own) { sound.play('splash', is.landed); chase.land(is.landed); } }
+    if (is.landed) { spray.land(pose.x, pose.z, pose.yaw, boat.vx, boat.vz, is.landed); if (own) { sound.play('splash', is.landed); chase.land(is.landed); } }
     if (course.sea && 'churn' in world) world.churn(n, pose.x - Math.sin(pose.yaw) * 2.4, pose.z - Math.cos(pose.yaw) * 2.4, 1.5 + slip * 0.06 + (boat.boost > 0 ? 0.5 : 0), wet ? Math.min(1, speed / 16) * 0.85 : 0);
     if (wet) spray.boat({ x: pose.x, y: v.lift, z: pose.z, yaw: pose.yaw, vx: boat.vx, vz: boat.vz, speed, slip, boost: boat.boost > 0 ? boostPower(boat) : 0 }, seconds, eye);
   });

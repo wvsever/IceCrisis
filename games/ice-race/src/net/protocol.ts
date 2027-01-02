@@ -4,7 +4,7 @@ export interface Result { id: number; name: string; color: number; /** Seconds, 
 export type Phase = 'lobby' | 'race' | 'results';
 
 /** Goes up when an older page and a newer server would misunderstand each other. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 export type FromClient =
   | { t: 'join'; v: number; race: string | null; name: string; token: string | null }
   /** This course has been drawn and can be raced. */
