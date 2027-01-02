@@ -176,7 +176,10 @@ class OfficeTest(unittest.TestCase):
         self.assertGreater(float(hq.drive.outside(hq.half - hq.door.recess, hq.drive.z)), 0)
 
     def test_retaining_snow_cap_has_supported_continuous_crown(self):
-        from af_producer.structures.components.access import retaining_snow_profile, RETAINING_WALL_WIDTH
+        from af_producer.structures.components.access import (
+            retaining_snow_profile, RETAINING_WALL_WIDTH,
+            RETAINING_SNOW_SHOULDER, RETAINING_SNOW_BURIAL,
+        )
         drive = landmark.headquarters().drive
         top = .10
         for detail in (0, 1):
@@ -190,7 +193,16 @@ class OfficeTest(unittest.TestCase):
                     profile = g[::-way]  # inner lip -> crown -> outer lip
                     self.assertTrue(np.all(np.isfinite(g)))
                     np.testing.assert_allclose(profile[0, :, 1], top - .025)
-                    np.testing.assert_allclose(profile[-1, :, 1], top - .11)
+                    np.testing.assert_allclose(profile[-1, :, 1], top - RETAINING_SNOW_BURIAL - .04)
+                    np.testing.assert_allclose(profile[-2, :, 1], top - RETAINING_SNOW_BURIAL)
+                    # On the headquarters apron, away from its remote outer
+                    # boundary, the terrain height is at least -0.08 m.
+                    # The shoulder must pass below it, not end in open air.
+                    self.assertLess(float(profile[-2, :, 1].max()), -.08)
+                    self.assertGreater(RETAINING_SNOW_SHOULDER, .75 * .30 + .03 + .30)
+                    # The shoulder must descend monotonically beyond the
+                    # coping, rather than form another raised strip.
+                    self.assertTrue(np.all(np.diff(profile[-4:-1, :, 1], axis=0) <= 0))
                     # Verify every transverse row on the wall's nominal width.
                     # At both ends it still covers the coping, not a zero-height
                     # taper buried in it.
@@ -203,7 +215,7 @@ class OfficeTest(unittest.TestCase):
                     x, z = drive.at(s, way * drive.half)
                     np.testing.assert_allclose(profile[1, :, 0], x)
                     np.testing.assert_allclose(profile[1, :, 2], z)
-                    x, z = drive.at(s, way * (drive.half + .38))
+                    x, z = drive.at(s, way * (drive.half + RETAINING_SNOW_SHOULDER))
                     np.testing.assert_allclose(profile[-2, :, 0], x)
                     np.testing.assert_allclose(profile[-2, :, 2], z)
                     # Exercise actual triangulation and upward top winding.
