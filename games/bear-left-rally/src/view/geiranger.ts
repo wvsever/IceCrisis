@@ -11,7 +11,8 @@ import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
 import { VIEWPOINT } from '../sim/ornevegen.ts';
 import type { Stage } from '../sim/stage.ts';
 import { masonry } from './stone.ts';
-import { AIR, lightOn, onMesh } from './peaks.ts';
+import { onMesh } from '../sim/survey.ts';
+import { AIR, lightOn } from './peaks.ts';
 
 const chance = (n: number, salt: number) => { const v = Math.sin(n * 127.1 + salt * 311.7) * 43758.5453; return v - Math.floor(v); };
 /** Triangles with a colour at each corner; `shine`: how much it is a lit window. */
