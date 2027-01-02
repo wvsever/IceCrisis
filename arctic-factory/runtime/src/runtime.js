@@ -3,7 +3,7 @@ import { Box3, Group, InstancedMesh, Matrix4, Mesh, PerspectiveCamera, Scene, Ve
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { BackendError, gpuIdle, startRenderer } from './backend.js';
-import { normalizeLighting } from './lighting.js';
+import { normalizeLighting, exposureFromEv100 } from './lighting.js';
 import { readContent } from './content.js';
 import { chooseLevel, distanceToBox, summarizeLods } from './lod.js';
 import { createNoiseTexture, createWaveTexture } from './noise.js';
@@ -144,7 +144,8 @@ export async function createRuntime(pkg, options) {
         sun.intensity = light.sunLux * light.exposure; sun.color.setRGB(...profile.sun.color);
         sun.castShadow = light.sunLux > 0;
         const lamps = owned.materials.get(STRUCTURE_MATERIAL)?.userData.exposure;
-        if (lamps) lamps.value = light.exposure;
+        // Only the standalone photographic viewer uses this optional lamp exposure bracket.
+        if (lamps) lamps.value = exposureFromEv100(profile.lampExposureEv100);
         scene.environment = atmosphere.environment(renderer);
         const lods = chooseLods(spec);
         placeLods(lods);
@@ -184,7 +185,7 @@ export async function createRuntime(pkg, options) {
       },
       report() {
         return {
-          state, backend, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
+          state, backend, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, lampExposure: exposureFromEv100(current.profile.lampExposureEv100), sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
           lod: { method: 'scene descriptor policy per instance; projected error only where there is none', pixelThreshold, summary: summarizeLods(current.lods), instances: current.lods },
           reflection: { method: 'planar mirror pass', size: [water.reflectionTarget.width, water.reflectionTarget.height] },
           shadows: { method: 'fitted cascades', cascades: 4, mapSize: shadowMapSize,

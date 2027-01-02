@@ -1,6 +1,7 @@
 // The four contract materials as TSL node materials. World-space projection keeps texel density constant
 // on cliffs and across tiles, LODs and instances, so nothing here depends on UV layout.
 import { formationTint } from './rock-domains.js';
+import { snowStateFactors } from './snow-optics.js';
 import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL, createSimpleStructureMaterial, createStructureMaterial, imageBlob } from './structure.js';
 import {
   DataTexture, DataUtils, DoubleSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshSSSNodeMaterial, MeshStandardNodeMaterial,
@@ -241,7 +242,8 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
   };
 
   // Snow is laid from above, so it needs one projection only, and one packed map. Detiled like surface(), but only the readings that count are made.
-  const snowSurface = (field = macro) => {
+  const snowSurface = (field = macro, compacted = float(0), wetness = float(0)) => {
+    const state = snowStateFactors(compacted, wetness, mix);
     const spec = specs.get('af-snow'), map = textures.get('af-snow').detail, { detile, macro: m, scalars } = spec, k = scalars.sparkle;
     const angle = detile.rotationDegrees * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle), P = positionWorld;
     const turn = v => vec2(v.x.mul(cos).sub(v.y.mul(sin)), v.x.mul(sin).add(v.y.mul(cos))), offset = vec2(...detile.offset), faded = smoothstep(60, 900, viewDistance).toVar();
@@ -255,7 +257,7 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
     const cell = floor(P.mul(k.cellsPerMetre));
     const p = fract(cell.mul(vec3(0.1031, 0.11369, 0.13787))).toVar();
     const q = p.add(dot(p, p.yzx.add(19.19))).toVar(), r = fract(vec3(q.x.add(q.y).mul(q.z), q.x.add(q.z).mul(q.y), q.y.add(q.z).mul(q.x))).toVar();
-    const glint = r.x.lessThan(k.density * Math.min(1, k.intensity / 6)).select(1, 0).mul(smoothstep(k.fadeEndMetres, k.fadeStartMetres, viewDistance)).toVar();
+    const glint = r.x.lessThan(k.density * Math.min(1, k.intensity / 6)).select(1, 0).mul(smoothstep(k.fadeEndMetres, k.fadeStartMetres, viewDistance)).mul(state.glint).toVar();
     // Drift ridges half a metre to two metres apart, patchy, with crisp crests, as in the Cycles renderer. Hollows see less of
     // the sky, which is all that shows of them under an even one.
     const near = nearness(25, 110), step = 0.06, crest = t => abs(t.r.sub(0.5)).mul(4.5).oneMinus().saturate(), patchy = smoothstep(0.3, 0.55, field(37, 'g')).mul(near).toVar();
@@ -267,9 +269,9 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
     const fine = nearness(6, 30).toVar(), pits = gated(fine.greaterThan(0), (dx, dy) => vec4(smoothstep(0.3, 0.6, texture(noise, P.xz.div(0.47)).grad(dx.xz.div(0.47), dy.xz.div(0.47)).b))).x;
     return {
       spec,
-      color: vec3(...SNOW_MEAN).mul(both.x.mul(2)).mul(vec3(...m.tint).mul(swing.mul(m.albedoAmplitude)).add(1)).mul(mix(1, mix(0.82, 1.04, ridge.w), patchy)).mul(mix(1, mix(0.88, 1.02, pits), fine)).toVar(),
-      roughness: mix(both.y.add(swing.mul(m.roughnessAmplitude)).max(0.45), float(0.2 + k.facetRoughness), glint.mul(0.85)).toVar(),
-      bump: vec3(lean.x, 0, lean.y).add(ridge.xyz.mul(patchy)).add(vec3(r.y.sub(0.5), 0, r.z.sub(0.5)).mul(glint).mul(1.3)).toVar(),
+      color: vec3(...SNOW_MEAN).mul(both.x.mul(2)).mul(vec3(...m.tint).mul(swing.mul(m.albedoAmplitude)).add(1)).mul(mix(1, mix(0.82, 1.04, ridge.w), patchy)).mul(mix(1, mix(0.88, 1.02, pits), fine)).mul(state.albedo).toVar(),
+      roughness: mix(both.y.add(swing.mul(m.roughnessAmplitude)).sub(state.roughnessReduction).max(0.45), float(0.2 + k.facetRoughness), glint.mul(0.85)).toVar(),
+      bump: vec3(lean.x, 0, lean.y).add(ridge.xyz.mul(patchy)).mul(state.relief).add(vec3(r.y.sub(0.5), 0, r.z.sub(0.5)).mul(glint).mul(1.3)).toVar(),
     };
   };
   // Coverage from the producer's mask, broken up at the scale of ledges and held off steep faces.
@@ -587,9 +589,9 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
   };
 
   const snow = (() => {
-    const s = snowSurface();
+    const wet = saturate(mask.b), s = snowSurface(macro, float(0), wet);
     return scatter(finish(new MeshSSSNodeMaterial({ name: 'af-snow', ior: 1.31 }), { ...wetten(s), bump: s.bump, ao: mask.g }),
-      s.spec, s.color, float(0.6));
+      s.spec, s.color, mix(float(0.6), float(0.30), wet));
   })();
 
   /**

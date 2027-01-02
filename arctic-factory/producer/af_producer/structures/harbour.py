@@ -150,13 +150,46 @@ def _torus(k, centre, axis, radius, half, tint=BLACK, wear=.35, square=False, si
     k.lathe(list(zip(radius + half * c, half * (1.15 if square else 1) * s)), surface, tint, wear, _lod(k, *sides), centre, axis, crease=50)
 
 
-def _tyre(k, centre, axis, radius=.46, drop=None):
-    """Tyre fender on ropes; `drop` is the height where the ropes are fixed."""
-    _torus(k, centre, axis, radius - .13, .13, (.09, .09, .095), .5, True)
-    if drop and k.detail == 0:
-        c = np.array(centre, float); s = np.cross(axis, (0, 1, 0)) * .13
+def _tyre(k, centre, axis, radius=.46, drop=None, key=""):
+    """Used vehicle tyre, with bead, sidewalls and recessed circumferential tread grooves.
+
+    Preserve the outer diameter and original axial envelope of the dock fender.
+    The mounting ropes stay at their existing attachment height.
+    """
+    if not np.isfinite(radius) or radius <= .13:
+        raise ValueError("invalid fender radius")
+    c = np.asarray(centre, float); f = np.asarray(axis, float)
+    f = f / np.linalg.norm(f)
+    half = .13; axial = half * 1.15; mid = radius - half
+    inner = radius - 2 * half
+    # Trace the section from the inside bead around the back, tread and front.
+    # Grooves are part of the continuous mesh, not floating strips.
+    if k.detail == 0:
+        profile = [(inner, 0), (inner, -.065), (inner + .035, -.095),
+                   (mid - .025, -axial), (mid + .035, -axial),
+                   (radius - .025, -.105), (radius, -.075)]
+        for offset in (-.045, 0., .045):
+            profile.extend([(radius, offset - .007), (radius - .012, offset - .004),
+                            (radius - .012, offset + .004), (radius, offset + .007)])
+        profile.extend([(radius, .075), (radius - .025, .105),
+                        (mid + .035, axial), (mid - .025, axial),
+                        (inner + .035, .095), (inner, .065), (inner, 0)])
+        tone = k.rand(f"tyre:{key}:tone", .86, 1.15)
+        k.lathe(profile, "moulded", tuple(tone * t for t in (.105, .105, .11)),
+                .65, 24, c, f, crease=45)
+    else:
+        _torus(k, c, f, mid, half, (.105, .105, .11), .65, True)
+    if drop is not None and k.detail == 0:
+        side = np.cross(f, (0, 1, 0))
+        side /= np.linalg.norm(side)
         for e in (-1, 1):
-            q = c + e * s; k.pipe([c + e * s * .6 + (0, radius - .16, 0), (q[0], drop, q[2])], .018, "moulded", ROPE, .4, 5, caps=False)
+            # Two independent ropes run through the inner opening before
+            # bearing on its upper bead; keep them attached to the dock.
+            q = c + e * side * .13
+            grip = c + e * side * .08 + (0, inner - .015, 0)
+            k.pipe([grip - f * .065, grip + f * .065,
+                    q + (0, radius - .035, 0), (q[0], drop, q[2])],
+                   .018, "moulded", ROPE, .55, 6, caps=False)
 
 
 def _coil(k, centre, radius, turns, r=.022, tint=ROPE, key="coil"):
@@ -604,6 +637,45 @@ def _wall_ladder(k, x, y0, Y, depth=.34, width=.72, key=""):
         k.icicles((-.2, .62, -.10), (.2, .62, -.10), .28, key + "li", .07, .9)
 
 
+def _drain_grating(k, x, y, z, length, width, yaw=0.0, pitch=.15, closed_ends=True):
+    """Flush-looking dock drainage cover, along local Z, within the original strip footprint.
+
+    The deck beneath remains intact: the dark inset represents the shadowed channel,
+    not a through-hole or a change to the deck's collision surface. LOD1 retains
+    the frame and inset without subpixel bars; LOD2 omits this small fitting.
+    """
+    if not (np.isfinite([x, y, z, length, width, yaw, pitch]).all()
+            and length >= .12 and width >= .08 and pitch >= .07):
+        raise ValueError("invalid dock drainage dimensions")
+    if k.detail == 2:
+        return
+    rail = min(.028, width * .18)
+    inner = width - 2 * rail
+    span = length - 2 * rail if closed_ends else length
+    top = .012
+    with k.at((x, y, z), yaw=yaw):
+        # The inset is slightly above the existing concrete, below the grate.
+        k.panel((-inner / 2, .003, span / 2), (inner / 2, .003, span / 2),
+                (-inner / 2, .003, -span / 2), "metal", (.085, .083, .079), .75, cell=1.6)
+        for side in (-1, 1):
+            k.box((side * (width - rail) / 2, top / 2, 0), (rail, top, length),
+                  "metal", (.33, .32, .30), .65, skip="-y", cell=1.6)
+            if closed_ends:
+                k.box((0, top / 2, side * (length - rail) / 2), (inner, top, rail),
+                      "metal", (.33, .32, .30), .65, skip="-y-x+x")
+        if k.detail == 0:
+            # Even spacing avoids a sliver at the ends and tiles across quay modules.
+            count = max(1, round(span / pitch))
+            step = span / count
+            bar = min(.036, step * .40)
+            for i in range(count):
+                pos = -span / 2 + (i + .5) * step
+                tone = k.rand(f"drain-bar-{i}", .90, 1.08)
+                tint = tuple(c * tone for c in (.37, .36, .34))
+                k.box((0, top / 2, pos), (inner, top, bar), "metal", tint, .65,
+                      skip="-y-x+x")
+
+
 def _quay_kerb(k, a, b, stripes=False, finish=("concrete", (.80, .75, .60), .5), pair=((.88, .68, .20), (.24, .235, .23))):
     """Chamfered kerb between two points at deck level, with a rubbed steel nosing; striped where people climb."""
     a, b = np.array(a, float), np.array(b, float); L = np.linalg.norm(b - a); yaw = np.degrees(np.arctan2(b[0] - a[0], b[2] - a[2]))
@@ -820,7 +892,8 @@ def quay_wall(k):
         _clods(k, depth, Y, 120, (-9.4, -2.3, 9.4, 2.95), "qclod")
         for i, (x, z, rx, rz) in enumerate(((-6.1, 1.05, .8, .26), (1.7, .95, .6, .22), (4.1, .30, .9, .14), (-1.9, 1.62, .7, .13))):
             _puddle(k, x, z, Y, rx, rz, f"qpu{i}")
-        k.box((0, Y + .004, -.78), (2 * H, .016, .22), "metal", (.36, .36, .35), .7, cell=1.6)                             # slot drain
+        with _settled(k, lambda x, z: _lying(depth(x, z))):
+            _drain_grating(k, 0, Y, -.78, 2 * H, .22, yaw=90, closed_ends=False)
     k.panel((-H, BED, F), (H, BED, F), (-H, Y, F), "concrete", (.5, .49, .47), .5)
     for s in (-1, 1):                                                  # section through the fill, seen only where a row ends
         q = [(-F + .14, BED), (F, BED), (F, Y), (-F, Y), (-F, Y - .48), (-F + .14, Y - .48)]

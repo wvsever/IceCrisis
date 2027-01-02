@@ -187,6 +187,34 @@ class CaptureEvidence(unittest.TestCase):
                 (self.directory / "captures.json").write_text(text)
                 self.rejects("captures.json")
 
+    def test_contact_sheets_preserve_originals(self):
+        from contact_sheets import make_sheets
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "sheets"
+            before = {p.name: p.read_bytes() for p in self.directory.iterdir()}
+            result = make_sheets(self.directory, out, commit=COMMIT)
+            self.assertEqual(result["kind"], "resized-contact-sheet-not-original-evidence")
+            self.assertEqual([p["caseId"] for p in result["originals"]], CASES)
+            self.assertEqual(result["captureManifestSha256"], self.digest("captures.json"))
+            self.assertEqual(result["pages"][0]["sha256"], hashlib.sha256((out / "contact-sheet-01.png").read_bytes()).hexdigest())
+            self.assertIn("Untouched PNG", (out / "index.html").read_text())
+            self.assertEqual(before, {p.name: p.read_bytes() for p in self.directory.iterdir()})
+            with self.assertRaises(checker.EvidenceError):
+                make_sheets(self.directory, out, commit=COMMIT)
+
+    def test_contact_sheets_reject_invalid_evidence_and_output(self):
+        from contact_sheets import make_sheets
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "sheets"
+            with self.assertRaises(checker.EvidenceError):
+                make_sheets(self.directory, self.directory / "sheets", commit=COMMIT)
+            with self.assertRaises(checker.EvidenceError):
+                make_sheets(self.directory, out, commit=OTHER)
+            self.replace_image(png(99), reseal=False)
+            with self.assertRaises(checker.EvidenceError):
+                make_sheets(self.directory, out, commit=COMMIT)
+            self.assertFalse(out.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

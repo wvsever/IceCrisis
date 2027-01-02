@@ -750,10 +750,10 @@ def jetty_timber(k):
     # fenders and ladders
     with k.using(snow=.5):
         for i, x in enumerate((-4.7, -2.8, -.95, .95, 2.8, 4.7)):
-            _tyre(k, (x, .82 + k.rand(f"ty{i}", -.08, .08), -12.18), (0, 0, 1), .47, Y - .02) if d < 2 else None
+            _tyre(k, (x, .82 + k.rand(f"ty{i}", -.08, .08), -12.18), (0, 0, 1), .47, Y - .02, key=f"head-{i}") if d < 2 else None
         for s in (-1, 1):
             for z in (-9.2, -10.9):
-                _tyre(k, (s * 6.24, .85, z), (1, 0, 0), .47, Y - .02) if d < 2 else None
+                _tyre(k, (s * 6.24, .85, z), (1, 0, 0), .47, Y - .02, key=f"side-{s}-{z}") if d < 2 else None
         for i, x in enumerate((-3.75, 0, 3.75) if d < 2 else ()):         # rubbing timbers with a steel strap
             k.box((x, .1, -12.12), (.24, 3.2, .2), "timber", (.50, .44, .38), .6, along="y"); k.box((x, 1.35, -12.13), (.27, .07, .215), steel, RUST, .8)
             _ringed(k, x, -12.10, .15, f"rub{i}", .20, False)

@@ -377,16 +377,59 @@ def _lift(q):
     n = np.cross(q[1] - q[0], q[3] - q[0]); return n / np.linalg.norm(n) * .006
 
 
+def pantograph_layout(q, park):
+    """Fixed marine pantograph linkage in a recessed planar window.
+
+    q is the clear glass quadrilateral, lower-left first. Park is a normalized
+    horizontal position, clamped to leave room for the blade and linkage.
+    The two arms have equal offsets at both ends (a parallelogram), while
+    the blade follows the pane's vertical direction even on tapered glazing.
+    All dimensions are metres; depths are relative to the glass face.
+    """
+    q = np.asarray(q, dtype=np.float64)
+    across = q[1] - q[0]
+    width = min(np.linalg.norm(across), np.linalg.norm(q[2] - q[3]))
+    height = min(np.linalg.norm(q[3] - q[0]), np.linalg.norm(q[2] - q[1]))
+    normal = np.cross(across, q[3] - q[0])
+    if not np.isfinite(q).all() or min(width, height, np.linalg.norm(normal)) <= 1e-8:
+        raise ValueError("degenerate wiper pane")
+    normal /= np.linalg.norm(normal)
+    across /= np.linalg.norm(across)
+
+    def at(u, v):
+        return ((1 - u) * q[0] + u * q[1]) * (1 - v) + ((1 - u) * q[3] + u * q[2]) * v
+
+    park = float(np.clip(park, .22, .78))
+    top = at(.5, 1)
+    up = top - at(.5, 0)
+    up /= np.linalg.norm(up)
+    separation = min(.075, .14 * width)
+    offset = across * separation / 2
+    # Fixed recessed wall offset, consistent with ships.wall's -.11 m pane.
+    pivot = top + up * min(.06, .08 * height) + normal * .15
+    blade = np.array([at(park, .16), at(park, .72)]) + normal * .014
+    head = blade.mean(axis=0) + normal * .032
+    return np.array([pivot - offset, pivot + offset]), np.array([head - offset, head + offset]), blade, normal, width, height
+
+
 def wiper(k, q, key):
-    """Pantograph wiper parked on a window; q as in pane_view, local +Z out of the wall."""
+    """Parked top-mounted dual-arm marine wiper, with a vertical rubber blade."""
     if k.detail:
         return
-    top = q[3] * .5 + q[2] * .5; width = float(np.linalg.norm(q[1] - q[0])); down = (q[0] + q[1]) / 2 - top; high = float(np.linalg.norm(down)); down /= high
-    a = np.radians(k.rand((key, "wipe"), -38, 38)); across = (q[1] - q[0]) / width; d = down * np.cos(a) + across * np.sin(a); reach = min(high * .72, width * .95)
-    k.box(top + (0, .07, .05), (.16, .1, .1), STEEL, DARK, .3, skip="-z"); hub = top + (0, .06, .1); mid = hub + d * reach
-    for s in (-.018, .018):
-        k.pipe([hub + across * s, mid + across * s - (0, 0, .07)], .008, ALU, DARK, .3, 4, caps=False)
-    k.beam(mid - (0, 0, .085) - down * high * .3, mid - (0, 0, .085) + down * high * .2, .022, .03, RUBBER, BLACK, .2, up=(0, 0, 1))
+    pivots, ends, blade, normal, width, height = pantograph_layout(q, k.rand((key, "park"), .24, .76))
+    radius = min(.009, width * .025, height * .025)
+    centre = pivots.mean(axis=0)
+    # Mounts on the frame; two corrosion-resistant pivots and parallel arms.
+    k.box(centre, (min(.15, .34 * width), min(.095, .16 * height), .055), STEEL, DARK, .25, skip="-z")
+    for a, b in zip(pivots, ends):
+        k.cylinder(a - normal * .027, a + normal * .012, radius * 2.2, ALU, GALV, .3, 8)
+        k.pipe([a, b], radius, ALU, DARK, .25, 6, caps=False)
+        k.cylinder(b - normal * .009, b + normal * .009, radius * 1.65, ALU, GALV, .3, 6)
+    k.pipe(ends, radius * 1.4, ALU, DARK, .25, 6)
+    k.pipe([ends.mean(axis=0), blade.mean(axis=0)], radius, ALU, DARK, .25, 6)
+    k.beam(blade[0], blade[1], radius * 2.2, radius * 1.8, RUBBER, BLACK, .2, up=normal)
+    # A thin metal spine follows the squeegee rather than crossing the frame.
+    k.beam(blade[0] + normal * radius, blade[1] + normal * radius, radius * 1.2, radius, ALU, DARK, .25, up=normal)
 
 
 def fire_point(k, p, tint=(.66, .07, .05)):
