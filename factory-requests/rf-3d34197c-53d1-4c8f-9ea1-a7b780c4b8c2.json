@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-3d34197c-53d1-4c8f-9ea1-a7b780c4b8c2",
+  "sessionId": "afr13-pickup-baseline-20270102",
+  "operation": "games.capture",
+  "baseCommit": "a13c2ac21df96e1d50d2b3daa40b108bac4392d1",
+  "createdAt": "2027-01-02T07:04:00Z",
+  "parameters": {
+    "stage": "DEV",
+    "part": "charge-rage-pickup",
+    "backend": "webgpu"
+  }
+}
