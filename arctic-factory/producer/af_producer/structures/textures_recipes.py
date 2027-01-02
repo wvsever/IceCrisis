@@ -299,22 +299,31 @@ def moulded(g):
 
 
 def brick(g):
-    """Painted facing brick, 21 by 5.5 cm with a centimetre of mortar, in stretcher bond."""
+    """Tintable facing brick, 21 by 5.5 cm, with shallow mineral mortar in stretcher bond."""
     nx, ny = 18, 60
     wu, wv = g.u + .0006 * g.fbm(60, 60, 910, 2), g.v + .0004 * g.fbm(60, 60, 911, 2)
     y = wv * ny; row = np.floor(y).astype(np.int32) % ny; f = y - np.floor(y)
     x = wu * nx + .5 * (row % 2) + .06 * (g.hash(1, ny, 912)[:, 0][row] - .5); col = np.floor(x).astype(np.int32) % nx; e = x - np.floor(x)
-    near = np.minimum(np.minimum(e, 1 - e) * g.tile / nx, np.minimum(f, 1 - f) * g.tile / ny)      # metres to the middle of a joint
+    near = np.minimum(np.minimum(e, 1 - e) * g.tile / nx, np.minimum(f, 1 - f) * g.tile / ny)
     pick = lambda salt: g.hash(nx, ny, salt)[row, col]
     face = smoothstep(.0035, max(.0075, .0035 + 1.5 * g.texel), near + .0012 * g.fbm(90, 90, 913, 2))
-    rough, fine, broad = g.fbm(70, 90, 914, 3, .65), g.grain(), g.fbm(5, 5, 915, 4, .6)
+    rough, broad = g.fbm(70, 90, 914, 3, .65), g.fbm(5, 5, 915, 4, .6)
+    # Keep microtexture in metre units, with the highest frequency limited by sampling.
+    n = min(320, max(1, g.n // 3))
+    fine = g.fbm(n, n, 921, 1)
     dent = smoothstep(.35, .6, g.fbm(80, 110, 916, 2)) * (pick(917) < .5)
-    height = face * (.0085 + .0022 * (pick(918) - .5) + .0011 * rough - .0016 * dent) + .0006 * fine
-    albedo = _fill(g, .60, .60, .60) * (1 + .46 * (pick(919) - .5) + .16 * broad + .13 * rough + .05 * fine - .2 * dent)[..., None]
-    lime = _runs(np.float32(smoothstep(.42, .6, g.fbm(30, 22, 920, 3)) * (1 - face)), .16 / g.texel)      # salts that the wall has sweated out
-    albedo = _blend(albedo, _rgb(.74, .74, .73), .30 * lime)
-    albedo *= (1 - .42 * (1 - face))[..., None]
-    return albedo, height, .74 + .09 * rough + .08 * (1 - face), 1.1, None
+    mortar_grain = g.fbm(n, n, 922, 1)
+    # Mortar is a separate mineral surface, not black ambient occlusion baked into albedo.
+    brick_height = .0042 + .0015 * (pick(918) - .5) + .0008 * rough - .0010 * dent + .00035 * fine
+    mortar_height = .00055 * mortar_grain
+    height = mix(mortar_height, brick_height, face)
+    albedo = _fill(g, .60, .60, .60) * (1 + .34 * (pick(919) - .5) + .07 * broad + .14 * rough + .08 * fine - .12 * dent)[..., None]
+    mortar = _fill(g, .51, .51, .505) * (1 + .06 * broad + .13 * mortar_grain)[..., None]
+    albedo = _blend(mortar, albedo, face)
+    lime = _runs(np.float32(smoothstep(.48, .65, g.fbm(30, 22, 920, 3)) * (1 - face)), .08 / g.texel)
+    albedo = _blend(albedo, _rgb(.69, .69, .68), .12 * lime)
+    roughness = mix(.87 + .035 * mortar_grain, .76 + .07 * rough + .025 * fine, face)
+    return albedo, height, roughness, .65, None
 
 
 def solar(g):
