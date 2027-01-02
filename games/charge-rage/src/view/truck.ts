@@ -8,6 +8,7 @@ import type { Contact } from '../../../../arctic-engine/land/tracks.ts';
 import { PICKUP as SPEC, wheelAt, type Car } from '../../../../arctic-engine/sim/car.ts';
 import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
 import { bodySnow, wheelSnow } from './truck-weathering.ts';
+import { lampOutput, DRL_REGION } from './truck-optics.ts';
 
 type Float = Node<'float'>;
 /** Paint and stripes. */
@@ -62,7 +63,8 @@ function open<M extends MeshStandardNodeMaterial>(m: M): M { m.aoNode = (attribu
 export class TruckView {
   readonly root = new Group(); /** What moves with the body; its origin is the ground under the truck at rest. */ readonly body = new Group(); /** The steering wheel. */ readonly steering = new Group(); readonly lamps: SpotLight[] = [];
   /** What presses on the snow now. */ readonly contacts: Contact[] = [0, 1, 2, 3].map(() => ({ kind: 'track', x: 0, y: 0, z: 0, half: 0.14, press: 0 }));
-  private readonly wheels: { hub: Group; turns: Object3D }[] = []; private readonly angle = [0, 0, 0, 0]; private readonly paint: MeshPhysicalNodeMaterial; private readonly accent: MeshStandardNodeMaterial; private readonly tail: MeshStandardMaterial; private readonly lamp: MeshStandardMaterial;
+  private readonly wheels: { hub: Group; turns: Object3D }[] = []; private readonly angle = [0, 0, 0, 0]; private readonly paint: MeshPhysicalNodeMaterial; private readonly accent: MeshStandardNodeMaterial; private readonly tail: MeshStandardMaterial; private readonly lamp: MeshPhysicalNodeMaterial;
+  private readonly projectorOutput = uniform(lampOutput(0).projector); private readonly drlOutput = uniform(lampOutput(0).drl);
   constructor(model: Model) {
     const { root, body } = this, by = new Map<string, Material>(), byWheel = new Map<string, Material>();
     const plain = (m: MeshStandardMaterial, wheel: boolean) => {
@@ -72,7 +74,19 @@ export class TruckView {
       return open(n);
     };
     this.paint = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.06 }); this.paint.clearcoatNode = dusted(this.paint, 0.9).oneMinus(); this.accent = new MeshStandardNodeMaterial({ roughness: 0.4 }); dusted(this.accent, 0.7); open(this.paint); open(this.accent);
-    this.tail = new MeshStandardMaterial({ color: 0x8c0c08, emissive: 0xff1a0a, emissiveIntensity: 0.25, roughness: 0.25 }); this.lamp = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1d8, emissiveIntensity: 1.6, roughness: 0.2 });
+    this.tail = new MeshStandardMaterial({ color: 0x8c0c08, emissive: 0xff1a0a, emissiveIntensity: 0.25, roughness: 0.25 }); this.lamp = new MeshPhysicalNodeMaterial({ color: 0xe9e9e3, emissive: 0xfff1d8, emissiveIntensity: 1, roughness: 0.24, clearcoat: 0.35, clearcoatRoughness: 0.08 });
+    // The existing GLB groups the emitter cups, DRL brackets and auxiliary lamps
+    // under one material. Its paired front brackets sit forward of the cups.
+    // Keep the region in mesh-local metres so the separation follows the body.
+    const p = positionLocal, drl = smoothstep(DRL_REGION.x[0], DRL_REGION.x[1], p.x.abs())
+      .mul(smoothstep(DRL_REGION.yLow[0], DRL_REGION.yLow[1], p.y))
+      .mul(smoothstep(DRL_REGION.yHigh[0], DRL_REGION.yHigh[1], p.y).oneMinus())
+      .mul(smoothstep(DRL_REGION.z[0], DRL_REGION.z[1], p.z));
+    this.lamp.emissiveNode = uniform(this.lamp.emissive).mul(mix(this.projectorOutput, this.drlOutput, drl));
+    // Amber marker optics retain the source's warm hue and a restrained glow.
+    // The red lens remains reflective; only the designated tail emitters brake.
+    by.set('amber', new MeshPhysicalNodeMaterial({ color: 0xe6a13a, emissive: 0xff960f, emissiveIntensity: 0.18, roughness: 0.26, clearcoat: 0.55, clearcoatRoughness: 0.08 }));
+    by.set('lens', new MeshPhysicalNodeMaterial({ color: 0x8c1418, roughness: 0.16, clearcoat: 0.65, clearcoatRoughness: 0.07 }));
     by.set('paint', this.paint).set('accent', this.accent).set('tail', this.tail).set('lamp', this.lamp).set('screen', Object.assign(new MeshPhysicalNodeMaterial({ color: 0x10191d, roughness: 0.04, metalness: 0, ior: 1.5, transparent: true, opacity: 0.24, depthWrite: false }), { forceSinglePass: true }));
     const part = (name: string) => { const o = model.scene.getObjectByName(name); if (!o) throw new Error(`The truck has no ${name}`); return nearness(o, (m) => { const was = m.material as MeshStandardMaterial; const wheel = name === 'wheel', materials = wheel ? byWheel : by; if (!materials.has(was.name)) materials.set(was.name, plain(was, wheel)); m.material = materials.get(was.name)!; m.castShadow = was.name !== 'lamp' && was.name !== 'screen'; m.receiveShadow = true; }, PICKUP_FORMS); };
     root.rotation.order = 'YXZ'; body.position.y = -SPEC.high; this.steering.rotation.order = 'YXZ'; this.steering.add(part('steering')); this.steering.position.set(...STEERING); this.steering.rotation.x = LEANS; body.add(part('body'), this.steering); root.add(body);
@@ -83,7 +97,7 @@ export class TruckView {
   /** `lights`: how much the lamps are needed, 0 to 1. */
   update(at: Shown, car: Car, seconds: number, brakes: boolean, lights: number) {
     const { root } = this; root.position.set(at.x, at.y, at.z); root.rotation.set(-at.pitch, at.yaw, at.roll);
-    this.tail.emissiveIntensity = brakes ? 3.5 : 0.25 + lights * 0.6; this.lamp.emissiveIntensity = 0.9 + lights * 2; for (const l of this.lamps) l.intensity = lights * 260;
+    this.tail.emissiveIntensity = brakes ? 3.5 : 0.25 + lights * 0.6; const output = lampOutput(lights); this.projectorOutput.value = output.projector; this.drlOutput.value = output.drl; for (const l of this.lamps) l.intensity = lights * 260;
     this.steering.rotation.z = at.steer * 2.2;
     this.wheels.forEach(({ hub, turns }, n) => {
       const left = n % 2 === 0, fore = n < 2, c = car.wheels[n]!; this.angle[n] = (this.angle[n]! + c.spin * seconds) % (Math.PI * 2);
