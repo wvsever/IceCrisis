@@ -5,7 +5,7 @@ import { ADULT } from '../../../arctic-engine/sim/walker.ts';
 import { run, type Game } from '../../../arctic-engine/client/client.ts';
 import { release } from '../../../arctic-engine/ice/floes.ts';
 import type { Result } from '../server/mode.ts';
-import { advance, icePart, newSurvival, phaseOf, TUNE, unpack, type Shapes, type State, type World } from './sim/survival.ts';
+import { advance, freezing, icePart, newSurvival, phaseOf, TUNE, unpack, type Shapes, type State, type World } from './sim/survival.ts';
 import { furnish } from './view/scenery.ts';
 import { openLand } from 'virtual:development-content';
 import { PLACE } from './view/place.ts';
@@ -43,7 +43,7 @@ const game: Game<World, Shapes, State, Result> = {
     return {
       phase: name, clock: clock(TUNE.cap - now), side: [`${left} ${left === 1 ? 'bear' : 'bears'} left`, `${Math.round(icePart(world) * 100)}% of the ice left`, ...(text && world.tick - world.out[last!]! < 5 * RATE ? [text] : [])],
       meters: me ? [{ name: 'Strength', value: me.stamina / 100, low: me.stamina < 30 }] : [],
-      prompt: gone || mine < 0 ? `Watching ${player(watched)?.name ?? ''}. Tab shows the next bear${alone ? ', Enter goes to the results' : ''}` : swims ? 'Swim against the ice to climb out' : me && !floeOf(world.field, me.on)?.crack && me.stamina < 40 && world.fish.length ? 'Fish on the ice gives strength' : '', part: 0,
+      prompt: gone || mine < 0 ? `Watching ${player(watched)?.name ?? ''}. Tab shows the next bear${alone ? ', Enter goes to the results' : ''}` : swims ? 'Swim against the ice to climb out' : me && !floeOf(world.field, me.on)?.crack && (freezing(world.tick) ? me.stamina < 60 || !freezing(world.tick - 8 * RATE) : me.stamina < 40 && world.fish.length) ? (freezing(world.tick) ? 'The cold takes your strength now. Fish gives it back' : 'Fish on the ice gives strength') : '', part: 0,
     };
   },
   results(r, room, me) {

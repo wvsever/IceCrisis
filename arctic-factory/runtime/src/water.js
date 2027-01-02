@@ -16,6 +16,9 @@ import { WATER_IOR, WATER_PROFILES, validateWaterOpticalProfile, waterOpticalPat
 
 import { shoreFoamCoverage, validateShoreFoamProfile } from './shore-foam.js';
 
+import { reflectionAxisConfidence } from '../../../arctic-engine/water/reflection-confidence.mjs';
+import { validateReflectionProfile } from './water-reflection.js';
+
 // Red carries metres: where nothing was drawn the sea is deep and open.
 const SEABED_CLEAR = new Color(-200, 0, 0);
 /** Draw over what the target already holds. */
@@ -34,7 +37,8 @@ export function obliqueProjection(projection, plane, { reversedDepth = false, ze
   return out;
 }
 
-export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, extent = 60000, opticalProfile = 'legacy', shoreFoamProfile = 'legacy' } = {}) {
+export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, extent = 60000, opticalProfile = 'legacy', shoreFoamProfile = 'legacy', reflectionProfile = 'legacy' } = {}) {
+  validateReflectionProfile(reflectionProfile);
   validateShoreFoamProfile(shoreFoamProfile);
   validateWaterOpticalProfile(opticalProfile);
   const reflection = new RenderTarget(16, 16, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
@@ -98,8 +102,24 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
     // The taps slide with the finest ripples, which hides their spacing.
     const slide = moved.x.mul(0.15), jitter = texture(noise, positionWorld.xz.div(vec2(5.3, 2.1))).a.mul(0.7);
     const TAPS = [[0, 0.16], [0.6, 0.19], [1.2, 0.18], [1.9, 0.15], [2.7, 0.12], [3.5, 0.09], [4.4, 0.07], [5.4, 0.04]];
-    const s = ([o, w], i) => texture(reflection.texture, vec2(uv.x.add(slide.mul(i % 2 ? 1 : -1)), uv.y.add(smear.mul(jitter.add(o)))).clamp(0.002, 0.998)).level(level).rgb.mul(w);
-    return TAPS.map(s).reduce((x, y) => x.add(y));
+    const tapUv = (o, i) => vec2(uv.x.add(slide.mul(i % 2 ? 1 : -1)), uv.y.add(smear.mul(jitter.add(o))));
+    if (reflectionProfile === 'legacy') {
+      return TAPS.map(([o, w], i) => texture(reflection.texture, tapUv(o, i).clamp(0.002, 0.998)).level(level).rgb.mul(w)).reduce((x, y) => x.add(y));
+    }
+    // Per-tap confidence comes from the actual unclamped coordinate and mip footprint.
+    // Always read the texture at a bounded coordinate; do not extend edge radiance.
+    const footprint = vec2(pow(float(2), level).mul(2)).div(texels.max(vec2(1))).toVar();
+    const taps = TAPS.map(([o, w], i) => {
+      const at = tapUv(o, i).toVar();
+      const confidence = reflectionAxisConfidence(at.x, footprint.x).mul(reflectionAxisConfidence(at.y, footprint.y)).toVar();
+      const colour = texture(reflection.texture, at.clamp(0, 1)).level(level).rgb;
+      return vec4(colour.mul(confidence), confidence).mul(w);
+    }).reduce((x, y) => x.add(y)).toVar();
+    // One directional projected-sky evaluation for the missing weighted coverage.
+    // Sky below the geometric horizon is approximated by the horizon radiance.
+    const dir = normalize(vec3(off.x, off.y.max(0.001), off.z)).toVar();
+    const fallback = atmosphere.skyRadiance(dir);
+    return taps.rgb.add(fallback.mul(taps.a.clamp(0, 1).oneMinus()));
   })();
 
   const deep = vec3(0.0065, 0.021, 0.027), shallow = vec3(0.030, 0.066, 0.066);

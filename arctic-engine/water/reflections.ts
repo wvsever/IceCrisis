@@ -1,6 +1,7 @@
 /** Shared sampling contract for water reflections, whichever kind of mirror provides them. */
 import type { Node } from 'three/webgpu';
-import { float, min, smoothstep, vec2 } from 'three/tsl';
+import { float, vec2 } from 'three/tsl';
+import { reflectionAxisConfidence } from './reflection-confidence.mjs';
 
 type Vec2 = Node<'vec2'>;
 type Vec4 = Node<'vec4'>;
@@ -24,7 +25,7 @@ export function reflectionProjection(clip: Vec4, smear: Vec2, ready: Float, near
   const seen = clip.toVar();
   const uv = seen.xy.div(seen.w.max(near)).mul(vec2(0.5, -0.5)).add(0.5);
   const confidence = ready.mul(seen.w.greaterThan(near).select(float(1), float(0)))
-    .mul(smoothstep(0, smear.x.abs().max(0.002), min(uv.x, uv.x.oneMinus())))
-    .mul(smoothstep(0, smear.y.abs().max(0.002), min(uv.y, uv.y.oneMinus()))).toVar();
+    .mul(reflectionAxisConfidence(uv.x, smear.x))
+    .mul(reflectionAxisConfidence(uv.y, smear.y)).toVar();
   return { uv: uv.clamp(0, 1), confidence };
 }
