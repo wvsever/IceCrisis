@@ -31,7 +31,9 @@ ITEMS = {"AF-ROCK-001": "Boulders, ledges, arches, sea stacks and cairns", "AF-I
 DEFINED = {"AF-HOUSE-002": "Generated Norwegian and Greenlandic houses", "AF-STATION-002": "Generated modules of a research station",
            "AF-HARBOUR-001": "Quays and bridges made from structure definitions",
            "AF-OFFICE-001": "Office buildings made from structure definitions",
-           "AF-INDUSTRY-001": "Halls, silos, tank farms and process plant made from structure definitions"}
+           "AF-INDUSTRY-001": "Halls, silos, tank farms and process plant made from structure definitions",
+           "AF-SHIP-002": "Ships and boats made from structure definitions",
+           "AF-NATURE-001": "Arrangements of rock, ice, snow and plants made from structure definitions"}
 RIDGES, ROADS = "AF-SEAICE-002", "AF-ROAD-001"
 STRUCTURES = (HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, *ITEMS, *DEFINED)
 YARD, SKERRIES = GROUNDS = "AF-TERRAIN-002", "AF-TERRAIN-003"
