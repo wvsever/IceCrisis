@@ -1,13 +1,13 @@
 {
   "schemaVersion": "1.1.0",
   "limits": {
-    "globalActive": 2,
-    "operationActive": 1,
-    "gameActive": 1,
+    "globalActive": 5,
+    "operationActive": 3,
+    "gameActive": 3,
     "maxQueuedRuns": 100,
-    "maxRequestsPerDay": 24,
-    "dailyMinutes": 240,
-    "artifactBytes": 2000000000,
+    "maxRequestsPerDay": 120,
+    "dailyMinutes": 1200,
+    "artifactBytes": 20000000000,
     "artifactDays": 14,
     "maxAttempts": 2,
     "maxAgeSeconds": 86400,
@@ -105,7 +105,7 @@
       "dispatchRef": "main",
       "parameters": {
         "stage": ["DEV"],
-        "part": ["arctic-leap", "arctic-leap-light", "ice-race-pack-ice", "ice-race-harbour", "ice-race-slalom", "ice-race-passage", "ice-race-fjell", "last-bear-standing", "arctic-rescue", "last-ice-1", "last-ice-2", "charge-rage-pickup"],
+        "part": ["arctic-leap", "arctic-leap-light", "ice-race-pack-ice", "ice-race-harbour", "ice-race-slalom", "ice-race-passage", "ice-race-fjell", "last-bear-standing", "arctic-rescue", "last-ice-1", "last-ice-2", "charge-rage-pickup", "bear-left-rally"],
         "backend": ["webgpu"]
       },
       "fixedInputs": {},
@@ -116,7 +116,7 @@
         "commit": "gameCommit"
       },
       "budget": {
-        "minutes": 40,
+        "minutes": 60,
         "bytes": 30000000
       },
       "measured": {

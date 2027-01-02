@@ -3,6 +3,7 @@ import { BufferAttribute, BufferGeometry, Color, Data3DTexture, DoubleSide, Line
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 import { attribute, cameraViewMatrix, diffuseColor, float, Fn, fwidth, If, instanceIndex, materialNormal, materialRoughness, max, mix, normalize, normalLocal, normalView, normalViewGeometry, normalWorldGeometry, positionGeometry, positionLocal, positionViewDirection, positionWorld, property, smoothstep, tangentGeometry, tangentLocal, tangentView, texture, texture3D, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
 import { FINE } from '../contracts/layers.ts';
+import { NOW } from '../tsl/light-now.ts';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu';
 import { furBases } from './fur-base.ts';
 import { keptLean } from './lean.ts';
@@ -14,9 +15,9 @@ const { clamp } = MathUtils;
 /** Wait for this before the first `Coat`: what thins out the skin below the layers of hair. Not awaited here, as a game in one classic script cannot load such a file. */
 export const coatReady: Promise<void> = MeshoptSimplifier.ready;
 
-/** Storm from 0 to 1, told by the stage: snow gathers on the bears, and there is less sun to come through their hair. `snow` is the light that the ground sends up; a game with a night of its own sets it. */
-export const weather = { storm: 0, snow: new Color(0.42, 0.5, 0.6) };
-const dull = uniform(0).onRenderUpdate(() => weather.storm) as unknown as F, fromSnow = uniform(weather.snow) as unknown as V3;
+/** Storm from 0 to 1, told by the stage: snow gathers on the bears, and there is less sun to come through their hair. `snow` is the light that the ground sends up: that of the hour, unless a game with a light of its own sets it. */
+export const weather: { storm: number; snow: Color | null } = { storm: 0, snow: null };
+const dull = uniform(0).onRenderUpdate(() => weather.storm) as unknown as F, sent = new Vector3(), fromSnow = uniform(sent).onRenderUpdate(() => { const { snow } = weather; return snow ? sent.set(snow.r, snow.g, snow.b) : sent.copy((NOW.cover as unknown as { value: Vector3 }).value); }) as unknown as V3;
 
 /** Metres of the model that the cube of fine hair covers, and hairs along its edge. */
 const TILE = 0.085, HAIRS = 20;
