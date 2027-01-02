@@ -1,7 +1,7 @@
 /**
- * Pictures of all five games to lay beside those of another commit, in software WebGPU. They say how a game looks and nothing about how fast it is.
+ * Pictures of all seven games to lay beside those of another commit, in software WebGPU. They say how a game looks and nothing about how fast it is.
  *
- *   node docs/programme/baselines/baseline.mjs build                      installs and builds the five games
+ *   node docs/programme/baselines/baseline.mjs build                      installs and builds the games
  *   node docs/programme/baselines/baseline.mjs take <folder> [part,part]  draws the views of views.json, or only these parts of it
  *   node docs/programme/baselines/baseline.mjs take <folder> <part> --share=2/4  draws the second quarter of the views of a part, for a runner that does it beside three others
  *   node docs/programme/baselines/baseline.mjs gather <folder> <part> <folder>..  makes one complete set of the shares that several runners drew

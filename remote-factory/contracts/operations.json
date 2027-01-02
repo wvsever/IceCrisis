@@ -105,7 +105,7 @@
       "dispatchRef": "main",
       "parameters": {
         "stage": ["DEV"],
-        "part": ["arctic-leap", "arctic-leap-light", "ice-race-pack-ice", "ice-race-harbour", "ice-race-slalom", "ice-race-passage", "ice-race-fjell", "last-bear-standing", "arctic-rescue", "last-ice-1", "last-ice-2", "charge-rage-pickup"],
+        "part": ["arctic-leap", "arctic-leap-light", "ice-race-pack-ice", "ice-race-harbour", "ice-race-slalom", "ice-race-passage", "ice-race-fjell", "last-bear-standing", "arctic-rescue", "last-ice-1", "last-ice-2", "charge-rage-pickup", "bear-left-rally"],
         "backend": ["webgpu"]
       },
       "fixedInputs": {},

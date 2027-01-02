@@ -4,7 +4,7 @@ How the games looked and what they cost before code moved. Made for [AE-10](../s
 
 | File | What it is |
 |---|---|
-| [views.json](views.json) | The fixed views: 64 pictures of 1280×720 |
+| [views.json](views.json) | The fixed views of the seven games: 80 pictures of 1280×720 |
 | [pictures-a8557de5.json](pictures-a8557de5.json) | Size and SHA-256 of each picture of the baseline, with settings |
 | [speed-before.md](speed-before.md) | Every speed measurement from before the refactoring, with its source |
 | `baseline.mjs` | Takes a set, checks that its pictures show something, and compares two sets |
@@ -23,7 +23,7 @@ node docs/programme/baselines/baseline.mjs compare /mnt/project-files/ae-10/base
 
 - `take` fails when a picture is empty or nearly one colour, has another size, or was not drawn with WebGPU. `check <folder>` looks at an older set. The limits are in [`arctic-engine/debug/picture.ts`](../../../arctic-engine/debug/picture.ts).
 - `take /tmp/after last-bear-standing,arctic-rescue` draws only the parts you touched. The names are in `views.json`. `compare` names the others and leaves them out.
-- `take /tmp/after last-ice-1 --share=2/3` draws one third of the views of a part, and `gather /tmp/set last-ice-1 <the three folders>` makes one checked set of them. The [Remote Factory](../../../remote-factory/docs/gateway.md) does that on several runners at once.
+- `take /tmp/after last-ice-1 --share=2/3` draws one third of the views of a part, and `gather /tmp/set last-ice-1 <the three folders>` makes one checked set of them. The [Remote Factory](../../../remote-factory/docs/gateway.md) does that on several runners at once. Snow in the air and waves go on from view to view, so compare shares with shares and a whole part with a whole part.
 - Needs Node 22.18, and the Chromium of the Playwright version in the games.
 - **Compare on one machine if you can.** Equal bytes were shown on one machine with one browser. On another processor or browser version, draw the old commit there as well and compare with that.
 - On 4 cores everything but Last Ice takes roughly 40 minutes, a third of it for Arctic Leap. The two parts of Last Ice take about half an hour each: a frame there has 6 to 16 million triangles. Two or three parts can run at once, but not two of Arctic Leap, as they share a port.

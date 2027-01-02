@@ -1,5 +1,5 @@
 name: Remote Factory games capture
-# One part of the fixed views of the five games (docs/programme/baselines/views.json), asked for through
+# One part of the fixed views of the seven games (docs/programme/baselines/views.json), asked for through
 # the Remote Factory. Review pictures for development; no acceptance, and nothing about speed.
 run-name: ${{ inputs.ref_correlation != '' && format('REF {0}', inputs.ref_correlation) || 'Remote Factory games capture' }}
 on:
@@ -12,7 +12,7 @@ on:
       part:
         description: Part of views.json
         type: choice
-        options: [arctic-leap, arctic-leap-light, ice-race-pack-ice, ice-race-harbour, ice-race-slalom, ice-race-passage, ice-race-fjell, last-bear-standing, arctic-rescue, last-ice-1, last-ice-2, charge-rage-pickup]
+        options: [arctic-leap, arctic-leap-light, ice-race-pack-ice, ice-race-harbour, ice-race-slalom, ice-race-passage, ice-race-fjell, last-bear-standing, arctic-rescue, last-ice-1, last-ice-2, charge-rage-pickup, bear-left-rally]
       ref_correlation:
         description: Filled in by the gateway (request ID and a random number); a label, no permission
         type: string
@@ -131,7 +131,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           folder="$(jq -er '.parts[env.PART].folder' docs/programme/baselines/views.json)"
           case "$folder" in
-            games/arctic-leap/game|games/ice-race|games/last-bear-standing|games/arctic-rescue|games/last-ice|games/charge-rage) ;;
+            games/arctic-leap/game|games/ice-race|games/last-bear-standing|games/arctic-rescue|games/last-ice|games/charge-rage|games/bear-left-rally) ;;
             *) exit 1 ;;
           esac
           printf 'folder=%s\n' "$folder" >> "$GITHUB_OUTPUT"
