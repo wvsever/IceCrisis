@@ -8,11 +8,14 @@ import { HELPED, HOP, newMap, reachable, type Break, type Place } from './map.ts
 export const RULES = 'arctic-rescue/1', COUNTDOWN = 4 * RATE;
 /** Smaller and slower: it hops over narrow water by itself, and needs help with more. */
 export const CUB: Body = { run: 2.4, walk: 1.3, swim: 1.3, jump: 5.9, climb: 60, reach: 0.35 };
+/** A cub that gallops after its guide. */
+const GALLOP: Body = { ...CUB, run: 4.4 };
 export const TUNE = {
   /** Metres and ticks for calming the cub, helping it over, helping a bear, and taking over as guide. */ near: 3.2, /** From the other side of the water a cub is helped over from here: over the widest water, with both a step from the edge. */ across: 5.8, calm: 90, boost: 60, save: 90, hand: 25, /** Ticks before a cub that has a good guide changes to another one. */ keep: 5 * RATE,
   drain: 6, rest: 10, saved: 40,
   /** Points of warmth per second. Storm counts from 0 to 1. */ water: 1.1, storm: 0.22, shelter: 9, cubWater: 2.5, cubStorm: 0.55, cuddle: 0.12,
   shelterReach: 7, /** A cub that is colder than this looks for the lee of a shelter. */ cosy: 80, /** The cub is seen from here. */ sight: 17, /** Ticks that someone stands still to hear the cub, how much of the distance the place may be wrong, and by how many metres at least and at most. */ listen: 2 * RATE, heard: 0.12, close: 4, most: 20, /** Metres inside the shore that count as safe. */ inland: 1.2,
+  /** Metres from its guide at which a cub starts to gallop, and how far from the edge it does. */ behind: 6, edge: 1.8,
   /** A cub that nobody has found does not get colder than this. */ patient: 35,
   /** Ticks without a key after which the computer plays someone's bear, until they press one. */ idle: 45 * RATE,
 };
@@ -62,7 +65,7 @@ export function advance(w: World, keys: readonly number[]) {
   w.tick++; const still = w.tick <= 0;
   w.bears.forEach((b, n) => { if (!w.away[n]) walk(b, ADULT, still || held(w, n) ? 0 : keys[n] ?? 0, w.field, w.tick); });
   if (!still) { const n = w.bears.flatMap((_, k) => (w.away[k] ? [] : [k])); makeRoom(n.map((k) => w.bears[k]!), n.map((k) => (held(w, k) ? 0 : keys[k] ?? 0)), w.field, w.tick); }
-  const cubs = w.cubs.filter((c) => c !== null); for (const c of cubs) walk(c.body, CUB, c.key, w.field, w.tick);
+  const cubs = w.cubs.filter((c) => c !== null); for (const c of cubs) walk(c.body, gallops(w, c) ? GALLOP : CUB, c.key, w.field, w.tick);
   if (cubs.length > 1) makeRoom(cubs.map((c) => c.body), cubs.map((c) => c.key), w.field, w.tick);
 }
 /** The same in a browser, which also knows that its own bear stands still once it helps. */
@@ -74,6 +77,11 @@ export function foresee(w: World, keys: readonly number[]) {
     if (own && (!o || o.at !== own.at || o.need !== own.need)) w.work = w.work.filter((k) => k !== own); else if (own) own.ticks = Math.min(own.need, own.ticks + 1);
     else if (o && !w.work.some((k) => k.at === o.at)) w.work.push({ by: n, at: o.at, ticks: 1, need: o.need });
   });
+}
+/** It gallops when its guide is well ahead, and slows down before the edge: it jumps from there as it always does. */
+export function gallops(w: World, cub: Cub): boolean {
+  const b = cub.body, guide = w.bears[cub.guide], f = floeOf(w.field, b.on); if (!guide || !f || cub.mode !== 'follow' || b.mode !== 'ground' || flat(guide, b) < TUNE.behind) return false;
+  const c = centre(w.field, f, w.tick); return depth(f, b.x - c.x, b.z - c.z).d > TUNE.edge;
 }
 /** Who helps stands still while it takes. In the water it can go on swimming. */
 const held = (w: World, n: number) => w.bears[n]!.mode === 'ground' && w.work.some((o) => o.by === n && o.ticks > 3);
