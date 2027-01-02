@@ -4,7 +4,7 @@ Houses, offices, research stations and other buildings. Keep an exact reconstruc
 
 - [aguilonius-headquarters.yaml](aguilonius-headquarters.yaml): the head office of Charge Rage, part `office` of AF-LANDMARK-001, drawn by the generator `terrace-office`. The [photographic review](../../../docs/aguilonius-photo-review.md#migration-to-a-definition) says which value holds which correction.
 - [offices/](offices): part of AF-OFFICE-001, drawn by `office-block`. `office-block` is the base; `municipal-office`, `harbour-office` (on piles, also in red and with a workshop) and `glass-office` are designs of their own, and `town-offices` samples ten more.
-- [stations/](stations): AF-STATION-002, and the five modules of AF-STATION-001. `station-module` draws the cabins, `raised-station` halls on legs (`ridge-station`, `linked-station`, and six sampled in `polar-stations`), and `outpost` puts other definitions round a deck (`field-outpost`). The `site-*` files are equipment that only goes into something larger.
+- [stations/](stations): AF-STATION-002, and the five modules of AF-STATION-001. `station-module` draws the cabins, `raised-station` halls on legs (`ridge-station`, `linked-station`, `coast-station` on piers for rough rock, and six sampled in `polar-stations`), and `outpost` puts other definitions round a deck (`field-outpost`). The `site-*` files are equipment that only goes into something larger.
 
 To make another office, extend one of these and change what differs. The wall components place themselves: `windows` and `glazing` divide the wall, and leave out what a wing, a door or an entrance hides.
 

@@ -12,7 +12,7 @@ The orchestrator determines workstreams, dependencies, agent count, sequencing a
 | Aguilonius headquarters | Done: `office` of AF-LANDMARK-001 is a definition |
 | Norwegian and Greenlandic houses | Done: seven houses of AF-HOUSE-001 are definitions with the same mesh, and AF-HOUSE-002 has 29 new ones; [guide](../definitions/structures/buildings/README.md#houses). The church and the hut stay Python |
 | Offices, AF-OFFICE-001 | Three designs, two named variations and ten sampled offices |
-| Research stations: the modules of AF-STATION-001 (migrated without a changed pixel at the two review views), and modules, raised halls, linked stations and an outpost in AF-STATION-002 | Made from YAML alone |
+| Research stations: the modules of AF-STATION-001 (migrated without a changed pixel at the two review views), and modules, raised halls, linked stations and an outpost in AF-STATION-002 | Made from YAML alone; some stand in AF-LANDSCAPE-005 |
 | Bridges and harbour quays | Done: the concrete quay and the low sea bridges are definitions with the same mesh, and AF-HARBOUR-001 has 19 new designs |
 | Industrial structures | [Definitions](../definitions/structures/industrial/README.md): tanks, containers, radio mast and wellhead platform migrated; halls, silos, plants and a substation are new. The gravity and jack-up platforms are still Python |
 | Ships | Fishing boat, trawler and supply ship migrated; 17 new ones in AF-SHIP-002. Icebreaker and rescue boat are still Python. [ships](../definitions/structures/ships/README.md) |
