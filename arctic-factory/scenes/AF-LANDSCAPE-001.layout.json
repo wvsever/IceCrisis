@@ -156,7 +156,10 @@
         "weather": "clear",
         "exposureEv100": -3,
         "lampExposureEv100": 6.5
-      }
+      },
+      {"id":"ground-fog","sunAzimuthDegrees":215,"sunElevationDegrees":32,"sunColour":[1,0.98,0.95],"sunIlluminanceLux":12000,"sky":{"recipe":"overcast","parameters":{"zenithScale":1.15,"horizonScale":0.9,"cloudCover":0.7,"cloudLuminance":4300}},"haze":{"colour":[0.94,0.97,1],"densityPerMetre":0.006,"heightFalloffMetres":15},"weather":"ground-fog","exposureEv100":12.4},
+      {"id":"coastal-fog","sunAzimuthDegrees":215,"sunElevationDegrees":32,"sunColour":[1,0.98,0.95],"sunIlluminanceLux":12000,"sky":{"recipe":"overcast","parameters":{"zenithScale":1.15,"horizonScale":0.9,"cloudCover":0.7,"cloudLuminance":4300}},"haze":{"colour":[0.94,0.97,1],"densityPerMetre":0.003,"heightFalloffMetres":85},"weather":"coastal-fog","exposureEv100":12.4},
+      {"id":"mountain-mist","sunAzimuthDegrees":215,"sunElevationDegrees":32,"sunColour":[1,0.98,0.95],"sunIlluminanceLux":12000,"sky":{"recipe":"overcast","parameters":{"zenithScale":1.15,"horizonScale":0.9,"cloudCover":0.7,"cloudLuminance":4300}},"haze":{"colour":[0.94,0.97,1],"densityPerMetre":0.0007,"heightFalloffMetres":650},"weather":"mountain-mist","exposureEv100":12.4}
     ]
   },
   "clearanceAnchors": [

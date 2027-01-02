@@ -47,7 +47,9 @@ class Package:
 
     def __init__(self, root: Path):
         self.root = root
-        manifest = json.loads((root / "af-package.json").read_text("utf-8"))
+        manifest_bytes = (root / "af-package.json").read_bytes()
+        self.manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
+        manifest = json.loads(manifest_bytes)
         if manifest.get("packageVersion") != 1 or manifest.get("buildKind") != "isolated":
             raise PackageError("not an isolated package of version 1")
         self.scene = self._descriptor(manifest["scene"])
@@ -235,14 +237,15 @@ def main(argv):
     load = time.perf_counter() - start
     scene = bpy.context.scene
     report = {
-        "renderer": f"Blender {bpy.app.version_string} Cycles CPU", "sceneRevision": package.scene["revision"], "quality": a.quality,
+        "renderer": f"Blender {bpy.app.version_string} Cycles CPU", "sceneRevision": package.scene["revision"],
+        "packageManifestSha256": package.manifest_sha256, "quality": a.quality,
         "settings": {**quality, "samples": scene.cycles.samples, "size": [scene.render.resolution_x, scene.render.resolution_y], "seed": a.seed,
                      "denoiser": "OpenImageDenoise", "threads": a.threads or "all", "clay": a.clay},
         "meshes": meshes, "uniqueTriangles": triangles, "instances": len(package.scene["instances"]), "loadSeconds": round(load, 2), "cases": [],
     }
     for camera, profile in cases:
         set_camera(cameras[camera])
-        light = materials.set_light(profiles[profile])
+        light = materials.set_light(profiles[profile], package.scene['instances'])
         path = a.out / f"{camera}--{profile}.png"
         scene.render.filepath = str(path)
         begin = time.perf_counter()

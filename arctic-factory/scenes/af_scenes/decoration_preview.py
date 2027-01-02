@@ -106,7 +106,9 @@ def preview(layout: dict, built: Path, profile: str, *, layer: str, seed: int,
     proposed = {**layout, "structures": {**structures,
                 "placements": [*structures["placements"], *candidates]}}
     check_layout(proposed)
+    from .decoration_plan import layout_sha256
     return {"sceneId": layout["sceneId"], "profile": profile, "layer": layer, "seed": seed,
+            "baselineLayoutSha256": layout_sha256(layout),
             "requested": count, "proposed": len(candidates), "placements": candidates}
 
 

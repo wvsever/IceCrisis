@@ -77,6 +77,8 @@ class SunkenDrive:
 
 
 RETAINING_WALL_WIDTH = .24
+RETAINING_SNOW_SHOULDER = .65
+RETAINING_SNOW_BURIAL = .24
 
 
 def retaining_snow_profile(k, drive, s, w, way, top):
@@ -88,21 +90,25 @@ def retaining_snow_profile(k, drive, s, w, way, top):
     All dimensions are visual finishing offsets, not surveyed wall dimensions.
     """
     s = np.asarray(s, dtype=float)
-    offsets = np.array((0, .025, .07, .12, .19, .24, .31, .38)
-                       if k.detail == 0 else (0, .07, .16, .24, .38))
+    offsets = np.array((0, .025, .07, .12, .19, .24, .31, .38, .50, RETAINING_SNOW_SHOULDER)
+                       if k.detail == 0 else (0, .07, .16, .24, .38, .50, RETAINING_SNOW_SHOULDER))
     # Keep the coping covered at every sample; fade variation, not coverage,
     # near the ends. The former zero-thickness edges intersected the coping.
     taper = .35 + .65 * smooth(0, .25, np.minimum(s - s[0], s[-1] - s))
     variation = taper * (.7 + .6 * noise(k, f"curb{way}", s / .5 + 50, 0 * s + 50))
     crown = np.interp(offsets, (0, .025, .07, .12, .19, .24, .31, .38),
                       (.012, .032, .075, .095, .075, .035, 0, 0))
-    shoulder = np.clip((offsets - RETAINING_WALL_WIDTH) / .14, 0, 1)
-    heights = top + crown[:, None] * variation[None, :] - .08 * shoulder[:, None]
+    # The independent apron has a cutout margin and can be below nominal
+    # grade. A thin lip ending at top-.11 can remain above it. Bury the
+    # outer edge below grade and extend outward enough to overlap the apron.
+    # This is snow-only geometry, never a change to the retaining wall.
+    shoulder = smooth(RETAINING_WALL_WIDTH, RETAINING_SNOW_SHOULDER, offsets)
+    heights = top + crown[:, None] * variation[None, :] - RETAINING_SNOW_BURIAL * shoulder[:, None]
     X, Z = drive.at(s[None, :], w + way * offsets[:, None])
     upper = np.stack([X, heights, Z], -1)
     # Downturned inner and outer lips connect the surface to its support.
     inner = upper[0].copy(); inner[:, 1] = top - .025
-    outer = upper[-1].copy(); outer[:, 1] = top - .11
+    outer = upper[-1].copy(); outer[:, 1] -= .04
     profile = np.concatenate([inner[None, ...], upper, outer[None, ...]])
     return profile[::-way]
 

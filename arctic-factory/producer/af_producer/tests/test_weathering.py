@@ -162,5 +162,78 @@ class WeatheringTest(unittest.TestCase):
         self.assertEqual(anchor.condition, "legacy")
 
 
+    def test_architectural_ageing_preserves_reference_and_material_types(self):
+        from af_producer.structures import definitions
+        from af_producer.structures.design import Settings
+        from af_producer.structures.generators.terrace_office import Plan
+
+        design = definitions.library().resolve("aguilonius-headquarters")
+        self.assertEqual(design.parameters.ageing, "reference")
+        k = Kit(11, 0, "office")
+        plans = {condition: Plan(Settings({**design.parameters, "ageing": condition}),
+                                 design.components, design.materials)
+                 for condition in ("reference", "new", "maintained", "aged")}
+        reference = plans["reference"]
+        for slot in ("flashing", "vent-pipe", "garage-door", "terrace-edge", "stair-string"):
+            for region in ("roof", "runoff", "contact"):
+                original = reference.exposed_finish(k, slot, region)
+                self.assertEqual(original, design.materials[slot])
+                finishes = [plans[c].exposed_finish(k, slot, region)
+                            for c in ("new", "maintained", "aged")]
+                self.assertEqual(finishes[0].wear, 0)
+                self.assertGreater(finishes[1].wear, 0)
+                self.assertGreater(finishes[2].wear, finishes[1].wear)
+                self.assertLessEqual(finishes[2].wear, .85)
+                for finish in finishes:
+                    self.assertEqual(finish.surface, original.surface)
+                    self.assertEqual(finish.tint, original.tint)
+        for condition, plan in plans.items():
+            for slot in ("cladding", "plaster", "rain-pipe", "window-sill",
+                         "window-frame", "railing", "glass-lit"):
+                self.assertEqual(plan.exposed_finish(k, slot, "runoff"), design.materials[slot])
+        self.assertEqual(reference.exposed_finish(k, "flashing", "runoff", .1).wear, .1)
+
+    def test_architectural_roof_trim_and_vent_keep_geometry(self):
+        from af_producer.structures import definitions
+        from af_producer.structures.design import Settings
+        from af_producer.structures.generators.terrace_office import Plan, fixture, roof_trim
+        from af_producer.structures.surfaces import INDEX
+
+        design = definitions.library().resolve("aguilonius-headquarters")
+        vent = next(c for c in design.components if c.type == "vent-pipe")
+        for detail in range(3):
+            with self.subTest(detail=detail):
+                def draw(condition):
+                    plan = Plan(Settings({**design.parameters, "ageing": condition}),
+                                design.components, design.materials)
+                    k = Kit(11, detail, "office")
+                    roof_trim(k, plan)
+                    fixture(k, plan, vent)
+                    return k.chunks
+
+                reference, new, maintained, aged, repeat = (draw(c) for c in
+                    ("reference", "new", "maintained", "aged", "maintained"))
+                for candidate in (new, maintained, aged, repeat):
+                    self.assertEqual(len(reference), len(candidate))
+                changed = 0
+                for a, b, c, d, e in zip(reference, new, maintained, aged, repeat):
+                    for candidate in (b, c, d):
+                        for i in (0, 1, 2, 4, 5, 6):
+                            np.testing.assert_array_equal(a[i], candidate[i])
+                        np.testing.assert_array_equal(a[3][:, :3], candidate[3][:, :3])
+                    for left, right in zip(c, e):
+                        np.testing.assert_array_equal(left, right)
+                    if a[4][0] == INDEX["painted-steel"]:
+                        changed += 1
+                        self.assertTrue(np.all(b[3][:, 3] == 0))
+                        self.assertTrue(np.all(c[3][:, 3] > 0))
+                        self.assertTrue(np.all(d[3][:, 3] > c[3][:, 3]))
+                    else:
+                        for candidate in (b, c, d):
+                            np.testing.assert_array_equal(a[3], candidate[3])
+                if detail < 2:
+                    self.assertGreater(changed, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

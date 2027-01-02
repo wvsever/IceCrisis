@@ -40,3 +40,9 @@ python -m unittest discover -s 3d-factory/producer -p test_inspect_vehicle.py
 ```
 
 The output directory must be new. Eight fixed cameras and the receipt identify original PNG hashes, camera settings, input GLB and manifest digests, worker digest, actual Cycles CPU device and timings. Keep complete original capture sets outside Git. Run a small `--views front --size 640x360 --samples 8` smoke first if resources are limited. Match camera and render settings before comparing candidate images. No execution of Blender or resulting photographic evidence is claimed by this tooling PR.
+
+## Fourth increment: integrate the existing producer run
+
+The normal daily producer workflow on main (or its existing manual full run) now runs the registered pickup's eight-view CPU Cycles inspection using the already installed pinned Blender. It uses a bounded 640x360, 16-sample, four-thread preview with an eight-minute step timeout. The exact game descriptor determines the GLB and manifest paths; both file hashes and sizes are checked before rendering. The complete original PNG inventory and receipt are checked after rendering, and an additional provenance file binds the receipt to the exact checkout and descriptor revision. The separate `pickup-cycles-cpu-<HEAD_SHA>` artifact is retained for 14 days. The existing pull-request producer job runs the new inspection contract tests but not the added render step. No additional workflow, REF dispatch, runner type, or external service is introduced.
+
+This scheduled baseline is deliberately an offline studio preview; it is not WebGPU evidence or a claim that the vehicle looks photographic. Higher-resolution matched renders can be produced locally with the existing command. Actual workflow execution and full-size screenshot review remain outstanding until an artifact is produced and inspected.

@@ -1,6 +1,6 @@
 /**
  * Opens the built game in a real browser, lets the truck drive, and looks at the pictures. Usage:
- *   node e2e/check.mjs [folder] [--gpu] [--backend=webgpu|webgl2] [--build=dist] [--light=golden] [--only=start,..] [--whole] [--size=1280x720] [--flags=steady]
+ *   node e2e/check.mjs [folder] [--gpu] [--backend=webgpu|webgl2] [--build=dist] [--light=golden] [--only=start,..] [--whole] [--size=1280x720] [--flags=steady, or --flags= for none]
  * Software drawing shows which backend really runs, and nothing about speed. `--whole` also drives a run to its end and plays its replay.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -38,7 +38,7 @@ const VIEWS = {
 const picture = async (name) => { await page.evaluate(() => rage.settle()); await page.screenshot({ path: join(out, `${name}.png`), timeout: 180_000 }); };
 let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); };
 try {
-  await witness(page); listen(page, (p) => errors.push(p)); await page.goto(`${site.url}/?debug&seed=1&backend=${backend}&still${o.far ? `&far=${o.far}` : o.gpu ? '' : '&far=256'}&light=${o.light ?? 'golden'}&flags=${o.flags ?? ''}`);
+  await witness(page); listen(page, (p) => errors.push(p)); await page.goto(`${site.url}/?debug&seed=1&backend=${backend}&still${o.far ? `&far=${o.far}` : o.gpu ? '' : '&far=256'}&light=${o.light ?? 'golden'}${o.flags === undefined ? '' : `&flags=${o.flags}`}`);
   await page.waitForFunction(() => window.rage?.graphics.ready || window.rage?.graphics.failure, null, { timeout: 600_000, polling: 500 });
   const opened = await page.evaluate(() => rage.graphics); if (opened.failure) throw new Error(opened.failure);
   console.log(`${opened.backend} on ${opened.gpu}`); if (opened.backend !== backend) fail(`drawn with ${opened.backend}`);
@@ -47,8 +47,8 @@ try {
   for (const [name, run] of Object.entries(VIEWS)) {
     if (!wanted(name) || (!o.only && name.startsWith('pickup-'))) continue; const t = Date.now(); if (name !== 'start') await page.evaluate(() => rage.begin());
     await page.evaluate(run); if (/rage\.(see|look)\(/.test(String(run))) await page.evaluate(async () => { for (let n = 0; n < 2; n++) await new Promise((done) => { requestAnimationFrame(done); }); rage.again(); });
-    // A picture that is built from several needs those first.
-    if (o.flags) await page.evaluate(async () => { for (let n = 0; n < 32; n++) { rage.again(); if (n % 8 === 7) await rage.settle(); } });
+    // A picture that is built from several needs those first; fewer when everything is gone through, which takes long without a graphics card.
+    await page.evaluate(async (count) => { if (rage.graphics.share < 1) for (let n = 0; n < count; n++) { rage.again(); if (n % 4 === 3) await rage.settle(); } }, o.whole ? 8 : 24);
     await picture(name); receipt.views[name] = await page.evaluate(() => ({ tick: rage.run.tick, x: rage.run.car.x, z: rage.run.car.z, score: rage.run.score, turns: rage.run.turns, chargers: rage.run.chargers.map((c) => c.state) })); console.log(name, JSON.stringify(receipt.views[name]), `${((Date.now() - t) / 1000).toFixed(1)} s`);
   }
   if (receipt.views.donut && !receipt.views.donut.turns) fail('a donut gave no turn');

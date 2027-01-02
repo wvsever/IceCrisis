@@ -30,7 +30,7 @@ get('development').hidden = !openLand;
 
 // ---- What is being tried out ----
 const flags = new Flags({
-  steady: { name: 'Upscaling', says: 'Draws fewer points and builds a sharp picture from several frames. Look for smears behind the truck, the snow and the bears. WebGPU only.' },
+  steady: { name: 'Upscaling', start: true, says: 'Runs more smoothly: draws fewer points and builds a sharp picture from several frames. Look for smears behind the truck, the snow and the bears. WebGPU only.' },
 }, { read: () => store.read('flags'), write: (v) => store.write('flags', v) }, query.get('flags'));
 panel(flags, get('flags'), () => { const url = new URL(location.href); url.searchParams.delete('flags'); location.replace(url); });
 /** With upscaling: which part of the width and height is drawn, at the best sharpness and at the least. */ const STEADY = [Math.min(1, Math.max(0.5, Number(query.get('share')) || 0.77)), 0.5] as const;

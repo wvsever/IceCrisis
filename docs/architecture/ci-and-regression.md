@@ -70,6 +70,7 @@ Nothing is released, so routine DEV merges follow the root local-check rule. A p
 
 - A pull request does one thing. Documentation does not travel with code that starts browser suites.
 - A newer push cancels the older run of the same pull request.
+- For Ice Race, Last Ice, Bear Left Rally, Charge Rage, Last Bear Standing and Arctic Rescue, a pull request runs unit tests, the build and the software WebGPU start in the same runner job per game. The standalone rules/build job runs only in the daily suite; daily browser matrices remain unchanged. Ice Race also runs its Arctic Factory preview tests in the PR job. This avoids six duplicate checkouts, dependency installs and builds on a shared-engine PR without removing tests or backend evidence. Do not split these jobs again merely to increase parallelism while runner slots are saturated.
 - While several agents work: start full suites by hand only for a reason, and at most two at once.
 - Rerun only what failed where safe. Reuse verified pictures, builds and artifacts only when all relevant inputs match (revision, dependencies, configuration, backend and capture controls as applicable). See the [build reuse work](../../remote-factory/docs/perf02-build-preparation.md).
 - Pictures that later work depends on are committed or kept in the project files with their hash. Artifacts disappear.

@@ -349,7 +349,7 @@ class Library:
         else:
             look = n.tint(base, paint)
         bump = n.new("ShaderNodeNormalMap", {0: 1.0, 1: self.tap(n, spec, "normal", uv, box=False)}, uv_map="UVMap")
-        dirt = n.mul(n.ramp(n.noise(1.4, 5, 0.65, stretch=(1, 1, 0.25)), 0.5, 0.72), 0.10 if name in {"facade-coating", "coated-aluminium", "brushed-stainless", "solar"} else 0.3)
+        dirt = n.mul(n.ramp(n.noise(1.4, 5, 0.65, stretch=(1, 1, 0.25)), 0.5, 0.72), 0.10 if name in {"facade-coating", "coated-aluminium", "brushed-stainless", "solar"} else 0.18 if name == "concrete-paving" else 0.3)
         look = n.grey(n.math("SUBTRACT", 1.0, dirt), look)
         # Only faces that could hold snow carry its mask; on upright ones the channel means something else.
         lies = n.math("GREATER_THAN", n.upward(normal), UPRIGHT)
@@ -508,7 +508,7 @@ def sea(n):
 # Light and air
 
 def air_group():
-    """Haze between a surface and whatever sees it, by the length of the ray. Values are set by set_light()."""
+    """Camera-only distance haze, not a participating medium. Values are set by set_light()."""
     tree = bpy.data.node_groups.new(AIR, "ShaderNodeTree")
     tree.interface.new_socket("Shader", in_out="INPUT", socket_type="NodeSocketShader")
     tree.interface.new_socket("Shader", in_out="OUTPUT", socket_type="NodeSocketShader")
@@ -533,9 +533,17 @@ def set_air(light, sun):
     n = Nodes(tree)
     source, out = tree.nodes.new("NodeGroupInput"), tree.nodes.new("NodeGroupOutput")
     length = n.new("ShaderNodeLightPath", output="Ray Length")
-    # Air thins out with height: take its density halfway up to the surface.
-    density = n.math("EXPONENT", n.mul(n.height(), -0.5 / light.haze_height))
-    share = n.math("SUBTRACT", 1.0, n.math("EXPONENT", n.mul(n.mul(length, density), -light.haze_per_metre)))
+    # Air thins out with height. Approximate its density halfway up to the
+    # surface, but never extrapolate exponentially below sea level.
+    altitude = n.math("MAXIMUM", n.height(), 0.0)
+    density = n.math("EXPONENT", n.mul(altitude, -0.5 / light.haze_height))
+    distance_share = n.math("SUBTRACT", 1.0, n.math("EXPONENT", n.mul(n.mul(length, density), -light.haze_per_metre)), clamp=True)
+    # This is a camera tint, not a volume. Let all non-camera rays evaluate
+    # the original BSDF, including shadow rays through water and glass.
+    # Otherwise every diffuse/specular bounce can pick up synthetic sky
+    # emission, and the same haze can be counted repeatedly along a path.
+    camera = length.node.outputs["Is Camera Ray"]
+    share = n.mul(camera, distance_share)
     view = n.new("ShaderNodeVectorMath", {0: n.new("ShaderNodeNewGeometry", output="Incoming"), "Scale": -1.0}, operation="SCALE")
     colour = n.mix(facing_sun(n, view, sun), rgba(light.haze), rgba(light.haze_sunward))
     glow = n.new("ShaderNodeEmission", (colour, 1.0))
@@ -573,7 +581,7 @@ def sky_illuminance(scene):
     return float((pixels[:, :, 1] * weight).sum())
 
 
-def set_light(profile):
+def set_light(profile, instances=()):
     """Sun, sky and haze of a lighting profile, already multiplied by the exposure of the picture."""
     light, scene = describe(profile), bpy.context.scene
     sun = (light.sun[0], -light.sun[2], light.sun[1])                                  # towards the sun, in Blender's axes
@@ -615,4 +623,19 @@ def set_light(profile):
     clouded = n.mix(cover, base, shade)
     n.tree.links.new(clouded, emission.node.inputs[0])
     set_air(light, sun)
-    return {"profile": profile["id"], "model": light.model, "sunLux": light.sun_lux, "exposure": light.exposure, "lampExposure": light.lamp_exposure, "skyGain": round(gain.outputs[0].default_value, 6)}
+    from .yard_lights import plan_yard_lights
+    fixtures = plan_yard_lights(instances, light.model, light.lamp_exposure)
+    for item in fixtures:
+        position = Vector((item["position"][0], -item["position"][2], item["position"][1]))
+        target = Vector((item["target"][0], -item["target"][2], item["target"][1]))
+        data = bpy.data.lights.new("photographic-" + item["id"], "SPOT")
+        data.color = item["color"]
+        # Approximate flux of a softened cone in exposed renderer units, not calibrated watts.
+        data.energy = item["intensity"] * 2 * math.pi * (1 - math.cos(item["angle"])) * .75
+        data.spot_size, data.spot_blend = 2 * item["angle"], item["penumbra"]
+        data.shadow_soft_size = .08
+        obj = bpy.data.objects.new(data.name, data)
+        obj.location = position
+        obj.rotation_euler = (target - position).to_track_quat("-Z", "Y").to_euler()
+        scene.collection.objects.link(obj)
+    return {"profile": profile["id"], "model": light.model, "sunLux": light.sun_lux, "exposure": light.exposure, "lampExposure": light.lamp_exposure, "skyGain": round(gain.outputs[0].default_value, 6), "localFixtures": fixtures}
