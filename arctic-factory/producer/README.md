@@ -208,6 +208,30 @@ and backend recorded; compare later iterations using the same settings. Use the 
 CPU Cycles package review route above as well. These commands have not been executed
 in this connector-only submission; no photographic improvement is certified.
 
+**Interior finishing (AFR-17):** the shared cutaway generator uses staggered timber
+board courses at LOD0, with 2 mm joints, subtle deterministic board tint variation
+and independent texture phase. `parameters.board_width` defaults to 0.19 m; set it
+to 0 for a continuous slab or choose 0.12–0.32 m. Non-timber floors and distant LODs
+retain the continuous slab. Chamfered desk, table and cabinet tops and upholstery
+edges preserve furniture dimensions and use the existing material pipeline. Painted
+walls reuse the satin facade-coating surface, and cabinet hardware uses the
+brushed-stainless surface; the new `hardware` material slot is configurable.
+Existing upholstery remains a moulded-surface approximation, not a dedicated fabric
+shader. No new texture atlas or GPU production dependency is introduced.
+
+From `producer/`, run:
+
+```sh
+python -m unittest af_producer.tests.test_definitions.InteriorFinishingTest
+python ../scenes/preview_structures.py --out /tmp/afr17-finish-review --part afr_office_cutaway --part afr_residential_cutaway --views front34,near
+```
+
+Compare against the previous merged revision using identical camera, resolution,
+lighting, LOD and backend; inspect board joints, material scale, edge highlights
+and any repetition in the original PNGs. Also inspect the technical cutaways for
+unwanted changes to non-timber flooring. This submission contains no verified
+original capture or photographic comparison; tests have been added but not run.
+
 Residential extension: the same proxy is used for rectangular LOD0 windows of lived-in
 fictional houses when curtains are not fully closed. A 5-by-5 vertex grid adds depth cues
 with at most 32 pane triangles, preserves the existing palette and scales emission by the
