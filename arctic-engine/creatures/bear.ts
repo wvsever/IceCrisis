@@ -4,6 +4,7 @@ import type { Walker } from '../sim/walker.ts';
 import { Mover } from './mover.ts';
 import { Coat } from './coat.ts';
 import { Gait } from './gait.ts';
+import { climbing } from './climb.ts';
 
 const { clamp, damp } = MathUtils;
 /** Metres per second, for a bear of size 1, at which it walks and runs in full strides, and swims as hard as it can. */
@@ -19,7 +20,7 @@ export interface BearModel { scene: Group; animations: AnimationClip[] }
 /** The approved bear, moved by the state of a walker. Every bear has a full coat; `fur` is for the one that is watched, which gets finer layers. */
 export class BearView {
   readonly root = new Group(); private readonly tilt = new Group(); private readonly size: number; private readonly gait: Gait; readonly mover: Mover;
-  private pitch = 0; /** How far it lies in the water. */ private sunk = 0; private landed = 9; private mode = 'ground'; private time = Math.random() * 9;
+  private pitch = 0; /** How far it lies in the water. */ private sunk = 0; private landed = 9; private mode = 'ground'; /** Ticks that it has climbed, also between two steps of the rules. */ private climbed = 0; /** How far it is drawn from where the rules have it. */ private readonly beside = { x: 0, z: 0 }; private time = Math.random() * 9;
   /** A paw came down since the last picture. */ stepped = false;
   /** Water and snow in its hair. */ readonly coat: Coat;
   /** How far the snow that is drawn under it lies over the height of the rules. */ ground = 0;
@@ -35,9 +36,12 @@ export class BearView {
   /** `lift` is how much the sea raises what it stands or swims in. `climbs` is how many ticks a climb takes. */
   update(w: Walker, pose: Pose, lift: number, climbs: number, seconds: number) {
     const speed = Math.hypot(w.vx, w.vz), want: Record<string, number> = {}; this.time += seconds; this.landed += seconds; this.stepped = false;
-    if (w.mode === 'ground' && this.mode === 'air') this.landed = 0; this.mode = w.mode;
-    let pitch = 0, dy = 0; this.at('idle', this.time, true);
-    if (w.mode === 'climb') { const u = clamp(w.since / climbs, 0, 1); this.at('climb', 0.42 + u * (this.mover.clips.length('climb') - 0.42), false); want.climb = 1; pitch = -0.7 * (1 - u) ** 1.4; }
+    if (w.mode === 'ground' && this.mode === 'air') this.landed = 0; if (w.mode === 'climb' && this.mode !== 'climb') this.climbed = 0; this.mode = w.mode;
+    let pitch = 0, dy = 0, { y } = pose; this.at('idle', this.time, true);
+    if (w.mode === 'climb') {
+      this.climbed = clamp(this.climbed + seconds * 60, w.since, w.since + 1); const way = climbing(w, pose.y + this.sunk, this.climbed, climbs, this.size);
+      this.at('climb', way.part * this.mover.clips.length('climb'), false); want.climb = 1; y = way.y - this.sunk; this.beside.x = Math.sin(w.yaw) * way.ahead; this.beside.z = Math.cos(w.yaw) * way.ahead;
+    }
     else if (w.mode === 'swim' || w.mode === 'out') { this.at('swim', this.time * (w.mode === 'out' ? 0.35 : 0.75 + speed * 0.2), true); want.swim = 1; dy = -0.17 * this.size; if (w.mode === 'out') pitch = -0.35; }
     else if (w.mode === 'air') { const t = w.since / 60; if (t < 0.28 && w.vy > 0) { this.at('launch', t + 0.08, false); want.launch = 1; } else { this.at('airborne', clamp(t * 0.7, 0, 0.5), false); want.airborne = 1; } pitch = clamp(-w.vy * 0.035, -0.28, 0.3); }
     else if (this.landed < 0.26 && speed < 1.5) { this.at('land', 0.17 + this.landed, false); want.land = 1; }
@@ -45,10 +49,12 @@ export class BearView {
       const before = this.gait.phase; Object.assign(want, this.gait.go(speed, seconds));
       this.stepped = speed > 0.3 && Math.floor(before * 2) !== Math.floor(this.gait.phase * 2);
     }
+    // After a climb it goes on from where its paws are, and comes to its place on the way.
+    if (w.mode !== 'climb') { this.beside.x = damp(this.beside.x, 0, 4, seconds); this.beside.z = damp(this.beside.z, 0, 4, seconds); }
     this.mover.pose(want, seconds);
-    this.sunk = damp(this.sunk, dy, 7, seconds); this.pitch = damp(this.pitch, pitch, 11, seconds); this.tilt.rotation.x = this.pitch; this.root.position.set(pose.x, pose.y + lift + this.sunk + this.ground, pose.z); this.root.rotation.y = pose.yaw;
+    this.sunk = damp(this.sunk, dy, 7, seconds); this.pitch = damp(this.pitch, pitch, 11, seconds); this.tilt.rotation.x = this.pitch; this.root.position.set(pose.x + this.beside.x, y + lift + this.sunk + this.ground, pose.z + this.beside.z); this.root.rotation.y = pose.yaw;
     this.mover.settle({ mode: DOING[w.mode], charge: -1 }, speed, seconds, w.mode === 'ground' ? this.higher : null);
-    this.coat.update(w, -pose.y / this.size + 0.1, seconds);
+    this.coat.update(w, -y / this.size + 0.1, seconds);
   }
   /** Gives back what this bear alone had. The model and the coat are shared with the others. */
   dispose() { release(this.root); this.mover.dispose(); this.coat.dispose(); this.root.removeFromParent(); this.root.clear(); }
