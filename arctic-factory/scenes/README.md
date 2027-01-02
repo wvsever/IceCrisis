@@ -9,7 +9,7 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 | AF-LANDSCAPE-004.layout.json | The bay before the glacier, for Last Bear Standing: five kinds of iceberg around the ice of the game at (-470, -6620); five cameras. No boats, so no clear channel |
 | AF-LANDSCAPE-005.layout.json | The way home, for Arctic Rescue: a small station on the open coast behind the shore of the game at (1880, 420); five cameras |
 | AF-LANDSCAPE-006.layout.json | The head office with its car park on the frozen fjord, for Charge Rage; seven cameras |
-| AF-LANDSCAPE-007.layout.json | 3.2 km of the real Atlantic road with its four bridges, for Bear Left Rally; six cameras |
+| AF-LANDSCAPE-007.layout.json | 3.2 km of the real Atlantic road with its four bridges and a small village, for Bear Left Rally; thirteen cameras |
 | preview_structures.py | Renders single structure parts on a review islet, or with `--together 8` eight side by side |
 | layout.schema.json | Structure of a layout. Unknown keys are refused. |
 | af_scenes/ | Validation, composition and clearance check. Standard library only, except `check`, which needs NumPy |

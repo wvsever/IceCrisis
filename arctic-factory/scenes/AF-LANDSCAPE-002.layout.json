@@ -39,6 +39,22 @@
   "structures": {
     "lodPolicy": "structure",
     "maxGroundRangeMetres": 5.8,
+    "onlyPlaced": ["AF-HOUSE-001", "AF-HOUSE-002"],
+    "collections": [
+      {"id": "house", "collection": "greenland-settlement", "seed": 3, "y": "ground", "fill": "ground_house",
+        "sites": [
+          {"x": 528.4, "z": -3034.2, "yawDegrees": 79.0},
+          {"x": 542.4, "z": -3054.9, "yawDegrees": 77.0},
+          {"x": 549.8, "z": -3013.8, "yawDegrees": 84.0},
+          {"x": 537.3, "z": -2999.5, "yawDegrees": 102.0},
+          {"x": 553.5, "z": -2946.9, "yawDegrees": 99.0},
+          {"x": 597.8, "z": -2964.3, "yawDegrees": 88.0},
+          {"x": 578.5, "z": -3052.6, "yawDegrees": 88.0},
+          {"x": 572.0, "z": -3033.9, "yawDegrees": 57.0},
+          {"x": 603.0, "z": -3041.6, "yawDegrees": 81.0},
+          {"x": 611.5, "z": -2989.1, "yawDegrees": 89.0}
+        ]}
+    ],
     "placements": [
       {"id": "jetty-timber", "assetId": "AF-PROP-001", "part": "jetty_timber", "x": 491, "y": 0, "z": -3036, "yawDegrees": 90},
       {"id": "quay", "assetId": "AF-PROP-001", "part": "jetty_concrete", "x": 500, "y": 0, "z": -2984, "yawDegrees": 90},
@@ -53,17 +69,7 @@
       {"id": "lamp-1", "assetId": "AF-PROP-001", "part": "lamp_post", "x": 519.5, "y": "beside", "beside": "containers", "z": -2991.4, "yawDegrees": 103.0},
       {"id": "radio-mast", "assetId": "AF-PROP-001", "part": "radio_mast", "x": 631.4, "y": "ground", "z": -2980.6, "yawDegrees": 17.0, "fill": "ground_large"},
       {"id": "community-house", "assetId": "AF-HOUSE-001", "part": "greenland_large", "x": 547.1, "y": "ground", "z": -2966.1, "yawDegrees": 101.0, "fill": "ground_hall"},
-      {"id": "house-red-1", "assetId": "AF-HOUSE-001", "part": "greenland_small_red", "x": 528.4, "y": "ground", "z": -3034.2, "yawDegrees": 79.0, "fill": "ground_house"},
-      {"id": "house-blue-1", "assetId": "AF-HOUSE-001", "part": "greenland_small_blue", "x": 542.4, "y": "ground", "z": -3054.9, "yawDegrees": 77.0, "fill": "ground_house"},
-      {"id": "house-yellow-1", "assetId": "AF-HOUSE-001", "part": "greenland_small_yellow", "x": 549.8, "y": "ground", "z": -3013.8, "yawDegrees": 84.0, "fill": "ground_house"},
-      {"id": "house-green-1", "assetId": "AF-HOUSE-001", "part": "greenland_small_green", "x": 537.3, "y": "ground", "z": -2999.5, "yawDegrees": 102.0, "fill": "ground_house"},
-      {"id": "house-blue-2", "assetId": "AF-HOUSE-001", "part": "greenland_small_blue", "x": 553.5, "y": "ground", "z": -2946.9, "yawDegrees": 99.0, "fill": "ground_house"},
-      {"id": "house-red-2", "assetId": "AF-HOUSE-001", "part": "greenland_small_red", "x": 597.8, "y": "ground", "z": -2964.3, "yawDegrees": 88.0, "fill": "ground_house"},
-      {"id": "house-yellow-2", "assetId": "AF-HOUSE-001", "part": "greenland_small_yellow", "x": 578.5, "y": "ground", "z": -3052.6, "yawDegrees": 88.0, "fill": "ground_house"},
-      {"id": "house-green-2", "assetId": "AF-HOUSE-001", "part": "greenland_small_green", "x": 572.0, "y": "ground", "z": -3033.9, "yawDegrees": 57.0, "fill": "ground_house"},
-      {"id": "house-red-3", "assetId": "AF-HOUSE-001", "part": "greenland_small_red", "x": 603.0, "y": "ground", "z": -3041.6, "yawDegrees": 81.0, "lift": -0.4, "fill": "ground_house"},
       {"id": "farmhouse", "assetId": "AF-HOUSE-001", "part": "norway_farmhouse", "x": 562.9, "y": "ground", "z": -2926.2, "yawDegrees": 113.0, "fill": "ground_hall"},
-      {"id": "house-yellow-3", "assetId": "AF-HOUSE-001", "part": "greenland_small_yellow", "x": 607.5, "y": "ground", "z": -2989.1, "yawDegrees": 89.0, "fill": "ground_house"},
       {"id": "hut", "assetId": "AF-HOUSE-001", "part": "hut", "x": 598.6, "y": "ground", "z": -2927.8, "yawDegrees": 146.0, "fill": "ground_small"},
       {"id": "boathouse", "assetId": "AF-PROP-001", "part": "boathouse", "x": 524.9, "y": "ground", "z": -3022.7, "yawDegrees": 89.0, "fill": "ground_large"},
       {"id": "tanks", "assetId": "AF-PROP-001", "part": "fuel_tanks_small", "x": 565.0, "y": "ground", "z": -2964.2, "yawDegrees": 102.0, "fill": "ground_yard"},
