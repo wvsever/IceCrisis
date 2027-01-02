@@ -1,0 +1,31 @@
+# A harbour master's office under a hipped roof, the upper storey in another colour than the lower one.
+schemaVersion: 1
+id: hip-office
+extends: office-block
+title: Harbour master's office under a hipped roof
+parameters: {width: 15.0, depth: 11.0, storeys: 2, groundHeight: 3.3, storeyHeight: 3.0, floor: 0.6, cladding: planks, panels: 0, cornerTrim: true, band: 0.22, roof: {form: hip, pitch: 32, overhang: 0.6}}
+materials: {facade: boards-red, upper: {finish: boards-yellow, tint: [0.82, 0.80, 0.72]}, trim: {surface: painted-boards, tint: white, wear: 0.25}, frame: frame-light, roof: {surface: corrugated, tint: [0.19, 0.20, 0.21], wear: 0.3}}
+changes:
+  remove: [entrance, plant, stack]
+  set:
+    front-rows: {spacing: 2.4, width: 1.2, height: 1.4, surround: 0.12}
+    back-rows: {spacing: 2.6, width: 1.2, height: 1.4, surround: 0.12}
+    right-rows: {spacing: 2.6, width: 1.2, height: 1.4, surround: 0.12}
+    left-rows: {spacing: 2.6, width: 1.2, height: 1.4, surround: 0.12}
+    back-door: {x: 4.0}
+    pipe: {x: -7.2}
+  add:
+    - {id: front-door, type: door, host: main.front, x: 0, width: 1.2}
+    - {id: lookout, type: balcony, host: main.front, x: 0, storey: 2, width: 4.2, depth: 1.5, posts: true}
+    - {id: chimney, type: chimney, host: main.roof, position: [3.0, 0, 0.5], finish: brick-dark}
+variations:
+  tower:
+    title: Harbour master's office with a lookout tower
+    materials: {facade: facade-blue, upper: facade-white}
+    changes:
+      add:
+        - {id: tower, type: wing, position: [-10.0, 0, 1.0], width: 5.2, depth: 5.2, storeys: 4, groundHeight: 3.3, storeyHeight: 3.0, finish: facade-white, roof: {form: hip, pitch: 38, overhang: 0.5}}
+        - {id: tower-look, type: glazing, host: tower.front, storeys: [4], margin: 0.3, pane: 1.1, sill: 0.8, height: 1.6, lit: 0.9}
+        - {id: tower-look-left, type: glazing, host: tower.left, storeys: [4], margin: 0.3, pane: 1.1, sill: 0.8, height: 1.6, lit: 0.9}
+        - {id: tower-look-right, type: glazing, host: tower.right, storeys: [4], margin: 0.3, pane: 1.1, sill: 0.8, height: 1.6, lit: 0.9}
+        - {id: tower-slots, type: windows, host: tower.front, storeys: [2, 3], columns: 1, width: 0.8, height: 1.6}

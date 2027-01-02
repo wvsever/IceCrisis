@@ -269,6 +269,7 @@ class Library:
         slots = {}
         for slot, default in g.materials.items():
             value = state["materials"].get(slot)
+            default = slots[default] if isinstance(default, str) else default     # "facade": as that slot, which was declared before
             slots[slot] = default if value is None else self._finisher(None, files, f"{where}: materials.{slot}")(value, default)
         finish = self._finisher(slots, files, where)
         parameters = d.read_fields(g.fields, state["parameters"], finish)
@@ -562,7 +563,7 @@ def main(argv=None):
         if a.do == "generators":
             for name, g in sorted(generators().items()):
                 if a.name == name:
-                    print(json.dumps({"parameters": d.object_schema(g.fields), "materials": {n: f._asdict() for n, f in g.materials.items()},
+                    print(json.dumps({"parameters": d.object_schema(g.fields), "materials": {n: f if isinstance(f, str) else f._asdict() for n, f in g.materials.items()},
                                       "components": {n: d.object_schema(t.fields) for n, t in g.components.items()}}, indent=2))
                 elif not a.name:
                     print(f"{name} {g.version}: {', '.join(g.fields)}; components {', '.join(g.components) or 'none'}; materials {', '.join(g.materials) or 'none'}")

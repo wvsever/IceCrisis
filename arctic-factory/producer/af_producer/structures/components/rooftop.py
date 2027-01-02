@@ -42,14 +42,14 @@ def flat_roof(k, rect, y, parapet, looks, wind, depth, key):
     flat_snow(k, x0 + t, z0 + t, x1 - t, z1 - t, y, wind, depth, key)
 
 
-def low_roof(k, rect, y, form, pitch, over, looks, wind, depth, key):
+def low_roof(k, rect, y, form, pitch, over, looks, wind, depth, key, cover="smooth"):
     """A gable roof with its ridge along X, or a single slope that rises towards +Z ("mono"). Closes the walls between eaves and roof. Returns the height of its top."""
     x0, z0, x1, z1 = rect; cx, mid, t = (x0 + x1) / 2, (z0 + z1) / 2, np.tan(np.radians(pitch)); d = k.detail; thick = .24; long = x1 - x0 + 2 * over
     gable = form == "gable"; run = (z1 - z0) / 2 if gable else z1 - z0; ridge = y + run * t; crest = mid if gable else z1
     for x, yaw in ((x0, -90), (x1, 90)):
         with k.at((x, 0, mid), yaw=yaw):
             h = (z1 - z0) / 2; s = 1 if x == x0 else -1
-            k.poly([(-h, y, 0), (h, y, 0), (0, ridge, 0)] if gable else [(-h, y, 0), (h, y, 0), (s * h, ridge, 0)], *looks["facade"], along=(1, 0, 0) if looks["facade"].surface != "corrugated" else None)
+            k.poly([(-h, y, 0), (h, y, 0), (0, ridge, 0)] if gable else [(-h, y, 0), (h, y, 0), (s * h, ridge, 0)], *_end(looks), along=(1, 0, 0) if _end(looks).surface != "corrugated" else None)
     if not gable:
         k.panel((x0, y, z1), (x1, y, z1), (x0, ridge, z1), *looks["facade"])
     w = np.array(wind, float) / max(np.hypot(*wind), 1e-9); lift = over * t if not gable else 0
@@ -62,6 +62,8 @@ def low_roof(k, rect, y, form, pitch, over, looks, wind, depth, key):
                 k.box((s * (long / 2 + .02), thick / 2 - .01, (lower - up) / 2), (.05, thick + .08, lower + up + .06), *looks["trim"])
             if d < 2:
                 k.pipe([(-long / 2, .02, lower + .10), (long / 2, .02, lower + .10)], .065, *looks["trim"], (8, 4)[d])
+            for x in _ribs(k, long / 2 - .05) if cover == "seamed" else ():
+                k.box((x, thick + .02, (lower - up) / 2), (.035, .05, lower + up), *shaded(looks["roof"], .88), skip="-y")
             if depth <= 0:
                 continue
             n = ((int(long / .33), int(lower / .28)), (int(long / 1.4), int(lower / 1.2)), (4, 3))[d]; X, Z = np.meshgrid(np.linspace(-long / 2, long / 2, max(n[0], 3)), np.linspace(lower + .12, -up, max(n[1], 3)))
@@ -73,6 +75,93 @@ def low_roof(k, rect, y, form, pitch, over, looks, wind, depth, key):
     if gable:
         k.cylinder((x0 - over, ridge + thick + .02, mid), (x1 + over, ridge + thick + .02, mid), .10, *looks["trim"], (8, 5, 3)[d])
     return ridge + thick + lift
+
+
+_end = lambda looks: looks.get("gable") or looks["facade"]                  # what the triangles under a gable roof are clad with
+
+
+def _ribs(k, half):
+    """Standing seams of a metal roof, fewer further away."""
+    step = (.55, 1.65)[k.detail] if k.detail < 2 else 0; n = int(half / step) if step else -1
+    return [i * step for i in range(-n, n + 1)]
+
+
+FORMS = ("flat", "gable", "mono", "gambrel", "hip", "mansard", "barrel")
+
+
+def profile(form, c, pitch, n=12):
+    """(z, height over the eaves) across a gambrel or a barrel roof of half depth `c`, from its front to its back."""
+    t = np.radians(pitch)
+    if form == "gambrel":                                                   # steep below, a third of that above the knee
+        z, h = c * .62, c * .38 * np.tan(t); return [(-c, 0), (-z, h), (0, h + z * np.tan(t * .36)), (z, h), (c, 0)]
+    r = c / np.sin(t); return [(r * np.sin(a), r * (np.cos(a) - np.cos(t))) for a in np.linspace(-t, t, n + 1)]
+
+
+def rise(form, a, c, pitch, tall, x, z):
+    """Height of a roof over its eaves at (x, z) from its middle; the ridge runs along X and `tall` is the height of a mansard."""
+    t = np.tan(np.radians(pitch)); z = min(abs(z), c) if form != "mono" else z
+    if form in ("gambrel", "barrel"):
+        zs, hs = zip(*profile(form, c, pitch, 24)); return float(np.interp(z, zs, hs))
+    if form in ("hip", "mansard"):
+        h = max(0, min(c - z, a - abs(x))) * t; return min(h, tall) if form == "mansard" else h
+    return 0.0 if form == "flat" else (c - z if form == "gable" else c + z) * t
+
+
+def shaped_roof(k, a, c, y, form, pitch, over, tall, looks, wind, depth, key, cover="smooth"):
+    """A gambrel, barrel, hip or mansard roof over a building of half width `a` and half depth `c` about the origin, with eaves at `y`."""
+    d, t, thick = k.detail, np.tan(np.radians(pitch)), .22; w = np.array(wind, float) / max(np.hypot(*wind), 1e-9); rib = shaded(looks["roof"], .88)
+    if form in ("gambrel", "barrel"):
+        line = np.array(profile(form, c, pitch, (16, 10, 6)[d])); first, last = (line[i] - line[j] for i, j in ((0, 1), (-1, -2)))
+        out = [line[0] + first / np.hypot(*first) * over, *line, line[-1] + last / np.hypot(*last) * over]; out = np.array(out[:1] + list(line[1:-1]) + out[-1:]); A = a + over
+        for s in (-1, 1):
+            with k.at((s * a, 0, 0), yaw=90 * s):                           # seen from outside u runs towards -Z at +X and towards +Z at -X
+                top = [(-s * z, y + h, 0) for z, h in line]; k.poly(top[::-1] if top[0][0] < top[-1][0] else top, *_end(looks), along=(1, 0, 0) if _end(looks).surface != "corrugated" else None)
+        sheet = lambda up: np.array([[(x, y + h + up, z) for x in (A, -A)] for z, h in out])
+        crease = 20 if form == "gambrel" else 50; k.grid(sheet(thick), *looks["roof"], crease=crease); k.grid(sheet(0)[::-1], *shaded(looks["roof"], .7), crease=crease)
+        for s in (-1, 1):                                                   # verges and eaves
+            edge = [[(s * A, y + h - .03, z), (s * A, y + h + thick + .03, z)] for z, h in out]; rows = np.array(edge).transpose(1, 0, 2); k.grid(rows[:, ::-s], *looks["trim"], crease=crease)
+            z, h = out[0] if s < 0 else out[-1]; k.box((0, y + h + thick / 2, z + s * .02), (2 * A, thick + .06, .05), *looks["trim"])
+            if d < 2:
+                k.pipe([(-A, y + h, z + s * .09), (A, y + h, z + s * .09)], .065, *looks["trim"], (8, 4)[d])
+            k.icicles((-A, y + h, z + s * .05), (A, y + h, z + s * .05), .4, f"{key}{s}i", .1, .35)
+        for x in _ribs(k, A - .05) if cover == "seamed" else ():
+            for p, q in zip(out, out[1:]):
+                k.beam((x, y + p[1] + thick + .02, p[0]), (x, y + q[1] + thick + .02, q[0]), .035, .05, *rib, caps=False)
+        if depth > 0:
+            s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(out, axis=0).T))]); m = max(4, int(s[-1] / (.3, 1.1, 3)[d])); S = np.linspace(0, s[-1], m + 1); Z, H = np.interp(S, s, out[:, 0]), np.interp(S, s, out[:, 1])
+            steep = np.degrees(np.arctan(np.abs(np.gradient(H, Z)))); xs = np.linspace(A, -A, max(3, int(2 * A / (.33, 1.4, 5)[d]))); X, zz = np.meshgrid(xs, Z); lee = smooth(-.6, .6, -zz / c * w[1])
+            lie = depth * (.35 + .6 * lee + 1.0 * (noise(k, key, X / 3.1 + 50, zz / 2.4 + 50) - .35) + .3 * (noise(k, key + "s", X / .7 + 50, zz / .6 + 50) - .5)) * smooth(58, 30, steep)[:, None] - .04
+            edge = np.minimum(np.minimum(A - np.abs(X), S[:, None]), (s[-1] - S)[:, None]); lie = np.where(lie > 0, lie * np.sqrt(np.clip(edge / .25, 0, 1)), lie) - .004
+            base = np.stack([X, y + thick + .004 + np.broadcast_to(H[:, None], X.shape), zz], -1); cut(k, base + np.stack([0 * X, np.maximum(lie, -.05), 0 * X], -1), base, lie)
+        return
+    run = min(a, c) if form == "hip" else min(tall / t, min(a, c) - .5); top = y + run * t; low = y - over * t                                   # four planes, or the steep sides of a mansard
+    k.panel((-a - over, low, -c - over), (a + over, low, -c - over), (-a - over, low, c + over), *shaded(looks["roof"], .7))
+    for yaw, wide, deep in ((0, a, c), (180, a, c), (90, c, a), (-90, c, a)):
+        slope = np.hypot(run + over, top - low); b0, b1 = wide + over, max(0.0, wide - run); m = (top - low) / (run + over)
+        spot = lambda u, v, up=0.0: (u, low + (top - low) * v + up, deep + over - (run + over) * v)
+        with k.at((0, 0, 0), yaw=yaw):
+            k.poly([spot(-b0, 0, thick), spot(b0, 0, thick), *([spot(b1, 1, thick), spot(-b1, 1, thick)] if b1 > .01 else [spot(0, 1, thick)])], *looks["roof"], along=(1, 0, 0))
+            k.box((0, low + thick / 2, deep + over), (2 * b0 + .04, thick + .06, .05), *looks["trim"])
+            if d < 2:
+                k.pipe([(-b0, low, deep + over + .08), (b0, low, deep + over + .08)], .065, *looks["trim"], (8, 4)[d])
+                k.beam(spot(b0, 0, thick + .01), spot(b1, 1, thick + .01), .16, .05, *looks["trim"])
+            for x in _ribs(k, b0 - .1) if cover == "seamed" else ():
+                v = 1.0 if abs(x) <= b1 else (b0 - abs(x)) / (b0 - b1); k.beam(spot(x, 0, thick + .02), spot(x, v, thick + .02), .035, .05, *rib, caps=False)
+            if depth > 0 and m < 1.5:
+                V, U = np.meshgrid(np.linspace(0, .985 if b1 < .05 else 1, max(4, int(slope / (.3, 1.1, 3)[d]))), np.linspace(-1, 1, max(4, int(2 * b0 / (.35, 1.4, 5)[d]))), indexing="ij"); half = b0 + (b1 - b0) * V; X = U * half
+                face = w[0] * np.sin(np.radians(yaw)) + w[1] * np.cos(np.radians(yaw)); hide = depth * float(smooth(1.5, .55, m))
+                lie = hide * (.35 + .55 * smooth(.5, -.5, face) + 1.0 * (noise(k, f"{key}{yaw}", X / 3.1 + 50, V * slope / 2.4 + 50) - .35) + .3 * (noise(k, f"{key}{yaw}s", X / .7 + 50, V * slope / .6 + 50) - .5)) - .04
+                edge = np.minimum((half - np.abs(X)) * .8 + .05, V * slope); lie = np.where(lie > 0, lie * np.sqrt(np.clip(edge / .25, 0, 1)), lie) - .004
+                base = np.stack(spot(X, V, thick + .004), -1); cut(k, base + np.stack([0 * X, np.maximum(lie, -.05), 0 * X], -1), base, lie)
+            k.icicles((-b0, low, deep + over + .05), (b0, low, deep + over + .05), .4, f"{key}{yaw}i", .1, .35)
+    if form == "hip":
+        if a - run > .05 or c - run > .05:
+            k.cylinder((-(a - run), top + thick + .02, -(c - run)), (a - run, top + thick + .02, c - run), .09, *looks["trim"], (8, 5, 3)[d])
+    else:
+        p, q = a - run, c - run; k.panel((-p, top + thick, q), (p, top + thick, q), (-p, top + thick, -q), *looks["roof"])
+        for x, z, s in ((0, -q, (2 * p + .2, .16, .2)), (0, q, (2 * p + .2, .16, .2)), (-p, 0, (.2, .16, 2 * q)), (p, 0, (.2, .16, 2 * q))):
+            k.box((x, top + thick + .05, z), s, *looks["trim"])
+        flat_snow(k, -p + .1, -q + .1, p - .1, q - .1, top + thick, wind, depth, key + "top", bare=.06)
 
 
 # ---- things on a roof --------------------------------------------------------------------------------------------------------
@@ -166,6 +255,35 @@ def solar_rack(k, c, materials):
     pillow(k, (0, .02, dz * .6), (W, .9), .22, c.id)
 
 
+
+def chimney(k, c, materials):
+    """A stack of brick, or of whatever its finish is, with a slab on top; it starts below the roof."""
+    w, l, h, d = c.width, c.length, c.height, k.detail; k.box((0, h / 2 - 1, 0), (w, h + 2, l), *c.finish, skip="-y"); k.box((0, h + .05, 0), (w + .16, .10, l + .16), *materials["trim"])
+    n = max(1, int(l / .55))
+    for i in range(n) if d < 2 else ():
+        z = (i + .5) * l / n - l / 2; k.cylinder((0, h + .08, z), (0, h + .42, z), .12, *shaded(materials["trim"], 1.2), (12, 6)[d])
+    pillow(k, (0, h + .10, 0), (w + .1, l + .1), .08, c.id)
+
+
+def skylight(k, c, materials):
+    """A glass ridge on a low upstand, lit from below."""
+    w, l, h, d = c.width, c.length, c.height, k.detail; k.box((0, .08, 0), (w, .36, l), *materials["trim"], skip="-y"); n = max(1, int(l / 1.1)); glass = ("glass", (.80, .70, .52) if c.lit else (.16, .19, .22), .35 if c.lit else 0)
+    with k.using(snow=.05):
+        for s in (-1, 1):
+            a, b = (s * w / 2, .26), (0, .26 + h); k.panel((a[0], a[1], s * l / 2), (a[0], a[1], -s * l / 2), (b[0], b[1], s * l / 2), *glass)
+            k.poly([(-s * w / 2, .26, s * l / 2), (s * w / 2, .26, s * l / 2), (0, .26 + h, s * l / 2)], *glass)
+            for i in range(n + 1) if d < 2 else ():
+                z = -l / 2 + i * l / n; k.beam((a[0], a[1] + .02, z), (b[0], b[1] + .02, z), .05, .05, *materials["frame"])
+    k.box((0, .28 + h, 0), (.10, .06, l), *materials["frame"])
+
+
+def flagpole(k, c, materials):
+    """A pole with a pennant in the accent colour. It has no nation on it."""
+    h, d = c.height, k.detail; k.cylinder((0, -.1, 0), (0, h, 0), .05, *WHITE, (10, 6, 4)[d], top=.03); k.lathe([(.06, 0), (.07, .05), (0, .11)], *STEEL, (10, 6, 4)[d], (0, h, 0))
+    n = (9, 4, 2)[d]; u = np.linspace(0, c.width, n); wave = .10 * np.sin(u / c.width * 5) * u / c.width; tall = c.width * .36 * (1 - .75 * u / c.width)
+    k.grid(np.array([np.stack([u + .05, h - .15 - c.width * .18 - s * tall / 2 - .1 * u, wave], -1) for s in (1, -1)]), *c.finish, both=True)
+
+
 ROOF_TYPES = (
     component_type("air-handler", air_handler, width=Number(.8, 4, 1.9), height=Number(.6, 3, 1.5), length=Number(.8, 8, 3.2), fans=Whole(0, 4, 2), duct=Flag(True), finish=Material("plant")),
     component_type("vent-stack", vent_stack, radius=Number(.06, .6, .16), height=Number(.3, 4, .9)),
@@ -173,5 +291,8 @@ ROOF_TYPES = (
     component_type("dome", dome, radius=Number(.5, 5, 1.4), finish=Material("dome")),
     component_type("lantern", lantern, width=Number(2, 12, 4.5), length=Number(2, 12, 4.5), height=Number(2.3, 4, 2.7), lit=Number(0, 1, .5, "share"), rail=Flag(True), finish=Material("facade")),
     component_type("solar-rack", solar_rack, panels=Whole(1, 24, 6), tilt=Number(15, 80, 50, "degrees")),
+    component_type("chimney", chimney, width=Number(.3, 3, .7), length=Number(.3, 4, .9), height=Number(.4, 8, 1.5), finish=Material("foundation")),
+    component_type("skylight", skylight, width=Number(.6, 6, 1.6), length=Number(.6, 30, 4), height=Number(.1, 2, .5), lit=Flag(True)),
+    component_type("flagpole", flagpole, height=Number(2, 14, 6), width=Number(.5, 4, 1.8), finish=Material("accent")),
 )
 ROOF_MATERIALS = ("roof", "trim", "plant", "dome", "frame", "facade")

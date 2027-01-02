@@ -1,0 +1,26 @@
+# The old trading company: brick under a steep metal roof, with tall windows in white surrounds and a bay over the door.
+schemaVersion: 1
+id: mansard-office
+extends: office-block
+title: Trading office under a mansard roof
+parameters: {width: 22.0, depth: 12.0, storeys: 3, groundHeight: 3.9, storeyHeight: 3.4, floor: 0.9, panels: 0, band: 0.3, roof: {form: mansard, pitch: 68, height: 3.0, overhang: 0.35, cover: seamed}}
+materials: {facade: brick-red, trim: {surface: painted-steel, tint: [0.80, 0.79, 0.75], wear: 0.2}, roof: {surface: painted-steel, tint: [0.20, 0.29, 0.27], wear: 0.3}, frame: frame-light, accent: {surface: painted-steel, tint: [0.20, 0.29, 0.27], wear: 0.25}, door: {surface: painted-steel, tint: [0.14, 0.24, 0.22], wear: 0.2}}
+changes:
+  remove: [entrance, plant, stack]
+  set:
+    front-rows: {spacing: 2.5, width: 1.2, height: 2.0, sill: 0.7, surround: 0.16}
+    back-rows: {spacing: 2.5, width: 1.2, height: 2.0, sill: 0.7, surround: 0.16}
+    right-rows: {spacing: 2.6, width: 1.2, height: 2.0, sill: 0.7, surround: 0.16}
+    left-rows: {spacing: 2.6, width: 1.2, height: 2.0, sill: 0.7, surround: 0.16}
+    pipe: {x: -10.6}
+  add:
+    - {id: front-door, type: door, host: main.front, x: 0, width: 1.9, height: 2.7}
+    - {id: oriel, type: bay, host: main.front, x: 0, storeys: [2, 3], width: 3.4, depth: 1.0, sill: 0.7, pane: 1.1}
+    - {id: chimney-a, type: chimney, host: main.roof, position: [-6.5, 0, 0.8], finish: brick-dark, height: 1.6}
+    - {id: chimney-b, type: chimney, host: main.roof, position: [6.5, 0, 0.8], finish: brick-dark, height: 1.6}
+    - {id: flag, type: flagpole, host: main.roof, position: [0, 0, -3.0], height: 6.0}
+variations:
+  plaster:
+    title: Trading office in ochre plaster, with shutters
+    materials: {facade: facade-ochre, roof: {tint: [0.24, 0.17, 0.15]}, accent: {tint: [0.78, 0.77, 0.72]}, shutters: {surface: painted-boards, tint: [0.16, 0.28, 0.24], wear: 0.3}}
+    changes: {set: {front-rows: {shutters: true, width: 1.1, spacing: 2.9}}}

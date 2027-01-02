@@ -1,0 +1,31 @@
+# A hull bent all round, on struts that lean together, with portholes and a stripe along its side.
+schemaVersion: 1
+id: tube-station
+extends: raised-station
+title: Tube station on slanted struts
+parameters: {length: 30.0, width: 7.6, storeys: 1, storeyHeight: 2.6, clearance: 2.4, legs: 5, nose: 3.2, taper: 0.62, panels: 2.0, underBevel: {inset: 2.6, rise: 1.3, round: true}, topBevel: {inset: 2.6, rise: 1.3, round: true}, leg: {style: v, radius: 0.18, splay: 0.3}}
+materials: {facade: facade-white, belly: {surface: painted-steel, tint: [0.78, 0.79, 0.78], wear: 0.2}, crown: facade-white, nose: facade-ochre, accent: facade-ochre}
+changes:
+  set:
+    front-windows: {shape: round, spacing: 2.2, width: 1.0, height: 1.0, sill: 0.9}
+    back-windows: {shape: round, spacing: 2.2, width: 1.0, height: 1.0, sill: 0.9}
+    air: {position: [-6.0, 0, 0]}
+    stack-a: {position: [-2.0, 0, 0.6]}
+    stack-b: {position: [1.4, 0, 0.6]}
+    mast: {position: [8.6, 0, 0]}
+    mess: {sill: 0.15, height: 1.2, margin: 0.25}
+  add:
+    - {id: line-front, type: band, host: main.front, y: 0.25, height: 0.35}
+    - {id: line-back, type: band, host: main.back, y: 0.25, height: 0.35}
+variations:
+  double:
+    title: Tube station of two hulls
+    parameters: {length: 22.0, legs: 4}
+    materials: {facade: facade-petrol, crown: facade-petrol, belly: {tint: [0.09, 0.22, 0.26]}, nose: facade-white, accent: facade-white}
+    changes:
+      set: {mast: {position: [5.5, 0, 0]}, door: {x: 5.0}}
+      add:
+        - {id: second, type: hall, position: [0, 0, 15.0], length: 22.0, width: 7.6, legs: 4, nose: 3.2, taper: 0.62}
+        - {id: bridge, type: link, from: main.back, to: second.front}
+        - {id: second-front, type: windows, host: second.front, shape: round, spacing: 2.2, width: 1.0, height: 1.0, sill: 0.9}
+        - {id: second-back, type: windows, host: second.back, shape: round, spacing: 2.2, width: 1.0, height: 1.0, sill: 0.9}
