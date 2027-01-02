@@ -18,7 +18,11 @@ To get variety, give a definition `variants` and let its fields draw from [`pale
 | `nordic-facades` | `materials.facade`, or another wooden wall | 19 paints, the common ones more often |
 | `nordic-schemes` | `materials` | 14 sets of wall, trim, door, roof and foundation for wooden buildings |
 | `coast-house-schemes`, `settlement-schemes`, `swiss-style-schemes` | `materials` | 20, 15 and 10 sets of wall, gable, trim, casings and door for houses; two-tone ones among them |
-| `facade-schemes` | `materials` | 11 sets for offices, stations and halls |
+| `facade-schemes`, `industrial-schemes` | `materials` | Sets for offices, stations and halls; sheet, panel and brick |
+| `bridge-schemes` | `materials` | Beams, railings, pylons and what hangs over the road |
+| `bridge-steel`, `tank-colours`, `container-colours` | One slot or finish | Paint of steel, tanks and containers |
+| `ship-liveries`, `wooden-boats` | `materials` | Steel ships, and small boats of painted timber |
+| `stone-colours` | `parameters.stone` of a `mixed-arrangement` | Granite, gneiss, basalt and others |
 | `weathered-looks` | `look` | From newly painted to long neglected |
 
 `shape` and `look` change the form and the colours of anything; [the specification](../docs/structure-definitions.md#shape-and-look) lists them. [`varied-town.yaml`](structures/buildings/varied-town.yaml) is an example of all this.
