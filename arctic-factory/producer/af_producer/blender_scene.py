@@ -254,6 +254,7 @@ def main(argv):
         "packageManifestSha256": package.manifest_sha256, "quality": a.quality,
         "settings": {**quality, "samples": scene.cycles.samples, "size": [scene.render.resolution_x, scene.render.resolution_y], "seed": a.seed,
                      "denoiser": "OpenImageDenoise", "threads": a.threads or "all", "clay": a.clay},
+        "waterVolume": {"halfExtentMetres": SEA_HALF_EXTENT_METRES, "depthMetres": SEA_DEPTH_METRES, "seaLevelMetres": 0},
         "meshes": meshes, "uniqueTriangles": triangles, "instances": len(package.scene["instances"]), "loadSeconds": round(load, 2), "cases": [],
     }
     for camera, profile in cases:
