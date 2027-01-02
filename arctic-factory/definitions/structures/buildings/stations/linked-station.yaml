@@ -1,0 +1,36 @@
+# Four halls in a row, joined by corridors that give way when the ice moves. The red one in the middle is where people meet.
+schemaVersion: 1
+id: linked-station
+extends: raised-station
+title: Linked station of four halls
+parameters: {length: 19.0, width: 11.0, storeys: 2, clearance: 3.2, legs: 4, nose: 2.4, taper: 0.72, underBevel: {inset: 1.5, rise: 1.0}, topBevel: {inset: 1.3, rise: 1.0}}
+materials: {facade: facade-red, crown: facade-red}
+changes:
+  set:
+    door: {x: -3.0, stair: left}
+    front-windows: {storeys: [1], spacing: 2.6}
+    back-windows: {spacing: 2.6}
+    mess: {storeys: [2], margin: 0.4}
+    air: {position: [-5.0, 0, 1.4]}
+    stack-a: {position: [-1.0, 0, 2.4]}
+    stack-b: {position: [1.6, 0, 2.4]}
+  remove: [mast]
+  add:
+    - {id: gallery, type: glazing, host: main.front, storeys: [2], margin: 1.0, pane: 1.5, sill: 0.35, height: 2.2, lit: 0.9, blinds: 0, ledge: false}
+    - {id: labs, type: hall, position: [22.4, 0, 0.0], length: 20.0, width: 8.0, legs: 4, finish: facade-blue}
+    - {id: cabins, type: hall, position: [-22.4, 0, 0.0], length: 20.0, width: 8.0, legs: 4, finish: facade-blue}
+    - {id: power, type: hall, position: [-46.0, 0, 0.0], length: 20.0, width: 8.0, legs: 4, finish: facade-blue}
+    - {id: link-east, type: link, from: main.right, to: labs.left}
+    - {id: link-west, type: link, from: main.left, to: cabins.right}
+    - {id: link-power, type: link, from: cabins.left, to: power.right}
+    - {id: labs-front, type: windows, host: labs.front, spacing: 2.5, width: 1.1, height: 1.0, sill: 1.0, panes: 1, ledge: false}
+    - {id: labs-back, type: windows, host: labs.back, spacing: 2.5, width: 1.1, height: 1.0, sill: 1.0, panes: 1, ledge: false}
+    - {id: labs-end, type: glazing, host: labs.right, margin: 0.4, pane: 1.3, sill: 0.5, height: 1.4, ledge: false}
+    - {id: cabins-front, type: windows, host: cabins.front, spacing: 1.9, width: 0.8, height: 0.9, sill: 1.05, panes: 1, ledge: false, lit: 0.5, blinds: 0.5}
+    - {id: cabins-back, type: windows, host: cabins.back, spacing: 1.9, width: 0.8, height: 0.9, sill: 1.05, panes: 1, ledge: false, blinds: 0.5}
+    - {id: power-front, type: windows, host: power.front, columns: 3, width: 1.2, height: 0.5, sill: 1.8, panes: 1, ledge: false}
+    - {id: power-door, type: door, host: power.front, x: 6.0, stair: left, glazed: false}
+    - {id: power-air, type: air-handler, host: power.roof, position: [-3.0, 0, 0], rotation: {yaw: 90}, length: 4.0, width: 2.0, fans: 3}
+    - {id: power-stack, type: vent-stack, host: power.roof, position: [4.0, 0, 1.0], radius: 0.24, height: 2.0}
+    - {id: labs-dome, type: dome, host: labs.roof, position: [4.0, 0, 0], radius: 1.7}
+    - {id: labs-mast, type: antenna-mast, host: labs.roof, position: [-4.5, 0, 0.8], height: 6.0}

@@ -1,0 +1,21 @@
+# Ground broken up by frost: flat angular blocks close together, hardly one of them large.
+schemaVersion: 1
+id: blockfield
+title: Blockfield, twelve metres
+generator: rock-arrangement
+part: {asset: AF-NATURE-001}
+components:
+  - {id: block-a, type: boulder, size: 1, shape: slab, stock: true}
+  - {id: block-b, type: boulder, size: 1, shape: slab, stock: true}
+  - {id: block-c, type: boulder, size: 1, stock: true}
+  - {id: blocks, type: scatter, stock: [block-a, block-b, block-c], count: 70, area: [6, 5], size: [0.35, 1.25], small: 1.6, gap: 0.85, lean: 18, sink: 0.05}
+variations:
+  shore:
+    title: Blocks along a shore, worn round
+    changes:
+      set:
+        block-a: {shape: worn}
+        block-b: {shape: worn}
+        block-c: {shape: worn}
+        blocks: {count: 32, area: [7.5, 2.2], size: [0.35, 1.1], lean: 8, sink: 0.12}
+provenance: {source: original-design}

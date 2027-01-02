@@ -1,0 +1,55 @@
+schemaVersion: 1
+id: greenland-small-green
+title: Greenlandic house, green
+generator: house
+exact: true
+part: {asset: AF-HOUSE-001, name: greenland_small_green}
+parameters:
+  ridge: front-back
+  width: 6
+  depth: 7.6
+  floors: 1
+  floorHeight: 2.7
+  foundation: 1.35
+  weathered: [left, front]
+  roof: {pitch: 45}
+  snow: {depth: 0.23, cover: [1, 0.72], ice: [0.55, 0.3], bare: [[0.8, 0.2, 0.3]], slides: [[1, -3.4, -1.7, 2.4]]}
+materials:
+  facade: {tint: [0.17, 0.34, 0.235]}
+  trim: cream
+  roof: {surface: corrugated, tint: [0.24, 0.25, 0.26]}
+  foundation: {surface: masonry, tint: [0.6, 0.58, 0.55]}
+components:
+  - {id: front-door, type: door, host: main.front, x: 0.9, colour: [0.56, 0.15, 0.1]}
+  - {id: front-window, type: window, host: main.front, x: -1.35, sill: 0.8, width: 1.5, height: 1.25, columns: 3, curtain: 0.4}
+  - {id: front-window-2, type: window, host: main.front, x: 0, sill: 3.3, width: 1.35, height: 1, columns: 3, curtain: 0.35}
+  - {id: back-window, type: window, host: main.back, x: 1.3, sill: 0.85, width: 1, height: 1.2}
+  - {id: left-window, type: window, host: main.left, x: -1.8, sill: 0.85, width: 1, height: 1.2, lit: 0.35}
+  - {id: left-window-2, type: window, host: main.left, x: 0.9, sill: 0.85, width: 1, height: 1.2, curtain: 0.5}
+  - {id: right-window, type: window, host: main.right, x: 2.2, sill: 0.85, width: 1, height: 1.2, curtain: 0.5}
+  - {id: flue, type: flue, host: main, across: 0.8, along: 0.2, above: 0.9, below: 1.2, radius: 0.11}
+  - {id: roof-ladder, type: roof-ladder, host: main, slope: 1, along: 0.85}
+  - {id: wing, type: annex, form: free, position: [3, 0, 1.1], rotation: {yaw: 90}, width: 3.7, length: 4.4, wallHeight: 2.35, walls: [front, back, right], gables: [right], weathered: [], roof: {pitch: 40, eaves: 0.25, verge: 0.34}, snow: {depth: 0.2, cover: [0.85, 1], ice: [0.4, 0.2], bare: [], slides: []}}
+  - {id: wing-right-window, type: window, host: wing.right, x: 0, sill: 0.85, width: 1, height: 1.15, curtain: 0.5}
+  - {id: wing-front-window, type: window, host: wing.front, x: 1, sill: 0.85, width: 0.8, height: 1.1}
+  - {id: wing-back-window, type: window, host: wing.back, x: -1, sill: 0.95, width: 0.7, height: 0.9, columns: 1}
+  - {id: dish, type: dish, host: wing.right, x: 1.25, y: 3.25}
+  - {id: shovel, type: shovel, host: wing.right, x: -1.2, y: 0.08, colour: [0.2, 0.22, 0.22]}
+  - {id: grille, type: grille, host: wing.right, x: -1.35, y: 3.2}
+  - {id: veranda, type: veranda, host: main.front, x: 0.9, railing: cream, posts: [-2.9, -1, 0.25, 1.55, 2.9], feet: [-2.9, -1, 1, 2.9]}
+  - {id: veranda-snow, type: snow-heap, host: main.front, x: -1.6, y: 1.33, out: 1.39, size: [2.4, 0.55], depth: 0.13, key: veranda}
+  - {id: lamp, type: lamp, host: main.front, x: 1.75, y: 3.2}
+  - {id: firewood, type: firewood, host: main.front, from: -2.35, to: -0.45, out: 0.3, y: 1.42, height: 0.66}
+  - {id: skis, type: skis, host: main.front, x: 2.35, y: 1.33, colour: [0.66, 0.52, 0.3]}
+  - {id: scraper, type: scraper, host: main.front, x: 1.42, y: 1.33, out: 1.35}
+  - {id: veranda-icicles, type: icicles, host: main.front, from: [-2.8, 3.75, 1.93], to: [2.8, 3.75, 1.93], length: 0.4, spacing: 0.1, cover: 0.5, key: veranda}
+  - {id: hatch, type: hatch, host: main.back, x: -2.1, y: 0.7, colour: [0.2, 0.3, 0.23]}
+  - {id: meter, type: meter, host: main.back, x: -2.55, y: 2.75, top: 4.05, foot: 0.9}
+  - {id: antlers, type: antlers, host: main.back, x: 0, y: 3.7}
+  - {id: oil-tank, type: oil-tank, host: main.left, x: -0.45, length: 1.4, colour: [0.5, 0.47, 0.4]}
+  - {id: grille-2, type: grille, host: main.left, x: 2.4, y: 3.5}
+  - {id: drifts, type: drifts, footprints: [[-3, -3.8, 3, 3.8], [3, -0.75, 5.2, 2.95]], wind: [-1, 0.3], height: 0.85, reach: 1.05, paths: [{line: [[-0.9, -7.3], [-0.7, -7.9], [-0.4, -8.5]], half: 0.55}], heaps: [{line: [[3.6, -3.2], [3.6, -1.9]], radius: 0.72, height: 0.62}], lumps: [[3.7, -3.3], [3.75, -1.7]]}
+  - {id: veranda-roof, type: veranda-roof, host: main.front}
+provenance:
+  source: original-design
+  notes: [Taken over from the Python function that drew this part; its geometry stays the same.]

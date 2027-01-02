@@ -93,7 +93,7 @@ jobs:
           python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'producer unit tests' -- \
             "$BLENDER_PYTHON" -m unittest -v af_producer.tests.test_producer af_producer.tests.test_materials af_producer.tests.test_scene_light af_producer.tests.test_cache
           python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'structure tests' -- \
-            "$BLENDER_PYTHON" -m unittest -v af_producer.tests.test_structures af_producer.tests.test_items af_producer.tests.test_landmark_green
+            "$BLENDER_PYTHON" -m unittest -v af_producer.tests.test_structures af_producer.tests.test_items af_producer.tests.test_definitions af_producer.tests.test_harbour af_producer.tests.test_offices_stations af_producer.tests.test_ships af_producer.tests.test_landmark_green
       - name: Build the fixture landscape twice
         run: |
           for build in 1 2; do
@@ -134,7 +134,7 @@ jobs:
     timeout-minutes: 15
     env:
       PLAYWRIGHT_VERSION: '1.63.0'
-      CASES: fjord-overview:neutral-overcast,fjord-waterline:clear-daylight,fjord-glacier:golden-hour
+      CASES: fjord-overview:neutral-overcast,fjord-waterline:clear-daylight,fjord-glacier:golden-hour,fjord-overhead:neutral-overcast
       SIZE: 960x540
     steps:
       - uses: actions/checkout@v4

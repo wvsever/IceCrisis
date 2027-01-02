@@ -1,11 +1,12 @@
 import { expect, type Page } from '@playwright/test';
 
 /** What the scene draws, with some room: a sudden rise is a mistake. The triangles are those of the view itself, without its shadows and reflections.
- * WebGL 2 gives the bear layers of hair, nearly 120,000 triangles. WebGPU gives it locks, which take more: on a graphics card the view had
- * 472,000 at low, 522,000 at medium and 597,000 at high (1 January 2027). */
+ * The broken ice of 1 January 2027 takes about 125,000 more than the smooth ice before it. WebGL 2 gives the bear layers of hair and draws up to
+ * 472,000 at low and 486,000 at high. WebGPU gives it locks, which take more: 585,000 at low. Its medium and high are the numbers
+ * of a graphics card before that ice, 522,000 and 597,000, with the ice added. */
 const TRIANGLES = {
-  webgl2: { low: 370_000, medium: 380_000, high: 410_000 },
-  webgpu: { low: 520_000, medium: 575_000, high: 655_000 },
+  webgl2: { low: 510_000, medium: 520_000, high: 550_000 },
+  webgpu: { low: 645_000, medium: 700_000, high: 780_000 },
 };
 const CALLS = 200;
 
