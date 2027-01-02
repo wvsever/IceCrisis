@@ -29,7 +29,7 @@ ITEMS = {"AF-ROCK-001": "Boulders, ledges, arches, sea stacks and cairns", "AF-I
          "AF-STATION-001": "Research station: modules, power, antennas and pipes",
          "AF-SEAICE-002": "Broken edges and pressure ridges that follow the outline of a floe",
          "AF-ROAD-001": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads"}
-DEFINED = {"AF-HOUSE-002": "Generated Norwegian and Greenlandic houses", "AF-STATION-002": "Generated modules of a research station",
+DEFINED = {"AF-HOUSE-002": "Generated Norwegian and Greenlandic houses", "AF-STATION-002": "Generated research stations: modules, halls, outposts",
            "AF-HARBOUR-001": "Quays and bridges made from structure definitions",
            "AF-OFFICE-001": "Office buildings made from structure definitions",
            "AF-INDUSTRY-001": "Halls, silos, tank farms and process plant made from structure definitions",

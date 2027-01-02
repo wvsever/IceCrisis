@@ -278,7 +278,7 @@
     {
       "id": "AF-STATION-002",
       "category": "AF-10",
-      "target": "Modules of a research station generated from YAML definitions",
+      "target": "Research stations generated from YAML definitions: modules, raised halls, linked stations, outposts",
       "dependency": "Original design, structure surfaces",
       "status": "producer"
     },
@@ -294,7 +294,7 @@
       "category": "AF-10",
       "target": "Office buildings made from structure definitions",
       "dependency": "Original design, structure surfaces",
-      "status": "planned"
+      "status": "producer"
     },
     {
       "id": "AF-INDUSTRY-001",

@@ -16,5 +16,5 @@ members:
         parameters.length: {min: 6, max: 14, step: 0.5}
         parameters.legs: {min: 1.2, max: 2.6, step: 0.1}
         parameters.windows: {min: 1, max: 5}
-        parameters.colour: {choices: [red, orange, blue, white], weights: [3, 2, 2, 1]}
+        materials.shell.tint: {choices: [red, orange, blue, white], weights: [3, 2, 2, 1]}
         parameters.lit: {choices: [true, false], weights: [3, 1]}
