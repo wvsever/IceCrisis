@@ -7,7 +7,7 @@ export const SWAY = 0.3;
 export const HOP = 1.7, HELPED = 3.3;
 export interface Place { id: number; x: number; z: number }
 export interface Break { id: number; tick: number }
-export interface Map { field: Field; /** Where a cub can get, with help, from every piece. */ near: ReadonlyMap<number, readonly number[]>; shore: number; shelters: Place[]; site: Place; /** Only the server knows these. */ breaks: Break[] }
+export interface Map { field: Field; /** Where a cub can get, with help, from every piece. */ near: ReadonlyMap<number, readonly number[]>; shore: number; shelters: Place[]; /** One for each cub. */ sites: Place[]; /** Only the server knows these. */ breaks: Break[] }
 
 /** Which pieces a cub can get to from this one, on ice that `there` still counts. Works with the ice at rest and room for the swell. */
 function links(field: Field, reach: number): globalThis.Map<number, number[]> {
@@ -54,7 +54,8 @@ function tryMap(m: Mission, r: Random, hidden: Random): Map | null {
   const gone = new Set<number>(), breaks: Break[] = [], left = field.floes.filter((f) => !f.firm).map((f) => f.id);
   while (breaks.length < m.breaks.most && left.length) { const [id] = left.splice(pick(hidden, left.length), 1); gone.add(id!); if (!whole(gone)) { gone.delete(id!); continue; } breaks.push({ id: id!, tick: Math.round((m.breaks.from + m.breaks.every * breaks.length) * 60) }); }
   const place = (n: number): Place => { const f = made[n]!; return { id: f.id, x: f.x, z: f.z }; };
-  return { field, near, shore: 1, shelters: shelters.map((_, n) => place(sites.length + n)), site: place(pick(hidden, sites.length)), breaks };
+  const where = sites.map((_, n) => n), drawn = Array.from({ length: m.cubs }, () => place(where.splice(pick(hidden, where.length), 1)[0]!));
+  return { field, near, shore: 1, shelters: shelters.map((_, n) => place(sites.length + n)), sites: drawn, breaks };
 }
 /** Whether a cub could still get from one piece to another at this moment. */
 export function solvable(field: Field, from: number, to: number): boolean { return !!floeOf(field, from) && reachable(links(field, HELPED), from, new Set()).has(to); }
