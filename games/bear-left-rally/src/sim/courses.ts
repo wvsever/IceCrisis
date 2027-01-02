@@ -33,6 +33,7 @@ export interface Hills {
   /** How much the land rises for each metre: no tree stands on a rock face. */ readonly steep?: (x: number, z: number) => number;
   /** A river that falls over the rock: x, z and height, every ten metres. */ readonly river?: readonly (readonly [x: number, z: number, y: number])[];
   /** Where that sea is as deep as anywhere, far from every shore and from the road: how deep, or 0. It saves working out every metre of it. */ readonly plain?: (x: number, z: number) => number;
+  /** Lamps on posts to the right of the road: from and to in metres along it, and how far apart. */ readonly lamps?: readonly [from: number, to: number, every: number];
   /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[]; /** The deck of a viewpoint that hangs out over the slope: its middle, and the height of its floor. */ readonly deck?: readonly (readonly [x: number, z: number, y: number])[] };
   /** Streams that fall into the fjord far off, and houses of a village there, both as they were measured. Only for the eye: nobody gets there. */ readonly afar?: { readonly falls: typeof ornevegen.FALLS; readonly houses: typeof ornevegen.HOUSES };
   /** Where the sun stands, from x to z, where it is not as over the other stages. */ readonly sun?: readonly [x: number, z: number];
@@ -177,8 +178,8 @@ export const COURSES = [
   {
     id: 'bergsbotn', name: 'Bergsbotn', about: 'Norway, the real Fv862 on Senja, measured from the air: down past the viewpoint in wide bends to the head of the Bergsfjord, and fast along its shore under the mountains.',
     points: bergsbotn.POINTS, rises: [], swept: [],
-    medals: [323, 340, 367], land: bergsbotn.LAND, ridges: 0, clear: 2, tar: { credit: bergsbotn.ATTRIBUTION, heights: bergsbotn.HEIGHTS, guard: true },
-    hills: { height: bergsbotn.heightOf, ocean: bergsbotn.depthOf, plain: bergsbotn.openSea, fjord: true, still: true, around: bergsbotn.MOUNTAINS, beyond: bergsbotn.BEYOND, steep: bergsbotn.steepAt, grown: bergsbotn.grown, river: bergsbotn.RIVER, open: [[-16, 1560, 22]], found: { houses: bergsbotn.HOUSES, trees: [], racks: [], deck: bergsbotn.DECK }, sun: [-0.95, 0.05], woods: 1, line: 600, reach: 170, cabins: 0, cairns: 0, peaks: 1 }, heaps: 75,
+    medals: [230, 241, 259], land: bergsbotn.LAND, ridges: 0, clear: 2, tar: { credit: bergsbotn.ATTRIBUTION, heights: bergsbotn.HEIGHTS, guard: true },
+    hills: { height: bergsbotn.heightOf, ocean: bergsbotn.depthOf, plain: bergsbotn.openSea, fjord: true, still: true, around: bergsbotn.MOUNTAINS, beyond: bergsbotn.BEYOND, steep: bergsbotn.steepAt, grown: bergsbotn.grown, river: bergsbotn.RIVER, open: [[-16, 1560, 22]], found: { houses: bergsbotn.HOUSES, trees: [], racks: [], deck: bergsbotn.DECK }, lamps: [3870, 6640, 45], sun: [-0.95, 0.05], woods: 1, line: 600, reach: 330, cabins: 0, cairns: 0, peaks: 1 }, heaps: 75,
   },
 ] as const satisfies readonly Course[];
 export type CourseId = (typeof COURSES)[number]['id'];

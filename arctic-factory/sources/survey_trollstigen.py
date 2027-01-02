@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 import numpy as np
-from survey_atlantic_road import URL, calm, model, read, spaced, tiff
+from survey_atlantic_road import sought, URL, calm, model, read, spaced, tiff
 
 HERE = Path(__file__).resolve().parent
 PLACE = SimpleNamespace(
@@ -33,7 +33,7 @@ PLACE = SimpleNamespace(
     zero=150, sea=False)                       # metres over the sea that the JSON calls 0; whether there is open water, which is then 0
 # What a place has to say only if it is otherwise. `zone`: that of UTM in which it lies. `turn`: degrees from east to south into which -z points, with the `middle` of the frame; then `land` and `wide` lie in that frame.
 # `beyond`: coarser mountains around the mountains, as (metres between points, metres of their own raster, corner and size). `packed`: the rows of the grids are text, see `packed`.
-ELSE = SimpleNamespace(zone=25832, turn=None, middle=None, beyond=None, packed=False, river=None, before=None, up=[], by={})
+ELSE = SimpleNamespace(zone=25832, turn=None, middle=None, beyond=None, packed=False, river=None, before=None, up=[], by={}, even=(), tight=())
 SHORE = .5                                 # metres over the zero under which the models mean water
 ROUND = 9.5                                # metres from the middle of a hairpin to the middle of the road
 
@@ -111,6 +111,9 @@ def centreline(ground, place):
         for _ in range(60):
             out = q - middle; far = np.hypot(*out.T)[:, None]; q = np.where(far < ROUND, middle + out / far * ROUND, q); q = np.concatenate([p[near][:1], calm(q, 2)[1:-1], p[near][-1:]])
         p[near] = q
+    # Where the land beside a fast road is as even as the road itself, the search wanders over it: there the middle of the flat band is sought again, but not close to the bends that are `tight`.
+    for reach in place.even:
+        p = spaced(calm(spaced(p, 1), 20), 5); p = sought(ground, p, reach, np.min([np.hypot(*(p - place.bends[n]).T) for n in place.tight], 0) < 90)
     return spaced(calm(spaced(p, 1), 6), 1)
 
 

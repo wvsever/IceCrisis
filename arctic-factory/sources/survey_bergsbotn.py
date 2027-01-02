@@ -16,7 +16,7 @@ PLACE = SimpleNamespace(
     file="bergsbotn.json", title="Bergsbotn on Senja, Fv862: road, ground and shore from the lake below the Skaland tunnel down to the Bergsfjord and along it, the mountains around, the houses and the woods, from Kartverket's height models",
     zone=25833, east=593400, north=7702000, tile=(1450, 1100), size=(5800, 4400),           # metres, EPSG:25833, one point a metre
     # Read by eye from a shaded picture of the ground, metres from the north-west corner: the double bend below the lake, the bend at the viewpoint, the one below it, the bridge at the head of the fjord, the corner at the foot of the rock, and the two rivers in the settlement.
-    bends=[(4980, 3480), (4805, 2865), (4650, 3105), (3962, 1638), (3583, 1410), (2800, 888), (1466, 938)], gentle=range(7),
+    bends=[(4980, 3480), (4805, 2865), (4645, 3104), (3962, 1638), (3583, 1410), (2800, 888), (1466, 938)], gentle=range(7), even=(5, 4, 3), tight=(1,),
     start=(5280, 3940), bridge=None, end=[(1415, 960), (1250, 1035), (1110, 1123), (1000, 1196)],
     by={0: [(5220, 3700)], 1: [(4890, 3100)], 3: [(4722, 2850), (4690, 2505), (4480, 2230), (4110, 1775), (4026, 1684)], 4: [(3850, 1582), (3770, 1550), (3690, 1517)], 5: [(3583, 1356), (3400, 1150), (3200, 1046), (3090, 990), (2990, 950)], 6: [(2640, 850), (2490, 846), (2060, 820), (1840, 845), (1725, 862), (1630, 880), (1550, 903)]},
     over=[((3962, 1638), 17), ((2795, 888), 11), ((1466, 937), 9)],            # three short bridges: the ground model has no road there

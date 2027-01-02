@@ -24,7 +24,7 @@ export const openSea = (x: number, z: number) => (plain[Math.round((z - near.z) 
 export const BENDS = data.bends.map(([x, z]) => [x!, z!] as const);
 /** The river at the head of the fjord, every ten metres: x, z and height. */ export const RIVER = data.river.map(([x, z, y]) => [x!, z!, y!] as const);
 /** The houses that stand on land. What lies in the water there are boats and pontoons. */
-export const HOUSES = housesOf(data.houses.filter((h) => h[7]! > 0.4), POINTS, heightOf);
+export const HOUSES = housesOf(data.houses.filter((h) => h[7]! > 0.4), POINTS, heightOf, true);
 /** The deck of the viewpoint, from its free end over the slope to the edge of the road: x, z and the height of its floor. */
 export const DECK = data.deck.map(([x, z]) => [x!, z!, 110.1] as const);
 const { x, z, step, width, height, cover, tall } = data.woods, woods = (rows: readonly string[], unit: number) => gridOf({ x, z, step, width, height, unit, rows }), share = woods(cover, 0.1), high = woods(tall, 1);

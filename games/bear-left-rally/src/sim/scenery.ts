@@ -11,6 +11,8 @@ const STEP = 6.2, FAR = 110;
 export const CABIN = { half: 3.4, deep: 2.5, clear: 9 } as const;
 /** Half the length of a rack and half its depth, and its height. */
 export const RACK = { half: 4, deep: 1.3, high: 3.2 } as const;
+/** Metres from the middle of the road to a lamp beside it, and its post. */
+export const LAMP = { side: 6.9, r: 0.1, high: 8.5 } as const;
 /** Half the width of the deck of a viewpoint, and the height of its railing. */
 export const VIEW = { half: 1.9, rail: 1.05 } as const;
 /** Houses within so many metres of the road have walls that stop a car, and half of how thick those are. */
@@ -35,13 +37,16 @@ export function sceneryOf({ road, ground, edge, start, finish, tunnel, built }: 
   const free = (x: number, z: number) => cabins.every((c) => Math.hypot(c.x - x, c.z - z) > CABIN.clear);
   if (hills.cairns) for (let s = start + 70, n = 0; s < finish - 50; s += hills.cairns, n++) { const side = (n % 2 ? 1 : -1) * (edge + 4.5), p = road.pointAt(s, side); if (road.locate(p.x, p.z).far > edge + 3 && clear(p.x, p.z, 2.5) && free(p.x, p.z)) all.push({ kind: 'cairn', s, side, r: 0.6, high: 1.5 }); }
   if (hills.racks) for (let s = start + 110, n = 0; s < finish - 60; s += hills.racks, n++) { const side = (n % 2 ? 1 : -1) * (edge + 7.5), p = road.pointAt(s, side); if (road.locate(p.x, p.z).far > edge + 6 && clear(p.x, p.z, RACK.half + 2) && cabins.every((c) => Math.hypot(c.x - p.x, c.z - p.z) > CABIN.clear + RACK.half)) all.push({ kind: 'rack', s, side, r: RACK.deep, high: RACK.high, along: RACK.half - RACK.deep }); }
+  // A lamp stands a little farther on where something else is in its way.
+  if (hills.lamps) { const [from, to, every] = hills.lamps; for (let s = from; s < to; s += every) for (let on = 0; on < 24; on += 4) { const p = road.pointAt(s + on, LAMP.side); if (!clear(p.x, p.z, 1) || built?.(p.x, p.z, 0.5)) continue; all.push({ kind: 'lamp', s: s + on, side: LAMP.side, r: LAMP.r, high: LAMP.high }); break; } }
+  const lit = all.filter((e) => e.kind === 'lamp');
   if (hills.woods) for (let j = 1; j * STEP < land.h; j++) for (let i = 1; i * STEP < land.w; i++) {
     const x = land.x + (i + 0.8 * some(i, j, 1)) * STEP, z = land.z + (j + 0.8 * some(i, j, 2)) * STEP, high = hills.height(x, z); if (high < 2.5 || high > hills.line) continue;
     // Woods with clearings, thinner towards the height where none grow, and fewer far from the road.
     const { s, side, far } = road.locate(x, z); if (far > (hills.reach ?? FAR) || far < edge + 4.5 || s < 2 || s > road.length - 2 || roof(s, far) || (hills.steep?.(x, z) ?? 0) > 1 || hills.river?.some((p) => Math.hypot(p[0] - x, p[1] - z) < 12) || hills.open?.some((p) => Math.hypot(p[0] - x, p[1] - z) < p[2])) continue;
-    const thick = hills.woods * Math.min(1, (hills.line - high) / 14) * (rolling(x * 0.016, z * 0.016, 71) > 0.36 ? 0.85 : 0.12) * (far < 45 ? 1 : 0.5), wood = hills.grown?.(x, z); if (some(i, j, 3) > (wood ? Math.min(1, wood.share * 1.3) * (far < 60 ? 1 : 0.7) : thick)) continue;
+    const thick = hills.woods * Math.min(1, (hills.line - high) / 14) * (rolling(x * 0.016, z * 0.016, 71) > 0.36 ? 0.85 : 0.12) * (far < 45 ? 1 : 0.5), wood = hills.grown?.(x, z); if (some(i, j, 3) > (wood ? Math.min(1, wood.share * 1.3) * (far < 60 ? 1 : far < 170 ? 0.7 : 0.5) : thick)) continue;
     // Nobody plants a tree before the windows.
-    if (cabins.some((c) => Math.abs(c.s - s) < 11 && c.side * side > 0 && far < Math.abs(c.side)) || !free(x, z) || (far < edge + 16 && !clear(x, z, 1.2)) || (wood && built?.(x, z, 1))) continue;
+    if (cabins.some((c) => Math.abs(c.s - s) < 11 && c.side * side > 0 && far < Math.abs(c.side)) || !free(x, z) || (far < edge + 16 && !clear(x, z, 1.2)) || (wood && built?.(x, z, 1)) || lit.some((e) => Math.abs(e.s - s) < 4 && far < 14 && side > 0)) continue;
     // Near the road the young ones stand; the plough and the saw keep the rest away.
     const tall = wood ? Math.max(2, Math.min(11, wood.tall * (0.6 + 0.5 * some(i, j, 4)))) : (far < edge + 8 ? 3.5 : 6) + (far < edge + 8 ? 4 : 9) * some(i, j, 4); all.push({ kind: 'tree', s, side: side < 0 ? -far : far, r: 0.1 + tall * 0.014, high: tall });
   }
