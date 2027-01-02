@@ -74,3 +74,14 @@ export function edgeFrostCoverage(distance, band, cold, grain) {
   const fade = distance.max(0).div(reach.max(1e-6)).clamp(0, 1).oneMinus();
   return fade.mul(fade).mul(grain.clamp(0, 1).mul(0.5).add(0.5)).mul(exposure).mul(0.45);
 }
+
+/** Optional artistic moisture film, not a dew-point calculation. A lower-pane
+ * preference, subdued grain and frost suppression keep the glass readable.
+ * Zero is the unchanged default; maximum haze blend is 0.18.
+ */
+export function condensationCoverage(amount, eligible, lower, grain, frost) {
+  return amount.clamp(0, 1).mul(eligible.clamp(0, 1))
+    .mul(lower.clamp(0, 1).mul(0.65).add(0.35))
+    .mul(grain.clamp(0, 1).mul(0.4).add(0.6))
+    .mul(frost.clamp(0, 1).oneMinus()).mul(0.18);
+}

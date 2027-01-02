@@ -72,3 +72,28 @@ The optional [CPU OpenCV helper](../photography/README.md) consumes the same spe
 The separate perceptual section preserves older tile statistics and adds Gaussian-weighted luminance SSIM (11×11 window, sigma 1.5, population covariance, data range 255, K1=.01/K2=.03), CIEDE2000 (sRGB to CIELAB D65, unit weighting), and central-difference luminance gradient vector error. The fixed stride-4 grid bounds CPU work; this is sampled rather than dense SSIM. Every support pixel must be valid; no padding or excluded-pixel leakage. Global and 64px tile means include separate valid sample counts; no valid samples means null, not zero. Tiles are assigned by sample centre. Thin defects may be missed. Compare only under identical mask, grid, alignment and camera conditions. Pixel colour is not calibrated material reflectance; shadows, exposure and perspective can affect all three measures. None is a causal classifier or quality gate.
 
 Methods: Wang et al. (2004), DOI 10.1109/TIP.2003.819861; Sharma, Wu and Dalal (2005), DOI 10.1002/col.20070. Tests include published Lab pairs and synthetic masked/shifted images. No additional dependencies. Actual headquarters comparison remains unverified.
+
+## Revision-to-revision defect history (fifth increment)
+
+The existing comparison command now records the raw valid-mask SHA-256, scene ID, actual backend receipt, browser, environment, capture mode and water optical profile. Generate fresh reports for earlier and later original captures with the same exact reference, camera, lighting, landmarks, exclusions and independent holdouts. Legacy reports without this identity remain readable but cannot produce longitudinal numerical deltas.
+
+Use `node photo-history-cli.mjs /project/history-spec.json` in runtime/ and redirect stdout to a **new** file in private project storage. The specification is an ordered list of report references and stable defect definitions; preserve it across revisions and append observations rather than rewriting the old evidence. Example (all hashes and paths are placeholders):
+
+```json
+{
+  "schemaVersion": 1,
+  "runs": [
+    {"id":"before","path":"before/photo-report.json","sha256":"<actual report SHA-256>"},
+    {"id":"after","path":"after/photo-report.json","sha256":"<actual report SHA-256>"}
+  ],
+  "defects": [{
+    "id":"office-window-width","description":"Compare front window width",
+    "cause":"geometry","featureId":"front-window-width",
+    "observations":[{"run":"before","status":"open","reviewer":"AFR-04","note":"Inspect original front elevation."}]
+  }]
+}
+```
+
+Choose a named independent feature or exact existing 64px perceptual tile box (including partial border tiles), not both. Feature errors are nonnegative; segment/contour size errors are absolute percentage errors. Tile metrics are raw SSIM, Delta E and gradient vector difference. Report before, after, signed delta and count; do not conflate their units or direction. Missing targets, changed reference annotations, unequal sample counts and null measurements are not zero. Changes in camera, backend context, reference, alignment, mask, sampling method, or unverified holdouts suppress all deltas; strict equality deliberately favors false negatives over misleading comparisons. Older receipts missing water optical profile or other identity fields require recapture or remain incomparable. No approximation or auto-resampling is attempted.
+
+Review statuses: open, improving, regressed, resolved, uncertain, not-inspected. Cause is a hypothesis: geometry, material, lighting, camera, season, occlusion, exposure or unknown. Each observation requires reviewer and note. A missing latest observation is not-inspected, not carried-forward resolution. A numeric delta never changes review status. Keep original screenshots and report hashes with the history; do not publish restricted reference derivatives. AFR-12 should independently inspect the current originals and record its actual findings. This tool neither authenticates reviewers nor proves chronological ancestry. It is not a second capture pipeline, defect authority or PR gate. Actual photographic benchmark remains outstanding.

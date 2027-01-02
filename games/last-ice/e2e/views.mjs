@@ -58,8 +58,8 @@ for (const [name, tick, yaw, pitch] of marks) {
   }, { from: at, to: tick, yaw, pitch, n, measure: speedy, quick });
   at = tick; await shoot(`${String(n).padStart(2, '0')}-${name}`);
 }
-if (!only.length || only.includes('ending')) for (const t of (level === 2 ? [4, 14] : [12.9, 19])) {
-  await page.evaluate(async ({ t, n }) => { const next = () => window.frames(1); window.reseed(5); window.lastIce.stop(); for (const s of [level(), t]) { window.lastIce.end(s); for (let k = 0; k < n; k++) await next(); } function level() { return window.lastIce.game.level.id === 2 ? 1.45 : 5.95; } }, { t, n: quick ? 4 : 30 });
+if (!only.length || only.includes('ending')) for (const t of (level > 1 ? [4, 14] : [12.9, 19])) {
+  await page.evaluate(async ({ t, n }) => { const next = () => window.frames(1); window.reseed(5); window.lastIce.stop(); for (const s of [level(), t]) { window.lastIce.end(s); for (let k = 0; k < n; k++) await next(); } function level() { return window.lastIce.game.level.id > 1 ? 1.45 : 5.95; } }, { t, n: quick ? 4 : 30 });
   await shoot(`99-ending-${t}`);
 }
 const info = await page.evaluate(() => ({ backend: document.getElementById('view').dataset.backend ?? 'webgl (old)', gpu: document.getElementById('view').dataset.gpu, calls: window.lastIce.renderer.info.render }));

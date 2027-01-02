@@ -14,6 +14,8 @@ import {
 import { absorptionExpression } from '../../../arctic-engine/tsl/absorption.mjs';
 import { WATER_IOR, WATER_PROFILES, validateWaterOpticalProfile, waterOpticalPathNode, submergedIceRadianceNode } from './water-optics.js';
 
+import { shoreFoamCoverage, validateShoreFoamProfile } from './shore-foam.js';
+
 // Red carries metres: where nothing was drawn the sea is deep and open.
 const SEABED_CLEAR = new Color(-200, 0, 0);
 /** Draw over what the target already holds. */
@@ -32,7 +34,8 @@ export function obliqueProjection(projection, plane, { reversedDepth = false, ze
   return out;
 }
 
-export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, extent = 60000, opticalProfile = 'legacy' } = {}) {
+export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, extent = 60000, opticalProfile = 'legacy', shoreFoamProfile = 'legacy' } = {}) {
+  validateShoreFoamProfile(shoreFoamProfile);
   validateWaterOpticalProfile(opticalProfile);
   const reflection = new RenderTarget(16, 16, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
   // Top-down height of everything solid: a wide map for depth tint, a fine one around the camera for contact.
@@ -141,9 +144,21 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   // Broken slush next to ice and rock: contact only sets how likely it is, two noises decide where.
   const froth = texture(noise, positionWorld.xz.div(17).add(slope.mul(0.4))).b.mul(0.55).add(texture(noise, positionWorld.xz.div(3.1).add(slope)).g.mul(0.45));
   const seam = texture(fine.target.texture, nearUv).level(1.3).toVar();
-  const foam = smoothstep(0, 0.16, froth.add(contact.mul(0.42)).sub(0.80)).mul(smoothstep(0.04, 0.4, contact)).mul(0.5)
+  const legacyFoam = smoothstep(0, 0.16, froth.add(contact.mul(0.42)).sub(0.80)).mul(smoothstep(0.04, 0.4, contact)).mul(0.5)
     // A hand-wide seam of slush and wet rime where the water touches ice; on rock only traces of it, or it reads as a drawn line.
     .max(smoothstep(0.10, 0.42, seam.g).mul(useNear).mul(smoothstep(0.46, 0.66, froth)).mul(smoothstep(0, 0.25, seam.b).mul(0.25).add(0.15))).toVar();
+  // Independent DEV candidate: two drifting, cross-oriented noise fields break the
+  // shoreline into patches, modulated by shallow depth and local wind. Keep ice rime.
+  const foam = (shoreFoamProfile === 'legacy' ? legacyFoam : (() => {
+    const p = positionWorld.xz;
+    const old = texture(noise, p.div(vec2(8, 3)).add(phase.mul(vec2(0.012, 0.007)))).b;
+    const young = texture(noise, vec2(p.y, p.x.negate()).div(vec2(2.4, 1.1)).add(phase.mul(vec2(-0.016, 0.013)))).g;
+    const lace = old.mul(0.55).add(young.mul(0.45));
+    const rockFoam = shoreFoamCoverage(contact, depth, seam.b, wind, lace, useNear, smoothstep);
+    // Existing ice rime, distinct from shallow rock wash. Retain the localized ice edge.
+    const iceFoam = legacyFoam.mul(smoothstep(0.03, 0.22, seam.b));
+    return rockFoam.max(iceFoam);
+  })()).toVar();
   // Under the lip little sky or sun arrives: the last hand's breadth of water before the ice is dark, which seats it.
   const nook = smoothstep(0.04, 0.55, seam.g).mul(smoothstep(0.05, 0.3, seam.b)).mul(useNear).mul(0.6).oneMinus().toVar();
 

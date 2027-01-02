@@ -84,6 +84,30 @@ def _leaves(k, root, tip, width, normal, tone, kite, tint=NEEDLE, snow=1.0, tria
                 k.add(back, f[:, ::-1], -n, uv.reshape(-1, 2), "foliage", tuple(t * .72), .2)
 
 
+def _cushion_relief(samples, m, w):
+    """Low-frequency snow relief sampled over the whole seed field.
+
+    Average adjacent samples before resampling the field to the existing mesh
+    resolution. This removes isolated peaks without adding vertices or RNG draws.
+    """
+    raw = np.asarray(samples, float).reshape(9, 7)
+    padded = np.pad(raw, 1, mode="edge")
+    smooth = sum(padded[i:i + 9, j:j + 7] for i in range(3) for j in range(3)) / 9
+    across = np.stack([np.interp(np.linspace(0, 1, w), np.linspace(0, 1, 7), row)
+                       for row in smooth])
+    sampled = np.stack([np.interp(np.linspace(0, 1, m), np.linspace(0, 1, 9), column)
+                        for column in across.T], axis=1)
+    return .85 + .30 * sampled
+
+
+def _cushion_rim(samples, e):
+    """A broad asymmetric lobe, rather than a sawtooth along each rim."""
+    raw = np.asarray(samples, float)
+    padded = np.pad(raw, 1, mode="edge")
+    smooth = (.25 * padded[:-2] + .5 * padded[1:-1] + .25 * padded[2:])
+    return .50 + .65 * np.interp(e, np.linspace(0, 1, len(raw)), smooth)
+
+
 def _cushions(k, along, side, L, half, r, d, fine):
     """Snow on a bough, in one to three lumps with lobed rims that hang over the shoots."""
     z = r.rand(4, 84); count = 1 if L < .45 else 2 if L < 1.1 else 3 if L < 2.2 else 4; edge = np.linspace(.14, 1.0, count + 1) ** (.75 + .5 * z[0, 3])
@@ -93,11 +117,16 @@ def _cushions(k, along, side, L, half, r, d, fine):
         m, w = ((9, 7) if fine else (7, 5), (5, 3), (2, 3))[d]; a = edge[i] + .05 * z[i, 1]; b = edge[i + 1] - .02 - .07 * z[i, 2]; s = np.linspace(a, b, m); e = np.linspace(0, 1, m)
         q = np.linspace(-1, 1, w); round_ = np.clip(1 - (2 * e - 1) ** 2, 0, 1) ** .42 if d < 2 else np.ones(m)
         # Both rims go in and out by themselves, along the shoots that carry them.
-        rim = np.stack([.30 + .95 * np.interp(e, np.linspace(0, 1, 7), z[i, 4 + 7 * j:11 + 7 * j]) for j in range(2)], 1) * (half(s) * round_)[:, None] * (.74, .90, 1.05)[d]
+        rim = np.stack([_cushion_rim(z[i, 4 + 7 * j:11 + 7 * j], e) if d < 2 else
+                        .30 + .95 * np.interp(e, np.linspace(0, 1, 7), z[i, 4 + 7 * j:11 + 7 * j])
+                        for j in range(2)], 1) * (half(s) * round_)[:, None] * (.74, .90, 1.05)[d]
         across = np.where(q[None] < 0, rim[:, :1], rim[:, 1:]) * q[None]
-        lump = .45 + 1.1 * z[i, 20:83].reshape(9, 7)[:m, :w] if d == 0 else 1.0
-        high = (.030 + .15 * np.minimum(half(s), .42))[:, None] * np.broadcast_to((1 - np.abs(q) ** 2.4)[None] * round_[:, None] * lump, (m, w)) * 1.25
-        g = along(s)[:, None] + side * across[..., None]; g[..., 1] += high + .012 - .30 * np.abs(across) * np.abs(q)[None]
+        lump = _cushion_relief(z[i, 20:83], m, w) if d == 0 else 1.0
+        profile = np.sqrt(np.clip(1 - q ** 2, 0, 1)) if d < 2 else 1 - np.abs(q) ** 2.4
+        thickness = (.040 + .18 * np.minimum(half(s), .42)) if d < 2 else (.030 + .15 * np.minimum(half(s), .42))
+        high = thickness[:, None] * np.broadcast_to(profile[None] * round_[:, None] * lump, (m, w)) * 1.25
+        g = along(s)[:, None] + side * across[..., None]
+        g[..., 1] += high + .012 - (.18 if d < 2 else .30) * np.abs(across) * np.abs(q)[None]
         k.grid(g.transpose(1, 0, 2)[::-1], SNOW, FLOWN, .1, crease=180)
 
 
