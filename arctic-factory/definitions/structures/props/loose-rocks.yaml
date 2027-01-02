@@ -1,0 +1,6 @@
+schemaVersion: 1
+kind: collection
+id: loose-rocks
+title: Rocks to strew over open ground
+part: {asset: AF-NATURE-001}
+members: [{definition: moraine}, {definition: blockfield}, {definition: blockfield-shore}, {definition: waymark}]

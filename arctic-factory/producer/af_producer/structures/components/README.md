@@ -11,6 +11,8 @@ Parts of buildings that draw with the [Kit](../kit.py) in the frame of their hos
 | `walls.py` | walls in storeys with glazing, rows of windows, doors, glazed entrances, accents and fins; works out the openings once and keeps them clear of whatever stands against the wall |
 | `rooftop.py` | flat roof with parapet, gabled or single-slope roof, both with wind-blown snow; ventilation units, stacks, masts, domes, a lookout, solar racks |
 | `fittings.py` | cooker, work table and fish crates of a terrace |
+| `ship_gear.py` | deck gear of ships: winches, cranes, gantries, masts, funnels, boats, containers, frozen spray |
+| `fishing_gear.py` | gear of small fishing boats: derrick, line hauler, tubs, buoys, fenders along the side |
 
 Every component has all three levels of detail. Put a new one here when a second structure needs it or when a definition has to choose it; do not copy a Kit primitive.
 

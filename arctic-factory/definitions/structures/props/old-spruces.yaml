@@ -1,0 +1,16 @@
+# The edge of an old spruce wood: two tall trees and their young, a dead one, a trunk and stumps in the snow.
+schemaVersion: 1
+id: old-spruces
+title: Old spruces with a fallen trunk
+generator: plant-arrangement
+part: {asset: AF-NATURE-001}
+components:
+  - {id: tall, type: conifer, position: [-1.4, 0, 1], height: 10.5, spread: 0.2}
+  - {id: second, type: conifer, position: [2.4, 0, 1.9], rotation: {yaw: 130}, height: 9.5, spread: 0.2}
+  - {id: dead, type: bare-tree, position: [0.9, 0, 3.4], height: 5.5, form: dead}
+  - {id: sapling, type: conifer, height: 2.4, spread: 0.28, stock: true}
+  - {id: saplings, type: scatter, stock: [sapling], count: 4, area: [5, 3.6], size: [0.45, 1.1], gap: 2.2, hollow: 0.7}
+  - {id: trunk, type: log, position: [0.4, 0.02, -2], rotation: {yaw: 24, roll: 3}, length: 4.6, radius: 0.22}
+  - {id: stump, type: stump, position: [-2.6, 0, -1.6], radius: 0.26}
+  - {id: blown-snow, type: snow-drift, position: [0.6, 0, -1.3], rotation: {yaw: 24}, length: 4.4, height: 0.35}
+provenance: {source: original-design}
