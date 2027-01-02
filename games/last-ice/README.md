@@ -46,8 +46,9 @@ The browser checks need a build in `dist/`, and without a graphics card `npx pla
 | Space | Jump; she grabs a ledge in reach. Hanging: W climbs, A and D move along, S lets go, S with Space leaps back. Under water: swim up |
 | E | Grip or release a block, pull a lever, close a valve, place a heart; in water, hold to dive |
 | Q or click | Roar: breaks thin ice, stuns drones, shakes icicles loose |
+| H | Shows the way to the next goal: an arrow and the distance. It also appears by itself when a goal takes longer than 45 seconds |
 | M, Esc | Sound, pause |
-| Gamepad | Left stick runs, right stick looks around, A jumps, X is E, B roars, Start pauses |
+| Gamepad | Left stick runs, right stick looks around, A jumps, X is E, B roars, Y is H, Start pauses |
 
 The title page shows the best time and the most fish and memory stones found in each level. The game saves at every checkpoint in the browser. Nothing found or solved is lost when she is caught.
 
