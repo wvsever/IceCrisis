@@ -4,6 +4,8 @@ import { Color } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
 import { Capture } from '../../../arctic-engine/input/capture.ts';
 import { Held } from '../../../arctic-engine/input/held.ts';
+import { A, B, DOWN, LEFT, Pad, RIGHT, START, UP, X } from '../../../arctic-engine/input/pad.ts';
+import { clock as minutesOf, told, withResult, type Records, type Result } from './records';
 import { Sound } from './audio';
 import { DT, Game, LEVELS, REST, type Event, type Input, type Save } from './sim/game';
 import type { V3 } from './sim/solid';
@@ -36,7 +38,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---- What the browser remembers ----
 const KEY = 'last-ice-1';
-interface Stored { save?: Save; muted?: boolean; low?: boolean }
+interface Stored { /** The best of every level that was finished. */ best?: Records; save?: Save; muted?: boolean; low?: boolean }
 let stored: Stored = {};
 try { stored = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Stored; } catch { /* Playing works without it. */ }
 const store = (change: Stored) => { stored = { ...stored, ...change }; try { localStorage.setItem(KEY, JSON.stringify(stored)); } catch { /* Playing works without it. */ } };
@@ -118,7 +120,9 @@ function begin(level: number) {
 function welcome(word: string) { mouse.release(); menu.hidden = false; start.textContent = word; labels(); $('pitch').textContent = game.level.pitch; start.focus(); }
 
 // ---- Buttons ----
-const down = new Held();
+const down = new Held(), pad = new Pad();
+/** The gamepad was used last, so hints name its buttons. */
+let padded = false;
 let roarClick = false, playing = false, ending = -1;
 const wants = (...codes: string[]) => down.on(...codes);
 addEventListener('keydown', (e) => {
@@ -126,7 +130,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape' || e.code === 'KeyP') { pause(); return; }
   if (/^(Arrow|Space|Tab)/.test(e.code)) e.preventDefault();
   if (e.code === 'KeyM' && !e.repeat) mute();
-  down.press(e.code);
+  down.press(e.code); padded = false;
 });
 addEventListener('blur', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -138,11 +142,19 @@ function aim(on: HTMLCanvasElement) {
 addEventListener('pointerup', () => { dragging = false; });
 addEventListener('pointermove', (e) => { if (playing && (dragging || mouse.held)) follow.look(e.movementX * 0.0024, e.movementY * 0.0021); });
 
+/** The gamepad: once for each picture. Start stops and goes on, and on the menu A presses the large button too. */
+function poll(seconds: number) {
+  pad.read(); if (pad.busy) padded = true;
+  if (!playing) { if ((pad.pressed(START) || pad.pressed(A)) && !menu.hidden && !start.disabled && document.hasFocus()) start.click(); return; }
+  if (pad.pressed(START)) { pause(); return; }
+  const [x, y] = pad.right; if (x || y) follow.look(x * Math.abs(x) * 3.2 * seconds, y * Math.abs(y) * 2 * seconds);
+}
 function read(seconds: number): Input {
-  const right = +wants('KeyD') - +wants('KeyA'), ahead = +wants('KeyW', 'ArrowUp') - +wants('KeyS', 'ArrowDown');
+  const keyRight = +wants('KeyD') - +wants('KeyA') || +pad.on(RIGHT) - +pad.on(LEFT), keyAhead = +wants('KeyW', 'ArrowUp') - +wants('KeyS', 'ArrowDown') || +pad.on(UP) - +pad.on(DOWN);
+  const keys = keyRight !== 0 || keyAhead !== 0, right = keys ? keyRight : pad.left[0], ahead = keys ? keyAhead : -pad.left[1];
   const spin = +wants('ArrowRight') - +wants('ArrowLeft');
   if (spin) follow.look(spin * seconds * 2.3, 0);
-  const input = { ...follow.steer(right, ahead), jump: wants('Space'), act: wants('KeyE'), roar: wants('KeyQ') || roarClick };
+  const input = { ...follow.steer(right, ahead), jump: wants('Space') || pad.on(A), act: wants('KeyE') || pad.on(X), roar: wants('KeyQ') || pad.on(B) || roarClick };
   if (wants('ShiftLeft', 'ShiftRight')) { input.x *= 0.35; input.z *= 0.35; }
   return input;
 }
@@ -164,8 +176,10 @@ function play() {
 start.addEventListener('click', () => { if (ending >= 0) { const next = game.level.id % LEVELS.length + 1; ending = -1; begin(next); return; } play(); });
 /** The level that the player is asked about, because starting it erases a saved game. */
 let sure = 0;
+const counts: { fish: number; stones: number }[] = [];
 const levels = LEVELS.map((make, n) => {
-  const b = document.createElement('button'); b.className = 'quiet'; b.id = `level-${n + 1}`; b.dataset.title = `Level ${n + 1}: ${make().title}`;
+  const level = make(); counts.push({ fish: level.fish.length, stones: level.stones.length });
+  const b = document.createElement('button'); b.className = 'quiet'; b.id = `level-${n + 1}`; b.dataset.title = `Level ${n + 1}: ${level.title}`;
   b.addEventListener('click', () => {
     if (stored.save && sure !== n + 1) { sure = n + 1; labels(); return; }
     sure = 0; ending = -1; store({ save: undefined }); begin(n + 1); labels();
@@ -175,7 +189,7 @@ const levels = LEVELS.map((make, n) => {
 });
 function mute() { sound.mute(!sound.muted); store({ muted: sound.muted }); labels(); }
 function labels() {
-  levels.forEach((b, n) => { b.textContent = sure === n + 1 ? 'Erase the saved game and start?' : b.dataset.title!; });
+  levels.forEach((b, n) => { const best = told(stored.best, n + 1, { fish: counts[n]!.fish, stones: counts[n]!.stones }); b.textContent = sure === n + 1 ? 'Erase the saved game and start?' : `${b.dataset.title!}${best && ` (${best})`}`; });
   $('sound').textContent = sound.muted ? 'Sound off' : 'Sound on'; $('quality').textContent = stored.low ? 'Low graphics' : 'High graphics'; }
 $('sound').addEventListener('click', mute);
 $('quality').addEventListener('click', () => { store({ low: !stored.low }); LITE.value = stored.low ? 1 : 0; labels(); if (!pipeline) return;
@@ -222,8 +236,11 @@ function happen(e: Event) {
 function keep() { store({ save: game.save() }); }
 
 // ---- The end ----
+/** The best time before this run, if there was one. */
+let before: Result | undefined;
 function finish() {
-  ending = 0; store({ save: undefined }); lines.length = 0; lineLeft = 0; hud.hidden = true; sound.play('finale');
+  before = stored.best?.[game.level.id];
+  ending = 0; store({ save: undefined, best: withResult(stored.best, game.level.id, { seconds: game.time, fish: game.fish.size, stones: game.stones.size }) }); lines.length = 0; lineLeft = 0; hud.hidden = true; sound.play('finale');
   mouse.release();
 }
 function finale(dt: number) {
@@ -265,9 +282,9 @@ function across(passed: (t: number) => boolean) {
   if (passed(17)) over('The cub is free, and the harbour sleeps on', 'Play from the beginning');
 }
 function over(line: string, next: string) {
-  const minutes = Math.max(1, Math.round(game.time / 60)), { level } = game;
+  const { level } = game, record = before && game.time < before.seconds ? `, your best time until now (it was ${minutesOf(before.seconds)})` : '';
   menu.hidden = false; start.textContent = next; start.focus(); labels();
-  $('pitch').textContent = `${line}. ${minutes} minute${minutes > 1 ? 's' : ''}, ${game.fish.size} of ${level.fish.length} fish, ${game.stones.size} of ${level.stones.length} memory stones.`;
+  $('pitch').textContent = `${line}. ${minutesOf(game.time)} minutes${record}, ${game.fish.size} of ${level.fish.length} fish, ${game.stones.size} of ${level.stones.length} memory stones.`;
 }
 
 // ---- Every picture ----
@@ -287,6 +304,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - then) / 1000 || 0.016); then = now;
   if (preparing) return;
+  poll(dt);
   if (scripted > 0) { for (let n = 0; n < scripted && script.length; n++) advance(script.shift()!); spare = DT; }
   else if (playing || ending >= 0) {
     const input = playing && ending < 0 ? read(dt) : REST;
@@ -333,6 +351,7 @@ function draw(dt: number) {
 
 let shownHint = '';
 /** The key of a hint; the others are for E. */
+const PAD: Record<string, string> = { roar: 'B', drone: 'B', climb: '↑', jump: 'A', up: 'A', ledge: 'A' };
 const KEYS: Record<string, string> = { roar: 'Q', drone: 'Q', climb: 'W', jump: 'Space', up: 'Space', ledge: 'Space' };
 function show() {
   $('place').textContent = game.zone; $('objective').textContent = game.objective();
@@ -345,8 +364,9 @@ function show() {
   $('alarm').classList.toggle('on', game.alarm > 0); ($('alarm').firstElementChild as HTMLElement).style.transform = `scaleX(${game.alarm})`;
   const hint = game.hint() ?? (game.level.id === 1 && game.time < 9 && game.time > 0 ? { id: 'jump', text: 'Jump. Hold W to reach the next floe' } : null), box = $('hint');
   box.classList.toggle('on', hint !== null);
-  if (hint && hint.id !== shownHint) { shownHint = hint.id; (box.children[0] as HTMLElement).hidden = hint.id === 'wind'; box.children[0]!.textContent = KEYS[hint.id] ?? 'E'; }
-  if (hint) box.children[1]!.textContent = hint.text;
+  const shownAs = `${hint?.id}${padded}`;
+  if (hint && shownAs !== shownHint) { shownHint = shownAs; (box.children[0] as HTMLElement).hidden = hint.id === 'wind'; box.children[0]!.textContent = padded ? PAD[hint.id] ?? 'X' : KEYS[hint.id] ?? 'E'; }
+  if (hint) box.children[1]!.textContent = padded ? hint.text.replace('hold W', 'push the stick forward') : hint.text;
 }
 
 // ---- Begin ----
