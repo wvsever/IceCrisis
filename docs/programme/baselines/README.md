@@ -23,6 +23,7 @@ node docs/programme/baselines/baseline.mjs compare /mnt/project-files/ae-10/base
 
 - `take` fails when a picture is empty or nearly one colour, has another size, or was not drawn with WebGPU. `check <folder>` looks at an older set. The limits are in [`arctic-engine/debug/picture.ts`](../../../arctic-engine/debug/picture.ts).
 - `take /tmp/after last-bear-standing,arctic-rescue` draws only the parts you touched. The names are in `views.json`. `compare` names the others and leaves them out.
+- `take /tmp/after last-ice-1 --share=2/3` draws one third of the views of a part, and `gather /tmp/set last-ice-1 <the three folders>` makes one checked set of them. The [Remote Factory](../../../remote-factory/docs/gateway.md) does that on several runners at once.
 - Needs Node 22.18, and the Chromium of the Playwright version in the games.
 - **Compare on one machine if you can.** Equal bytes were shown on one machine with one browser. On another processor or browser version, draw the old commit there as well and compare with that.
 - On 4 cores everything but Last Ice takes roughly 40 minutes, a third of it for Arctic Leap. The two parts of Last Ice take about half an hour each: a frame there has 6 to 16 million triangles. Two or three parts can run at once, but not two of Arctic Leap, as they share a port.
