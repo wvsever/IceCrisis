@@ -89,7 +89,18 @@ jobs:
           mkdir "$RUNNER_TEMP/evidence"
       - name: Test producers
         working-directory: arctic-factory/producer
+        # The independent Python test groups already use all four runner CPUs.
+        # Prevent each numerical library from opening another full CPU pool.
+        # Scope this to the test step: the two independent fixture builds below
+        # retain their original environment and byte-for-byte comparison.
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          MKL_NUM_THREADS: '1'
+          BLIS_NUM_THREADS: '1'
+          NUMEXPR_NUM_THREADS: '1'
         run: |
+          echo "Available CPU slots: $(nproc); numerical threads per test process: $OPENBLAS_NUM_THREADS"
           # Side by side, because one after the other they come close to the time limit of this job.
           tests() {
             local name="$1"; shift

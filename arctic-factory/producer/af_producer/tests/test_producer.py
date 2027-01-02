@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import pathlib
 import struct
 import sys
@@ -64,19 +65,28 @@ def welded(p, tri):
     return np.unique(np.round(p.astype(np.float64), 5), axis=0, return_inverse=True)[1].reshape(-1)[tri]
 
 
+# One canonical baseline per unittest module invocation. Test classes get
+# private copies of both the files and metadata; independent builds in Build
+# still execute the actual producer and check reproducibility.
+def setUpModule():
+    global _fixture_out, _fixture_info
+    scratch = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(scratch.cleanup)
+    _fixture_out = os.path.join(scratch.name, "baseline")
+    _fixture_info = b.build("fixture", out=_fixture_out)
+
+
 class Fixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
         cls.out = os.path.join(cls.tmp.name, "a")
-        cls.info = b.build("fixture", out=cls.out)
+        shutil.copytree(_fixture_out, cls.out)
+        cls.info = copy.deepcopy(_fixture_info)
         cls.profile = PROFILES["fixture"]
         cls.terrain = build_terrain("fixture")
         cls.meshes = {a: [read_glb(os.path.join(cls.out, f["path"])) for f in cls.info[a]["files"]] for a in b.ASSETS}
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.tmp.cleanup()
 
 
 class Build(Fixture):
