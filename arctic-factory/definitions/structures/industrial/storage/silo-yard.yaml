@@ -1,0 +1,31 @@
+# Silos in many shapes: a seeded series of single ones.
+schemaVersion: 1
+id: yard-silo
+title: Silo
+generator: industrial-plant
+part: {asset: AF-INDUSTRY-001}
+parameters: {slab: {width: 9, depth: 9, top: 0.2}}
+components:
+  - {id: silo, type: silo, position: [0, 0.2, 0], radius: 2, height: 12}
+variants:
+  count: 8
+  seed: 12
+  fields:
+    components.silo.radius: {min: 1.4, max: 3.4, step: 0.2}
+    components.silo.height: {min: 8, max: 18, step: 0.5}
+    components.silo.foot: {choices: [skirt, legs]}
+    components.silo.legs: {min: 4, max: 8}
+    components.silo.cap: {choices: [cone, dome, flat]}
+    components.silo.roof: {min: 0.6, max: 2.6, step: 0.2}
+    components.silo.ribs: {choices: [0, 0, 12, 24]}
+    components.silo.filter: {choices: [true, false]}
+    components.silo.label: {choices: ["", SILO 1, SALT, FEED, SAND]}
+    components.silo.finish: {choices: [silo, galvanised, tank-cream, tank-green, band-blue, steel-offwhite]}
+    components.silo.cover: {choices: [silo, band-red, band-blue, galvanised]}
+    components.silo.bands:
+      choices:
+        - []
+        - [{low: 0.7, high: 0.8, finish: band-red}]
+        - [{low: 0.3, high: 0.36, finish: band-blue}, {low: 0.4, high: 0.46, finish: band-blue}]
+        - [{low: 0.5, high: 1, finish: steel-offwhite}]
+provenance: {source: original-design}

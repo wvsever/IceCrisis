@@ -5,7 +5,7 @@ places it, and draws it a second time to port with `both`; `c.port` then says so
 """
 import numpy as np
 from .. import ships as s
-from ..design import Choice, Colour, Flag, List, Material, Number, Point, Text, Whole, component_type
+from ..design import Choice, Colour, Flag, Group, List, Material, Number, Point, Text, Whole, component_type
 from ..ships_details import drift, lump, nav_light
 from ..ships_hull import ALU, BLACK, DARK, GALV, GREY, ORANGE, RUBBER, STEEL, WHITE, WOOD, YELLOW, pick
 
@@ -177,10 +177,13 @@ def mast(k, c, m):
     s.pole_mast(k, (0, 0, 0), c.height, c.radius, c.paint.tint, c.yards, c.legs, c.radars, c.domes, c.stays)
 
 
-@gear("funnel", height=Number(.5, 12), length=Number(.4, 8, 2.6), width=Number(.3, 6, 1.5), pipes=Whole(1, 4, 2), rake=Number(-.3, .5, .05), paint=Material("house"), band=Material(None))
+@gear("funnel", height=Number(.5, 12), length=Number(.4, 8, 2.6), width=Number(.3, 6, 1.5), pipes=Whole(1, 4, 2), rake=Number(-.3, .5, .05), paint=Material("house"), band=Material(None),
+      form=Choice("oval", "round", "square", default="oval"), taper=Number(.4, 1.3, 1, "width of the top as a share of the foot"), top=Colour(BLACK),
+      bands=List(Group(start=Number(0, 1), end=Number(0, 1), colour=Colour()), 0, 6, None))
 def funnel(k, c, m):
-    """Its band has the paint of the hull unless `band` says otherwise."""
-    s.funnel(k, (0, 0, 0), c.height, c.length, c.width, c.paint.tint, (c.band or m.hull).tint, c.pipes, c.rake)
+    """Its band has the paint of the hull unless `band` says otherwise. `bands`, from below and in shares of the height, take its place."""
+    s.funnel(k, (0, 0, 0), c.height, c.length, c.width, c.paint.tint, (c.band or m.hull).tint, c.pipes, c.rake,
+             dict(oval=.85, round=1.0, square=.22)[c.form], c.taper, c.top, None if c.bands is None else [(b.start, b.end, b.colour) for b in c.bands])
 
 
 @gear("casing", width=Number(.4, 8), length=Number(.4, 12), height=Number(.5, 15), door=Flag(True), paint=Material("house"))
@@ -193,6 +196,52 @@ def casing(k, c, m):
 @gear("ladder", coarsest=1, height=Number(.5, 20))
 def ladder(k, c, m):
     s.ladder(k, (0, 0, 0), c.height)
+
+
+@gear("flag", coarsest=1, size=Point((1.1, .8), 2), pattern=Choice("plain", "cross", "halves", "stripes", "disc", "swallowtail", default="cross"),
+      colours=List(Colour(), 1, 4, ((.62, .08, .09), (.86, .87, .86), (.05, .12, .32))), staff=Number(0, 8, 1.8), wind=Number(0, 1, .8), lean=Number(-1, 2, .25))
+def flag(k, c, m):
+    """On a staff of its own, or at its place if `staff` is 0, and it blows aft. `wind` at 0 lets it hang down.
+
+    cross: field, edge of the cross and the cross (Nordic); halves: above and below; disc: halves with the disc in the colours changed over;
+    stripes: as many as `colours`; swallowtail: a field with a notch and a band in the second colour."""
+    (w, h), q = c.size, [c.colours[min(i, len(c.colours) - 1)] for i in range(4)]; top = np.array([0, c.staff, c.lean * c.staff / 2])
+    if c.staff:
+        s.round_(k, (0, 0, 0), top, .018 + .004 * c.staff, WOOD, (.72, .60, .42), .2, 8)
+    n, r = pick(k, (36, 24, 1), (9, 6, 1), (1, 1, 1))[:2]; u, v = np.meshgrid(np.linspace(0, 1, n + 1), np.linspace(0, 1, r + 1)); turn = k.rand(c.id, 0, 6)
+    fall = (1 - c.wind) * 1.25; across = .09 * h * np.sin(u * 8 + v * 1.5 + turn) * u * (.4 + c.wind)
+    p = np.stack([across, top[1] - h * v - w * u * np.sin(fall), top[2] + w * u * np.cos(fall) + .1 * h * (1 - c.wind) * np.sin(v * 9 + turn) * u], -1)
+    mu, mv = (u[:-1, :-1] + u[1:, 1:]) / 2, (v[:-1, :-1] + v[1:, 1:]) / 2; kind = np.zeros(mu.shape, int)
+    if c.pattern == "cross":
+        far = np.minimum(np.abs(mu - .36) * w, np.abs(mv - .5) * h) / h; kind = np.where(far < .07, 2, np.where(far < .14, 1, 0))
+    elif c.pattern in ("halves", "disc"):
+        kind = (mv > .5).astype(int)
+        if c.pattern == "disc":
+            kind = np.where(np.hypot((mu - .4) * w, (mv - .5) * h) < h / 3, 1 - kind, kind)
+    elif c.pattern == "stripes":
+        kind = np.minimum((mv * len(c.colours)).astype(int), 3)
+    elif c.pattern == "swallowtail":
+        kind = np.where(np.abs(mv - .5) < .15, 1, 0); kind[(mu > .72) & (np.abs(mv - .5) < (mu - .72) * 1.5)] = -1
+    with k.using(snow=0.0):
+        for i in range(4):
+            for a, b in zip(*np.nonzero(kind == i)):                                       # seen from both sides
+                face = np.array([p[a, b], p[a + 1, b], p[a + 1, b + 1], p[a, b + 1]]); k.poly(face, RUBBER, q[i], .1); k.poly(face[::-1], RUBBER, q[i], .1)
+
+
+@gear("outboard", size=Number(.5, 2, 1, "times one of sixty horsepower"), cowl=Colour((.10, .11, .12)), stripe=Colour((.75, .76, .76)), raised=Number(0, 75, 0, "degrees tilted out of the water"))
+def outboard(k, c, m):
+    """Motor on a transom: its place is the top of the transom, and it hangs aft of it."""
+    with k.at((0, 0, 0), scale=c.size):
+        k.box((0, -.1, .06), (.3, .34, .16), STEEL, DARK, .3)
+        with k.at((0, .1, .14), pitch=-c.raised):
+            n = pick(k, 20, 9, 5); a = np.arange(n) * 2 * np.pi / n; loop = lambda y, f, back=0: np.stack([.19 * f * np.cos(a), np.full(n, y), .2 + back - .29 * f * np.sin(a)], 1)
+            k.grid([loop(.05, .78), loop(.1, .95), loop(.17, 1)], RUBBER, c.cowl, .15, 50, close=True); k.grid([loop(.17, 1.004), loop(.22, 1.004)], RUBBER, c.stripe, .15, 50, close=True)
+            k.grid([loop(.22, 1), loop(.38, .96), loop(.48, .8, .02), loop(.53, .45, .04)], RUBBER, c.cowl, .15, 50, close=True); k.poly(loop(.53, .45, .04), RUBBER, c.cowl, .15)
+            k.beam((0, .1, .2), (0, -.72, .2), .12, .2, STEEL, DARK, .25, up=(0, 0, 1)); k.box((0, -.4, .28), (.24, .025, .36), STEEL, DARK, .25)
+            s.round_(k, (0, -.66, .02), (0, -.66, .42), .055, STEEL, DARK, .3, 10)
+            for i in range(3) if k.detail < 2 else ():
+                b = i * 2.094; k.beam((0, -.66, .45), (.15 * np.cos(b), -.66 + .15 * np.sin(b), .47), .09, .02, STEEL, (.3, .31, .32), .2)
+            s.bar(k, [(0, .2, -.02), (.05, .24, -.55)], .022, RUBBER, DARK, .2, 7) if k.detail < 2 else None
 
 
 # ---- cargo and catch ------------------------------------------------------------------------------------------------------------

@@ -8,3 +8,5 @@ members:
   - {definition: greenland-house-dormers}
   - {definition: greenland-house-veranda}
   - {definition: greenland-settlement-houses}
+  - {definition: greenland-gambrel-houses}
+  - {definition: greenland-colonial-houses}

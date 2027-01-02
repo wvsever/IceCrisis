@@ -47,3 +47,13 @@ changes:
     - {id: side-gantry, type: gantry, host: deck, position: [6.5, 0, 52], rotation: {yaw: 90}, half: 1.5, height: 4.6, width: 0.3, lean: 0.9, blocks: [[0, 1.4]], paint: ship-orange}
     - {id: workboat, type: lifeboat, host: deck, position: [-4.2, 1.4, 60.5], length: 6.4, open: true, drop: 0, colour: [0.74, 0.3, 0.1]}
     - {id: cradle, type: block, host: deck, position: [-4.2, 0.1, 60.5], size: [1.4, 0.5, 3.4], paint: ship-deck-grey}
+variations:
+  patrol:
+    title: Patrol ship, 72 m
+    parameters: {name: {text: VAKT 4}, spray: 0.5, form: {rake: 1.35, sheer: 1.15}}
+    materials: {hull: {finish: ship-grey, tint: [0.72, 0.74, 0.74]}, gear: ship-grey, boottop: ship-boot-black}
+    changes:
+      set: {crane: {paint: ship-grey}, funnels: {form: square, band: ship-orange}}
+      add:
+        - {id: slash-wide, type: stripe, line: sea, position: [0, 0.9, 0], height: 9, start: 21, end: 24.5, slant: -0.55, paint: ship-orange}
+        - {id: slash-thin, type: stripe, line: sea, position: [0, 0.9, 0], height: 9, start: 25.3, end: 26.3, slant: -0.55, paint: ship-navy}

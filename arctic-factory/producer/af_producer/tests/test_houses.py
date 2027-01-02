@@ -2,6 +2,7 @@
 import unittest
 import numpy as np
 from af_producer.structures import definitions as defs
+from af_producer.structures import houses
 from af_producer.structures.generators.house import House
 from af_producer.structures.kit import Kit
 from af_producer.tests.test_definitions import Case
@@ -65,7 +66,8 @@ components:
                               ("b and a overlap", "components: [{id: a, type: window, x: 0}, {id: b, type: door, x: 0.5}]"), ("has no wall on its back", "components: [{id: p, type: annex, side: front}, {id: a, type: window, host: p.back, width: 0.5}]"),
                               ("stands above that of its host", "components: [{id: p, type: annex, side: front, wallHeight: 6}]"), ("a dormer stands on a slope", "components: [{id: p, type: annex, side: front, form: dormer}]"),
                               ("a yaw of 0, 90", "components: [{id: p, type: annex, form: free, rotation: {yaw: 30}}]"), ("no door 'gate'", "components: [{id: l, type: lamp, door: gate}]"),
-                              ("is placed by its wall", "components: [{id: l, type: lamp, position: [1, 2, 3]}]"), ("a roof is roofing or corrugated", "materials: {roof: {surface: brick}}"), ("stands outside main", "components: [{id: c, type: chimney, along: 9}]")):
+                              ("is placed by its wall", "components: [{id: l, type: lamp, position: [1, 2, 3]}]"), ("any other roof roofing or corrugated", "materials: {roof: {surface: brick}}"), ("stands outside main", "components: [{id: c, type: chimney, along: 9}]"), ("turf is foliage", "parameters: {roof: {cover: turf}}"),
+                              ("runs along its longer side", "parameters: {width: 9, depth: 7, roof: {form: hip}}"), ("the steeper one", "parameters: {roof: {form: gambrel, pitch: 50, lowerPitch: 45}}")):
             with self.subTest(message):
                 self.refused(message, lambda lib: lib.resolve("x"), x=f"id: x\ngenerator: house\npart: {{asset: AF-HOUSE-001}}\n{text}")
 
@@ -73,6 +75,47 @@ components:
         """A meter that says `at` moves to the nearest free place, or is left out."""
         made = self.house("components: [{id: a, type: window, host: main.left, x: 0, width: 2}, {id: m, type: meter, at: 0}]"); v = made.volumes["main"]; c = made.parts_by_id["m"]
         u = made.fit("m", "meter", c, 0, v.b.floor + 1.3, v, "left"); self.assertGreater(abs(u), 1.3); self.assertLess(abs(u), v.half("left"))
+
+    def test_roof_forms(self):
+        """The line of the gable, the ridge and the slopes agree, and the roof covers the walls in every form."""
+        for form, text in (("gable", "pitch: 40"), ("gambrel", "form: gambrel, pitch: 25, lowerPitch: 65, breakAt: 0.6"), ("hip", "form: hip, pitch: 30")):
+            with self.subTest(form):
+                made = self.house(f"parameters: {{ridge: left-right, width: 10, depth: 8, roof: {{{text}}}}}"); b = made.volumes["main"].b
+                x, y = b.at(b.wall_s, 0); self.assertAlmostEqual(x, b.w / 2); self.assertAlmostEqual(y, b.floor + b.eave); self.assertAlmostEqual(b.at(b.run, 0)[0], b.w / 2 + b.over)
+                self.assertAlmostEqual(b.at(0, 0)[1], b.ridge)
+                if form != "hip":
+                    self.assertAlmostEqual(b.ridge, b.floor + b.eave + b.rise(0))
+                    for h in (.5, 2.0):
+                        self.assertAlmostEqual(b.rise(b.w / 2 - b.inward(h)), h)
+                for detail in (0, 1, 2):
+                    k = Kit(1, detail, "x"); houses.roof(k, b); p = np.concatenate([c[0] for c in k.chunks])
+                    self.assertGreater(p[:, 0].max(), b.w / 2 + .2); self.assertLess(p[:, 0].max(), b.w / 2 + b.over + .3); self.assertGreater(p[:, 2].max(), b.l / 2 + .2)
+                    self.assertLess(p[:, 2].max(), b.l / 2 + b.over + .3); self.assertLess(abs(p[:, 1].max() - b.ridge), .45)
+
+    def test_slopes_of_a_hip_roof_close(self):
+        """Seen from above every place over the walls lies under exactly one sheet of roofing."""
+        b = self.house("parameters: {ridge: front-back, width: 7, depth: 11, roof: {form: hip, pitch: 33}}").volumes["main"].b; k = Kit(1, 2, "x"); houses.roof(k, b); tops = []
+        for p, *_, tri in k.chunks:
+            t = p[tri]; up = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); tops += [q for q, u in zip(t, up) if u[1] > .5 * np.linalg.norm(u) and q[:, 1].max() > b.floor + b.eave + .1]
+        area = sum(abs((q[1, 0] - q[0, 0]) * (q[2, 2] - q[0, 2]) - (q[1, 2] - q[0, 2]) * (q[2, 0] - q[0, 0])) / 2 for q in tops)
+        x = b.at(b.run, b.thick)[0]; self.assertAlmostEqual(area, 2 * x * (b.l - b.w + 2 * x), places=3)
+
+    def test_every_slot_of_colour_shows(self):
+        slots = dict(facade=(.9, .1, .1), upper=(.1, .9, .1), gable=(.1, .1, .9), trim=(.9, .9, .1), windows=(.1, .9, .9), shutters=(.9, .1, .9))
+        text = "parameters: {floors: 2, band: 2.7, weathered: []}\nmaterials:\n" + "".join(f"  {n}: {{tint: [{', '.join(map(str, t))}]}}\n" for n, t in slots.items()) + "components: [{id: row, type: windows, shutters: true}]"
+        design = self.library(x=f"id: x\ngenerator: house\npart: {{asset: AF-HOUSE-001}}\n{text}").resolve("x")
+        for detail in (0, 1, 2):
+            tints = np.concatenate([c[3][:, :3] for c in drawn(design, detail)])
+            for name, tint in slots.items():
+                with self.subTest(name, detail=detail):
+                    near = tints / np.maximum(tints.max(1, keepdims=True), 1e-6) - np.array(tint) / max(tint); self.assertTrue((np.abs(near).max(1) < .1).any())
+
+    def test_claddings_and_ornaments_draw_at_every_level(self):
+        for text in ("cladding: logs, gableCladding: vertical", "cladding: vertical, cornerBoards: 0, casing: slim", "gableOrnament: carved, casing: crowned", "gableOrnament: truss", "gableOrnament: finial", "roof: {cover: tiles}"):
+            design = self.library(x=f"id: x\ngenerator: house\npart: {{asset: AF-HOUSE-001}}\nparameters: {{{text}}}\ncomponents: [{{id: row, type: windows, arch: 0.3}}, {{id: door, type: door, sill: 0.03}}]").resolve("x")
+            count = [sum(len(c[-1]) for c in drawn(design, detail)) for detail in (0, 1, 2)]
+            with self.subTest(text):
+                self.assertGreater(count[0], count[1]); self.assertGreater(count[1], count[2]); self.assertTrue(all(np.isfinite(c[0]).all() for c in drawn(design, 0)))
 
     def test_collections_vary_and_repeat(self):
         lib = defs.Library()

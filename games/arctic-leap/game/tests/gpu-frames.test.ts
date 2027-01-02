@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { GpuFrames, MAX_GPU_FRAMES_IN_FLIGHT } from '../src/rendering/gpu-frames';
+import { GpuFrames } from '../src/rendering/gpu-frames';
 
 const settle = () => new Promise((done) => setTimeout(done));
 
@@ -15,7 +15,7 @@ function setup() {
   return { frames, draw, finish, failures, errors, state };
 }
 
-test('the first picture is drawn alone, later ones up to three at a time', async () => {
+test('the first picture is drawn alone, later ones two at a time', async () => {
   const { frames, draw, finish, state } = setup();
   expect(frames.busy).toBe(false);
   draw();
@@ -23,7 +23,9 @@ test('the first picture is drawn alone, later ones up to three at a time', async
   finish.shift()!();
   await settle();
   expect([frames.completed, frames.busy]).toEqual([1, false]);
-  for (let i = 0; i < MAX_GPU_FRAMES_IN_FLIGHT; i++) { expect(frames.busy).toBe(false); draw(); }
+  draw();
+  expect(frames.busy).toBe(false);
+  draw();
   expect(frames.busy).toBe(true);
   expect(frames.completed).toBe(1);
   finish.shift()!();
@@ -99,11 +101,13 @@ test('capacity is enforced even if a caller forgets to check busy', async () => 
   expect(finish).toHaveLength(1);
   finish.shift()!();
   await settle();
-  for (let i = 0; i < 5; i++) draw();
-  expect(finish).toHaveLength(3);
+  draw();
+  draw();
+  draw();
+  expect(finish).toHaveLength(2);
   finish.splice(0).forEach(done => done());
   await settle();
-  expect(frames.completed).toBe(4);
+  expect(frames.completed).toBe(3);
 });
 
 test('a later scope rejection is observed while its frame is still pending', async () => {
@@ -136,15 +140,16 @@ test('admission is enforced even when callers ignore busy', async () => {
   expect(finish).toHaveLength(1);
   finish.shift()!();
   await settle();
-  for (let i = 0; i < MAX_GPU_FRAMES_IN_FLIGHT; i++) expect(draw()).toBe(true);
+  expect(draw()).toBe(true);
+  expect(draw()).toBe(true);
   for (let i = 0; i < 10; i++) expect(draw()).toBe(false);
-  expect(finish).toHaveLength(MAX_GPU_FRAMES_IN_FLIGHT);
-  expect(frames.diagnostics()).toEqual({ pending: 3, completed: 1, submitted: 4,
-    rejected: 11, peakPending: 3, failed: 0 });
+  expect(finish).toHaveLength(2);
+  expect(frames.diagnostics()).toEqual({ pending: 2, completed: 1, submitted: 3,
+    rejected: 11, peakPending: 2, failed: 0 });
   for (const complete of finish) complete();
   await settle();
   expect(frames.diagnostics().pending).toBe(0);
-  expect(frames.completed).toBe(4);
+  expect(frames.completed).toBe(3);
   expect(state.deepest).toBe(1);
 });
 

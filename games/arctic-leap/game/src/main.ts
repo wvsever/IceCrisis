@@ -80,7 +80,6 @@ start.addEventListener('click', async () => {
       graphicsBackend: backendRequest(parameters.has('debug'), parameters.get('backend')),
       graphicsProbe: parameters.has('gpuProbe'),
       graphicsRecoveryProbe: parameters.has('debug') && parameters.get('gpuProbe') === 'recovery',
-      ...(parameters.has('debug') && Number(parameters.get('ahead')) >= 1 ? { picturesAhead: Number(parameters.get('ahead')) } : {}),
       ...(isQuality(quality.value) ? { quality: quality.value } : {}),
       ...(isLight(light.value) ? { light: light.value } : {}),
       ...(isCameraProfile(camera.value) ? { camera: camera.value } : {}),

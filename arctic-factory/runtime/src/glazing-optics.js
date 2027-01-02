@@ -31,3 +31,16 @@ export function clearPaneWeight(behind, cloth, signal) {
 export function paneDistortionScale(optical, legacy, window) {
   return optical.mul(window - legacy).add(legacy);
 }
+
+/** Subdued wall mottling, not a surrogate for furniture silhouettes. */
+export function roomWallShade(noise) {
+  return noise.clamp(0, 1).mul(0.10).add(0.90);
+}
+
+/** Parameter of the closest point on the visible segment of a non-unit ray.
+ * The room intersection is the far endpoint; a lamp behind that wall cannot
+ * produce a full-intensity halo by projecting onto an infinite line.
+ */
+export function roomRayProjection(dot, lengthSquared, end) {
+  return dot.div(lengthSquared.max(1e-6)).max(0).min(end.max(0));
+}

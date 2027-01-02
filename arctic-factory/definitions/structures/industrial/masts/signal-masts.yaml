@@ -1,0 +1,19 @@
+# Masts of different height, section and paint.
+schemaVersion: 1
+id: signal-mast
+title: Painted signal mast
+extends: relay-mast
+variants:
+  count: 5
+  seed: 6
+  fields:
+    parameters.height: {min: 17, max: 24, step: 1}
+    parameters.legs: {choices: [3, 4]}
+    parameters.face: {min: 0.35, max: 0.7, step: 0.05}
+    parameters.bands: {min: 2, max: 9}
+    parameters.colours:
+      choices:
+        - [[0.62, 0.13, 0.08], [0.82, 0.82, 0.80]]
+        - [[0.80, 0.42, 0.10], [0.82, 0.82, 0.80]]
+        - [[0.13, 0.30, 0.47], [0.82, 0.82, 0.80], [0.62, 0.13, 0.08]]
+        - [[0.58, 0.60, 0.60]]

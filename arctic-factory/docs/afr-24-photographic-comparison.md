@@ -46,3 +46,19 @@ Review the original images, silhouette and proportions, relative opening positio
 - Structural similarity: scikit-image provides sliding-window SSIM with explicit data range (https://scikit-image.org/docs/stable/api/skimage.metrics.html). This increment reports a transparent non-overlapping 64-pixel luminance SSIM-style statistic and RGB byte/gradient differences, not canonical SSIM, a perceptual model or calibrated material color. Evaluate canonical SSIM and CPU perceptual methods against actual references before introducing dependencies or thresholds.
 
 Synthetic unit tests run under existing npm test; they are not photographs. Automatic feature detection, silhouette segmentation, calibrated color, robust perspective matching, actual headquarters benchmark and additional vehicle/ship/environment benchmark datasets remain follow-ups. No original screenshot was generated or inspected by this implementation increment.
+
+## Independent geometric measurements (second AFR-24 increment)
+
+Add an optional `features` array to the same specification. These are **not** alignment landmarks. Use stable independent holdouts to check camera compatibility, then annotate the feature under investigation separately. Example coordinates are illustrative:
+
+```json
+[
+  {"id":"roof-corner-check","kind":"holdout","reference":[[180,90]],"capture":[[200,100]]},
+  {"id":"front-window-width","kind":"segment","reference":[[210,180],[250,180]],"capture":[[230,190],[275,190]]},
+  {"id":"entrance-outline","kind":"contour","reference":[[310,200],[350,200],[350,280],[310,280]],"capture":[[330,210],[370,210],[370,295],[330,295]]}
+]
+```
+
+All points use original orientation-corrected image pixels, ordered correspondingly. A point or holdout has one pair, a segment two endpoints, and a contour 3–128 ordered matching vertices with no repeated closing point or self-intersections. The fit is never recalculated using these measurements. Reported offsets point from the aligned reference to the capture. Segment and projected contour area changes are relative to the aligned photo, not real-world dimensions; the contour vertex centroid is not the polygon's area centroid. Holdout errors beyond the alignment tolerance flag viewpoint/anchor review without suppressing the evidence; missing holdouts are explicitly unverified. These diagnostics cannot distinguish camera parallax from an actual geometry change. Do not mark a feature as defective based on a threshold alone.
+
+For the office, nominate stable roof/eave corners outside the feature of interest as holdouts; annotate window center positions, widths, roof openings, and gable panel outlines. For a ship use hull outline, bridge height and porthole spacing. For vehicles use wheel centres, wheelbase and body outline. This is manual annotation support, not automatic segmentation or feature detection. No actual reference coordinates were available for this increment.

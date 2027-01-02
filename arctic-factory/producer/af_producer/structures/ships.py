@@ -308,10 +308,39 @@ def bollards(k, p, yaw=0, size=1.0, tint=DARK):
                 k.lathe([(.14, 0), (.16, .6), (0, .62)], STEEL, tint, .4, 5, (0, 0, z))
 
 
+def winch_winding(w, r):
+    """Continuous outer rope layer on a drum along X, with clearance to both flanges.
+
+    The nominal packed radius remains .72*r. The rope diameter is derived
+    from the available width so the adjacent turns sit close together.
+    Bounded tessellation is sufficient for close views; distant LODs use the
+    original smooth packed cylinder.
+    """
+    span = w - .06  # space between the inner faces of the flanges
+    if not np.isfinite([w, r]).all() or span <= 0 or r <= 0:
+        raise ValueError("invalid winch dimensions")
+    turns = max(1, min(40, int(span / (.11 * r))))
+    cable = min(.075 * r, span / (2.12 * turns + 2.4))
+    end = span / 2 - 1.2 * cable
+    theta = np.linspace(0, 2 * np.pi * turns, 16 * turns + 1)
+    radius = .72 * r - cable
+    points = np.column_stack((np.linspace(-end, end, len(theta)),
+                              1.5 * r + radius * np.cos(theta),
+                              radius * np.sin(theta)))
+    return points, cable
+
+
 def winch(k, p, yaw=0, w=1.4, r=.35, tint=GREY, rope=(.25, .24, .2)):
     """Drum along local X between side frames, with a motor."""
     with k.at(p, yaw):
-        round_(k, (-w / 2, r * 1.5, 0), (w / 2, r * 1.5, 0), r * .72, RUBBER, rope, .3, 16)
+        if k.detail == 0:
+            points, cable = winch_winding(w, r)
+            # Embed the winding in a packed core; no floating or loose rope.
+            round_(k, (-w / 2, r * 1.5, 0), (w / 2, r * 1.5, 0),
+                   .72 * r - 1.4 * cable, RUBBER, rope, .35, 40)
+            k.pipe(points, cable, RUBBER, rope, .3, 6)
+        else:
+            round_(k, (-w / 2, r * 1.5, 0), (w / 2, r * 1.5, 0), r * .72, RUBBER, rope, .3, 16)
         if k.detail == 2:
             return
         for s in (-1, 1):
@@ -322,8 +351,6 @@ def winch(k, p, yaw=0, w=1.4, r=.35, tint=GREY, rope=(.25, .24, .2)):
             k.box((0, .05, 0), (w + .5, .1, r * 2.2), STEEL, tint, .35, skip="-y")
             round_(k, (w / 2 + .12, r * 1.5, 0), (w / 2 + .5, r * 1.5, 0), r * .5, STEEL, tint, .25, 12)
             round_(k, (-w / 2 - .12, r * 1.5, 0), (-w / 2 - .42, r * 1.5, 0), r * .34, STEEL, tint, .4, 12, r * .42)
-            for z in (-r * .5, 0, r * .5):                             # rope lays
-                k.pipe([(-w / 2 + .05, r * 2.2, z * .6), (w / 2 - .05, r * 2.2, z * .6)], .018, RUBBER, rope, .3, 4, caps=False)
 
 
 def mushroom(k, p, h=.9, r=.18, tint=WHITE):
@@ -660,14 +687,21 @@ def anchor(k, size=1.0, tint=DARK):
             k.prism(q, .17, .30, STEEL, tint, .6)
 
 
-def funnel(k, p, height, long_=2.6, wide=1.5, tint=WHITE, band=(.5, .14, .1), pipes=2, rake=.12):
-    """Oval funnel, long axis along Z, with a dark top and exhaust pipes."""
+def funnel(k, p, height, long_=2.6, wide=1.5, tint=WHITE, band=(.5, .14, .1), pipes=2, rake=.12, square=.85, taper=1.0, top=BLACK, bands=None):
+    """Oval funnel, long axis along Z, with a dark top and exhaust pipes. `square` below .5 gives it flat sides, `taper` is the width of its top as
+    a share of its foot, and `bands` are (from, to, tint) in shares of the height, from below, instead of the one band."""
     n = pick(k, 28, 10, 6)
     with k.at(p):
         a = np.arange(n) * 2 * np.pi / n
         def loop(y, f):
-            return np.stack([wide / 2 * f * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .85, np.full(n, y), -long_ / 2 * f * np.sin(a) + rake * y], 1)
-        for y0, y1, f, t in ((0, .62, 1.0, tint), (.62, .82, 1.008, band), (.82, 1, 1.0, BLACK)):
+            f = f * (1 - (1 - taper) * y / height) if taper != 1 else f; along = np.sin(a) if square >= .5 else np.sign(np.sin(a)) * np.abs(np.sin(a)) ** square
+            return np.stack([wide / 2 * f * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** square, np.full(n, y), -long_ / 2 * f * along + rake * y], 1)
+        levels = ((0, .62, 1.0, tint), (.62, .82, 1.008, band), (.82, 1, 1.0, top))
+        if bands is not None:
+            levels, at = [], 0.0
+            for lo, hi, colour in (*bands, (1.0, 1.0, top)):
+                levels += [(at, lo, 1.0, tint)] * (lo > at) + [(lo, hi, 1.008, colour)] * (hi > lo); at = hi
+        for y0, y1, f, t in levels:
             k.grid([loop(height * y0, f), loop(height * y1, f * .985)], STEEL, t, .22, 60, close=True)
         k.grid([loop(height, .985), loop(height + .05, 1.03), loop(height + .1, .98),
                 loop(height - .15, .9)] if k.detail == 0 else [loop(height, .985), loop(height, .5)], STEEL, BLACK, .25, 40, close=True)

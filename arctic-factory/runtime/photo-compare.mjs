@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { dirname, resolve, relative, isAbsolute, join } from 'node:path';
 import sharp from 'sharp';
 import { fitSimilarity, align, diagnose } from './photo-diagnostics.mjs';
+import { measureFeatures, holdoutSummary } from './photo-features.mjs';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const json=async path=>JSON.parse(await readFile(path,'utf8'));
 const insist=(ok,message)=>{if(!ok) throw new Error(message);};
@@ -44,6 +45,8 @@ export async function comparePhoto(specPath,outPath) {
   const fit=fitSimilarity(pairs);
   const tolerance=spec.maxResidualPixels??8;
   insist(Number.isFinite(tolerance)&&tolerance>0&&tolerance<=32&&fit.max<=tolerance,'alignment residual too large: '+fit.max);
+  const features=measureFeatures(spec.features??[],pairs,fit,reference,capture);
+  const holdouts=holdoutSummary(features,tolerance);
   const exclusions=spec.exclusions??[];
   insist(Array.isArray(exclusions)&&exclusions.length<=100&&exclusions.every(b=>boxValid(b,capture.width,capture.height)),'invalid exclusion rectangle');
   const aligned=align(reference,capture.width,capture.height,fit), result=diagnose(capture,aligned,exclusions);
@@ -66,10 +69,13 @@ export async function comparePhoto(specPath,outPath) {
     reference:{source:ref.source,rights:ref.rights,date:ref.date,sha256:ref.sha256,width:reference.width,height:reference.height},
     conditions:spec.conditions,landmarks:pairs,alignment:fit,maxResidualPixels:tolerance,exclusions,coverage:result.coverage,mae:result.mae,
     metric:'sRGB byte MAE; non-overlapping 64px luminance SSIM-style windows; gradient magnitude difference; no causal classification',
-    reviewRequired:true,regions,tiles:result.tiles,limitations:['Similarity transform cannot correct parallax, lens distortion or perspective. Landmarks may hide actual geometry defects.','Lighting, exposure, seasonal differences and occlusion can dominate all metrics.','No automatic defect, acceptance, or photorealism decision.']};
+    reviewRequired:true,holdouts,features,regions,tiles:result.tiles,limitations:['Similarity transform cannot correct parallax, lens distortion or perspective. Landmarks may hide actual geometry defects.','Lighting, exposure, seasonal differences and occlusion can dominate all metrics.','No automatic defect, acceptance, or photorealism decision.']};
   await writeFile(join(target,'photo-report.json'),JSON.stringify(report,null,2)+'\n');
   const figure=(name,file)=>'<figure><figcaption>'+name+'</figcaption><a href="'+file+'"><img src="'+file+'"></a></figure>';
-  const html='<!doctype html><meta charset="utf-8"><title>Photographic diagnostics</title><style>body{font:16px sans-serif;margin:20px}section{display:flex;gap:12px}figure{flex:1;margin:0 0 16px}img{width:100%;height:auto}figcaption{font-weight:bold}</style><h1>Photographic diagnostics — independent review required</h1><p>Previews are derived; consult original hashed evidence. Grey difference pixels are excluded or outside overlap.</p><section>'+figure('Capture','capture-preview.png')+figure('Reference (unaligned)','reference-preview.png')+'</section><section>'+figure('Aligned reference','reference-aligned.png')+figure('Overlay','overlay.png')+figure('Difference ×4','difference-x4.png')+'</section><h2>Highest-MAE windows (not confirmed defects)</h2>'+regions.map((r,i)=>'<section>'+figure('Capture '+r.box.join(', '),'region-'+i+'-capture.png')+figure('Aligned reference','region-'+i+'-reference.png')+'</section>').join('')+'<p><a href="photo-report.json">Structured report</a></p>';
+  const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+  const featureRows=features.map(f=>'<tr><td>'+esc(f.id)+'</td><td>'+esc(f.kind)+'</td><td>'+f.meanOffsetPixels.toFixed(2)+'</td><td>'+f.maxOffsetPixels.toFixed(2)+'</td><td>'+((f.lengthDeltaPercent??f.areaDeltaPercent)?.toFixed(2)??'—')+'</td></tr>').join('');
+  const featureTable='<h2>Independent feature annotations</h2><p>Holdout check: '+esc(holdouts.status)+'. Image-space evidence, not surveyed dimensions or causal classification.</p><table><thead><tr><th>Feature</th><th>Kind</th><th>Mean offset (px)</th><th>Max offset (px)</th><th>Length/area change (%)</th></tr></thead><tbody>'+featureRows+'</tbody></table>';
+  const html='<!doctype html><meta charset="utf-8"><title>Photographic diagnostics</title><style>body{font:16px sans-serif;margin:20px}section{display:flex;gap:12px}figure{flex:1;margin:0 0 16px}img{width:100%;height:auto}figcaption{font-weight:bold}</style><h1>Photographic diagnostics — independent review required</h1><p>Previews are derived; consult original hashed evidence. Grey difference pixels are excluded or outside overlap.</p><section>'+figure('Capture','capture-preview.png')+figure('Reference (unaligned)','reference-preview.png')+'</section><section>'+figure('Aligned reference','reference-aligned.png')+figure('Overlay','overlay.png')+figure('Difference ×4','difference-x4.png')+'</section>'+featureTable+'<h2>Highest-MAE windows (not confirmed defects)</h2>'+regions.map((r,i)=>'<section>'+figure('Capture '+r.box.join(', '),'region-'+i+'-capture.png')+figure('Aligned reference','region-'+i+'-reference.png')+'</section>').join('')+'<p><a href="photo-report.json">Structured report</a></p>';
   await writeFile(join(target,'index.html'),html);
   return report;
 }

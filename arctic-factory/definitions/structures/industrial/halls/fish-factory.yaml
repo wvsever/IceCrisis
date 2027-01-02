@@ -3,7 +3,7 @@ id: fish-factory
 title: Fish landing and processing hall
 extends: industrial-hall
 parameters: {length: 36, width: 18, eaves: 7, roof: {pitch: 14}}
-materials: {cladding: sheet-light, gable: sheet-red, roof: sheet-slate, doors: sheet-slate, trim: {finish: steel-offwhite, wear: 0.3}}
+materials: {facade: sheet-light, gable: sheet-red, roof: sheet-slate, door: sheet-slate, trim: {finish: steel-offwhite, wear: 0.3}}
 components:
   - {id: intake, type: roller-door, host: front, position: [-12.5, 0, 0], width: 5, height: 4.8, open: 1}
   - {id: gate, type: roller-door, host: front, position: [-5.5, 0, 0], width: 4, height: 4.2}
