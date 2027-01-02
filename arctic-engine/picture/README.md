@@ -55,7 +55,7 @@ In Ice Race (`316815dd`, `?debug&apart`): distance 1.2, glare 0.24, last drawing
 
 `light-pipeline.ts` still works out how open each place is before it draws, because its materials need that and the distance for soft particles. WebGL 2 and low graphics have only the eye, film and edges there: no haze, beams or glow.
 
-**Still to do:** exposure and the light of the horizon in `film.ts` come from the global `NOW` in `sky/` (AE-05B). The curves themselves are in [`tsl/`](../tsl/README.md). Imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
+**Still to do:** exposure and the light of the horizon in `film.ts` come from the global `NOW` in `tsl/light-now.ts`. The curves themselves are in [`tsl/`](../tsl/README.md).
 
 ## Temporal reconstruction (PRG-13, DEV)
 

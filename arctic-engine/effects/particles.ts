@@ -2,7 +2,7 @@
 import { InstancedBufferGeometry, BufferAttribute, Mesh, type InstancedBufferAttribute, type Texture } from 'three';
 import { NodeMaterial, type Node } from 'three/webgpu';
 import { cameraProjectionMatrix, float, max, positionGeometry, select, texture, varying, vec2, vec3, vec4, viewportSize } from 'three/tsl';
-import { NOW } from '../sky/light.ts';
+import { NOW } from '../tsl/light-now.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
 export type Cloud = Mesh<InstancedBufferGeometry, NodeMaterial>;

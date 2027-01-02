@@ -2,7 +2,7 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { CLEARS, DENSITY, horizon } from '../../../../arctic-engine/picture/film.ts';
 import { openPicture, partsWithout, type Air } from '../../../../arctic-engine/picture/picture.ts';
-import { sunThrough } from '../../../../arctic-engine/sky/drift.ts';
+import { sunThrough } from '../../../../arctic-engine/tsl/cloud-shadows.ts';
 import { NOW } from '../../../../arctic-engine/sky/light.ts';
 import type { GraphicsSettings } from '../../../../arctic-engine/gpu/renderer.ts';
 

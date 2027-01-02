@@ -8,7 +8,7 @@ import { boostPower, speedOf, type Boat } from '../../sim/race.ts';
 import type { SnowCourse } from '../../sim/snow-course.ts';
 import type { Moments } from '../boat.ts';
 import { breathe } from '../../../../../arctic-engine/gpu/breathe.ts';
-import { drift } from '../../../../../arctic-engine/sky/drift.ts';
+import { drift } from '../../../../../arctic-engine/tsl/cloud-shadows.ts';
 import { finished, hazed, shownOf, SUN } from '../../../../../arctic-engine/picture/film.ts';
 import { DAY, NOW, useLight } from '../../../../../arctic-engine/sky/light.ts';
 import type { Models } from '../models.ts';

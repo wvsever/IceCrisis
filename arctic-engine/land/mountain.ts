@@ -5,17 +5,17 @@
 import { Box3, BufferAttribute, BufferGeometry, ClampToEdgeWrapping, DataTexture, Group, LinearFilter, LinearMipmapLinearFilter, Mesh, RepeatWrapping, RGBAFormat, Sphere, Vector3 } from 'three';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node, type WebGPURenderer } from 'three/webgpu';
 import { abs, attribute, cameraPosition, dot, float, length, max, mix, normalize, normalWorldGeometry, output, positionLocal, positionWorld, smoothstep, texture, transformNormalToView, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { sunThrough } from '../sky/drift.ts';
+import { sunThrough } from '../tsl/cloud-shadows.ts';
 import { hidden, horizonLight } from '../tsl/haze.ts';
 import { passOf, shownBy } from '../tsl/last-pass.ts';
 import { clouds } from '../tsl/clouds.ts';
-import { DAY, NOW } from '../sky/light.ts';
+import { DAY, NOW } from '../tsl/light-now.ts';
+import { smooth } from '../core/rolling.ts';
 
 /** Where the sun stands in Ice Race by day. */
 const SUNLIGHT = DAY.sun;
 /** What another game may want otherwise: where the sun stands, how far the ranges are turned around the upright, which way they leave open to the sea, over what angles they begin beside it, how far from the middle anyone comes, and how much thicker or thinner the air is: a game that draws them larger sees them through more of it. */
 export interface Range { sun?: Vector3; turn?: number; open?: number; ends?: readonly [number, number]; wide?: number; air?: number }
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Slopes at the corners of the noise below. */
 const TURN = Float32Array.from({ length: 512 }, (_, n) => (n & 1 ? Math.sin : Math.cos)(((n >> 1) * 2.399963) % 6.283185));
 const corner = (i: number, j: number, s: number, u: number, v: number) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(s, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); const k = ((h >>> 16) & 255) * 2; return TURN[k]! * u + TURN[k + 1]! * v; };

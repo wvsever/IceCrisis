@@ -3,7 +3,7 @@ import { BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipma
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Node } from 'three/webgpu';
 import { abs, attribute, cameraViewMatrix, dot, exp, float, floor, fract, length, max, mix, normalize, normalView, normalWorldGeometry, positionView, positionWorld, sin, smoothstep, texture, varying, vec3, vec4 } from 'three/tsl';
-import { NOW } from '../sky/light.ts';
+import { NOW } from '../tsl/light-now.ts';
 import { chance, gravel } from '../tsl/gravel.ts';
 
 export { gravel };

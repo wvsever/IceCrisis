@@ -98,6 +98,45 @@ class LandscapeTests(unittest.TestCase):
         self.cases = [f"{id}--clear-daylight" for id in ("office-front", "office-west", "office-roof")]
         self.response["resolved"]["casesSha256"] = e.sha(("\n".join(self.cases) + "\n").encode())
 
+    def cycles(self):
+        request = json.loads(self.raw)
+        request["parameters"].update(scene="AF-LANDSCAPE-006", camera="office-front", backend="cycles")
+        self.raw = json.dumps(request).encode()
+        _, digest = e.validate_request(self.raw, "remote-factory/requests/" + request["sessionId"],
+                                       "factory-requests/" + request["requestId"] + ".json")
+        self.response.update(parameters=request["parameters"], requestSha256=digest)
+        case = "office-front--clear-daylight"
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        image = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 960, 540, 8, 2, 0, 0, 0))
+                 + chunk(b"IDAT", zlib.compress(bytes((960 * 3 + 1) * 540))) + chunk(b"IEND", b""))
+        report = dict(sourceCommit=COMMIT, renderer="Blender 4.5.14 Cycles CPU", engine="CYCLES", device="CPU",
+                      sceneId="AF-LANDSCAPE-006", sceneRevision="r-" + "1" * 32, packageManifestSha256="a" * 64,
+                      quality="preview", metered=False, settings=dict(size=[960, 540], samples=48, seed=1,
+                      threads="all", clay=False, denoiser="OpenImageDenoise"),
+                      cases=[dict(caseId=case, image=case + ".png", sha256=e.sha(image))])
+        def archive(target):
+            with zipfile.ZipFile(target, "w") as z:
+                z.writestr("renders.json", json.dumps(report))
+                z.writestr(case + ".png", image)
+        self.archive = archive
+        return report
+
+    def test_cycles_preview_receipt(self):
+        self.cycles()
+        summary, artifacts = self.verify()
+        self.assertEqual(summary["backends"], ["cycles"])
+        self.assertEqual(summary["pictures"][0]["width"], 960)
+        e.validate_response({**self.response, "status": "SUCCEEDED", "evidence": summary, "artifacts": artifacts})
+
+    def test_cycles_wrong_device(self):
+        self.cycles()["device"] = "GPU"
+        self.reject("CAPTURE_INVALID")
+
+    def test_cycles_wrong_commit(self):
+        self.cycles()["sourceCommit"] = "d" * 40
+        self.reject("CAPTURE_INVALID")
+
     def test_batch_receipt(self):
         self.batch()
         summary, artifacts = self.verify()
