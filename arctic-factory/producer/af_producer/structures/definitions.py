@@ -1,6 +1,6 @@
 """Structure definitions: from the YAML files in definitions/ to designs that the generators draw.
 
-    python -m af_producer.structures.definitions list [--asset AF-HOUSE-001] | check | show ID | dependents ID-OR-FILE | generators [NAME]
+    python -m af_producer.structures.definitions list [--asset AF-HOUSE-001] | check [--levels] | show ID | dependents ID-OR-FILE | generators [NAME]
 
 Order of precedence, later wins: defaults of the generator, then for each definition from the base down its style and its own
 values, then the sampled fields of a variant. Mappings merge, everything else is replaced. docs/structure-definitions.md has the rules.
@@ -14,8 +14,10 @@ import json
 import math
 import sys
 from pathlib import Path
+import numpy as np
 from . import design as d
 from .families import PALETTE
+from .kit import LEVELS, Kit, _samples
 from .surfaces import INDEX
 from ..yaml_safe import DefinitionError, load
 
@@ -28,6 +30,7 @@ from af_contracts.errors import ContractError  # noqa: E402
 ROOT = FACTORY / "definitions"                                  # not written as one path, or every cached part would depend on every file
 LONGEST_CHAIN, MOST_COMPONENTS, ATTEMPTS = 8, 2000, 50
 LAYER = ("parameters", "materials", "components", "changes")
+LOOSE = (INDEX["snow"], INDEX["ice"])                       # drifts and icicles may end elsewhere at another level of detail
 BUILT_IN = ("group", "structure")
 
 
@@ -330,13 +333,19 @@ class Library:
             value, number = self._draw(spec, (variants["seed"], label, path, index, attempt), f"{where}: variants.fields.{path}")
             head, _, rest = path.partition(".")
             if head == "materials" and rest in g.materials:
+                if number:
+                    raise DefinitionError(f"{where}: variants.fields.{path}: a material takes choices; min and max are for its wear")
                 state["materials"][rest] = value; continue
-            if head == "parameters" and rest:
+            if head == "materials" and rest.rpartition(".")[0] in g.materials:
+                slot, _, last = rest.rpartition("."); old = state["materials"].get(slot, {})
+                target, keys, fields = state["materials"], [slot, last], {slot: d.Group(wear=d.Number(0, 1), tint=d.Colour(), surface=d.Choice(*INDEX))}
+                state["materials"][slot] = {"finish": old} if isinstance(old, str) else old
+            elif head == "parameters" and rest:
                 target, keys, fields = state["parameters"], rest.split("."), g.fields
             elif head == "components" and rest:
                 target, keys, fields = self._component_field(state["components"], rest, g, f"{where}: variants.fields")
             else:
-                raise DefinitionError(f"{where}: variants.fields.{path}: a field is style, materials.SLOT, parameters.NAME or components.ID.SETTING")
+                raise DefinitionError(f"{where}: variants.fields.{path}: a field is style, materials.SLOT, materials.SLOT.wear, parameters.NAME or components.ID.SETTING")
             field = None
             for i, key in enumerate(keys):
                 known = fields.get(key) if isinstance(fields, dict) else fields if key.isdecimal() else None
@@ -489,6 +498,31 @@ def digest(design):
     return canonical.sha256_hex(canonical.serialize(design.record))
 
 
+def levels(design, seed=11):
+    """What is wrong with the levels of detail of a design: each must be lighter than the one before and keep its outline.
+
+    The outline is where all but 2% of the surface lies at either end, so an aerial or a railing may go. What goes is in the measured error."""
+    boxes, counts, problems = [], [], []
+    for detail in range(LEVELS):
+        k = Kit(seed, detail, design.part); design.draw(k)
+        solid = [c[0][c[6]] for c in k.chunks if c[4][0] not in LOOSE] or [c[0][c[6]] for c in k.chunks]
+        if not solid:
+            return [f"nothing is drawn at level {detail}"]
+        corners = np.concatenate(solid).reshape(-1, 3)
+        if not np.isfinite(corners).all():
+            return [f"level {detail} has points that are not finite"]
+        surface = _samples(corners, np.arange(len(corners)).reshape(-1, 3), 20_000)[0]
+        boxes.append(np.quantile(surface, (.02, .98), axis=0)); counts.append(sum(len(c[6]) for c in k.chunks))
+    if sorted(counts, reverse=True) != counts:
+        problems.append(f"triangles do not go down: {counts}")
+    for detail in range(1, LEVELS):
+        least, share = ((.5, .08), (1.8, .12))[detail - 1]      # the last level is for hundreds of metres, where steps may go
+        off, allowed = np.abs(boxes[detail] - boxes[0]), np.maximum(least, share * np.ptp(boxes[0], 0))
+        if (off > allowed).any():
+            problems.append(f"the outline of level {detail} is {off.max():.2f} m off")
+    return problems
+
+
 @functools.cache
 def library():
     return Library()
@@ -517,7 +551,8 @@ def main(argv=None):
     ap.add_argument("--root", type=Path, default=ROOT)
     todo = ap.add_subparsers(dest="do", required=True)
     todo.add_parser("list", help="every part made from a definition").add_argument("--asset")
-    todo.add_parser("check", help="resolve everything and say what is wrong")
+    check = todo.add_parser("check", help="resolve everything and say what is wrong")
+    check.add_argument("--asset"); check.add_argument("--levels", action="store_true", help="also draw every level of detail and compare them")
     todo.add_parser("show", help="one resolved design as JSON").add_argument("id")
     todo.add_parser("dependents", help="what a definition, style, assembly or file goes into").add_argument("name")
     todo.add_parser("generators", help="what a definition can set, as JSON Schema").add_argument("name", nargs="?")
@@ -544,6 +579,9 @@ def main(argv=None):
                 if a.do != "check":
                     raise
                 print(f"error: {error}", file=sys.stderr); bad += 1; continue
+            if a.do == "check" and a.levels:
+                for problem in levels(x):
+                    print(f"error: {name}: {problem}", file=sys.stderr); bad += 1
             if a.do == "list":
                 print(f"{asset}/{x.part}: {x.title} ({x.id}, {x.generator.name})")
             elif a.do == "dependents" and (a.name in x.sources or lib.file.get(a.name) in x.sources):
@@ -552,7 +590,7 @@ def main(argv=None):
             for name, raw in lib.raw.items():                   # a base that nobody can use is worth knowing
                 if raw["kind"] == "structure":
                     lib.generator(name); lib._state(name)
-            print(f"{len(lib.made())} parts from {len(set(lib.file.values()))} files, {bad} refused")
+            print(f"{len(lib.made(a.asset))} parts, {len(set(lib.file.values()))} files, {bad} problems")
         return bool(bad)
     except DefinitionError as error:
         print(f"error: {error}", file=sys.stderr)

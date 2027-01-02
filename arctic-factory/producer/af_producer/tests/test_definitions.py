@@ -2,13 +2,14 @@
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest import mock
 import numpy as np
 from af_producer import cache
-from af_producer.structures import definitions as defs, design as d, parts as made
+from af_producer.structures import build as b, definitions as defs, design as d, parts as made
 from af_producer.structures.kit import Kit, Part
-from af_producer.structures.assets import MODULES, parts_of
+from af_producer.structures.assets import DEFINED, MODULES, parts_of
 from af_producer.yaml_safe import DefinitionError, load
 
 BASE = """
@@ -185,10 +186,17 @@ variants:
 
     def test_what_is_refused(self):
         for old, new, message in (("max: 40", "max: 400", "greater than 80"), ("roof.pitch", "roof.angle", "no 'angle'"), ("lamp.present", "crane.present", "no component"),
-                                  ("{min: 1, max: 3}", "{min: 1, max: 2.5}", "whole numbers"), ("{min: 20, max: 40}", "{min: 40, max: 20}", "min is above"),
+                                  ("{min: 1, max: 3}", "{min: 1, max: 2.5}", "whole numbers"), ("{choices: [{tint: red}, {tint: blue}]}", "{min: 0, max: 1}", "takes choices"), ("{min: 20, max: 40}", "{min: 40, max: 20}", "min is above"),
                                   ("extends: pier", "extends: pier\nexact: true", "never randomized"), ("lamp.position.0: {min: -30, max: 30}", "bollard.position.0: {min: 90, max: 95}", "no fitting variant")):
             with self.subTest(new):
                 self.refused(message, pier=BASE, many=self.SET.replace(old, new))
+
+    def test_one_property_of_a_material(self):
+        lib = self.library(pier=BASE, many="id: worn\nextends: pier\nmaterials: {steel: old}\nvariants: {count: 5, seed: 1, fields: {materials.steel.wear: {min: 0.5, max: 0.9}, materials.deck.wear: {choices: [0.7]}}}",
+                           finishes="kind: finishes\nid: f\nfinishes: {old: {surface: metal, tint: grey}}")
+        made = [lib.resolve(i).materials for i in lib.sets["worn"]]
+        self.assertEqual({(m.steel.surface, m.steel.tint) for m in made}, {("metal", (.44, .46, .48))}); self.assertGreater(len({m.steel.wear for m in made}), 3)
+        self.assertEqual({m.deck for m in made}, {("timber", (.56, .11, .08), .7)})
 
     def test_collection(self):
         lib = self.library(pier=BASE, many=self.SET, all="""
@@ -217,6 +225,14 @@ class PartTest(Case):
         for detail in range(3):
             k = Kit(1, detail, "pier"); part.make(k); p = np.concatenate([c[0] for c in k.chunks]); boxes.append([p.min(0), p.max(0)])
         np.testing.assert_allclose(boxes[1], boxes[0]); np.testing.assert_allclose(boxes[2], boxes[0])
+
+    def test_levels_that_differ_are_found(self):
+        x = self.library(pier=BASE).resolve("pier"); self.assertEqual(defs.levels(x), [])
+        def shrinks(k, parameters, components, materials):
+            for _ in range(1 + 60 * k.detail):
+                k.box((0, 0, 0), (20 - 6 * k.detail, 2, 4), "timber")
+        problems = defs.levels(replace(x, generator=replace(x.generator, make=shrinks)))
+        self.assertRegex(problems[0], "triangles do not go down"); self.assertRegex(problems[1], "outline of level 1 is 3.0")
 
     def test_cache_key_follows_the_design_and_not_the_file(self):
         def key(text, **other):
@@ -248,6 +264,24 @@ class RepositoryTest(unittest.TestCase):
         for name, asset in defs.library().made().items():
             with self.subTest(name):
                 x = defs.library().resolve(name); self.assertIn(asset, MODULES); self.assertIn(x.part, {p.name for p in parts_of(asset)})
+
+    def test_levels_of_detail(self):
+        """The first and last member of every set, and everything else made from definitions."""
+        lib = defs.library(); within = {i for name, members in lib.sets.items() if "variants" in lib.raw[name] or lib.raw[name]["kind"] == "collection" for i in members[1:-1]}
+        for name in lib.made():
+            if name not in within:
+                with self.subTest(name):
+                    self.assertEqual(defs.levels(lib.resolve(name)), [])
+
+    def test_assets_of_definitions_build_and_say_so(self):
+        wanted = {asset: [p.name for p in parts_of(asset)[:2]] for asset in DEFINED}; wanted = {a: names for a, names in wanted.items() if names}
+        with tempfile.TemporaryDirectory() as out:
+            info = b.build("fixture", out=out, assets=tuple(wanted), parts=[n for names in wanted.values() for n in names])
+        for asset, names in wanted.items():
+            self.assertEqual([p["part"] for p in info[asset]["parts"]], sorted(names))
+            for part in info[asset]["parts"]:
+                said = part["definition"]; self.assertEqual(said["sha256"], defs.digest(defs.resolve(said["id"]))); self.assertTrue(said["sources"])
+                self.assertLess(part["bounds"][0][1], -.8)
 
     def test_code_does_not_depend_on_all_definitions(self):
         names = {p.name for m in {m for m in MODULES.values()} for p in cache.sources("structures.parts", f"structures.{m}")}

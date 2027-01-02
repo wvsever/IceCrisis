@@ -85,7 +85,8 @@ Cycles on the CPU draws the same package as [the viewer](../runtime/README.md), 
 ```
 python -m af_producer.structures --profile fixture|full --out DIR [--asset AF-SHIP-001] [--part trawler]
 python -m af_producer.structures.textures --profile fixture|full --out DIR
-python -m unittest af_producer.tests.test_structures af_producer.tests.test_items
+python -m unittest af_producer.tests.test_structures af_producer.tests.test_items af_producer.tests.test_definitions
+python -m af_producer.structures.definitions list | check [--levels] | show ID | dependents ID | generators
 python -m af_producer.structures.items [--use racing] [--family boulder] [--families]
 python ../scenes/preview_structures.py --out DIR --part trawler [--views front34,near] [--light golden-hour]
 python ../scenes/preview_structures.py --out DIR --part AF-COURSE-001 --together 8
@@ -105,6 +106,9 @@ blender -b --python-exit-code 1 -P af_producer/structures/blender_parts.py -- --
 | `structures/spruce.py` | `spruce_tree`: trunk, whorls of boughs, needle shoots and the snow lying on them, for every spruce |
 | `structures/blender_parts.py` | Path-traces single parts, or the structures of a layout, with Blender on the CPU |
 | `structures/rocks.py`, `icework.py`, `plants.py`, `camp.py`, `course.py`, `ruins.py`, `station.py`, `roads.py` | The families by theme |
+| `structures/definitions.py`, `design.py`, `yaml_safe.py` | [YAML definitions](../docs/structure-definitions.md): reading and resolving them; what a generator declares and receives |
+| `structures/generators/`, `components/` | Generators of definitions, one module a family, and components that several of them draw |
+| `structures/defined.py` | Assets that definitions alone fill |
 | `structures/shapes.py` | Broken rock, and uneven tubes for arches and trunks |
 | `structures/broken.py` | Ice pieces and boulders as solids that break along planes, with all levels from one surface |
 | `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |
