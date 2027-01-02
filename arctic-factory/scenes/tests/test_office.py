@@ -13,6 +13,7 @@ from af_producer.structures import landmark  # noqa: E402
 
 LAYOUT = json.loads((FACTORY / "scenes" / "AF-LANDSCAPE-006.layout.json").read_text(encoding="utf-8"))
 RULES = FACTORY.parent / "games" / "charge-rage" / "src" / "sim"
+HQ = landmark.headquarters()
 
 
 def numbers(name, file="yard.ts"):
@@ -32,7 +33,7 @@ class Office(unittest.TestCase):
         camera = next(c for c in LAYOUT["cameras"] if c["id"] == "office-gable")
         # Previous position x=65 pointed directly through young-spruce-4 at x=61.
         # Keep the shot on the gable-facing side but inside this foreground tree.
-        self.assertGreater(camera["position"][0], self.parts["office"]["x"] + landmark.GABLE)
+        self.assertGreater(camera["position"][0], self.parts["office"]["x"] + HQ.gable)
         self.assertLess(camera["position"][0], self.parts["young-spruce-4"]["x"] - 2)
         self.assertLess(camera["target"][0], camera["position"][0])
 
@@ -53,14 +54,14 @@ class Office(unittest.TestCase):
             self.assertGreater(np.linalg.norm(np.subtract(c["position"], c["target"])), 1)
             self.assertGreater(c["near"], 0)
             self.assertGreater(c["far"], c["near"])
-        self.assertLess(cameras["office-west"]["position"][0], x - landmark.HALF)
-        self.assertGreater(cameras["office-roof"]["position"][1], y + landmark.RIDGE)
+        self.assertLess(cameras["office-west"]["position"][0], x - HQ.half)
+        self.assertGreater(cameras["office-roof"]["position"][1], y + HQ.ridge)
         self.assertGreater(cameras["office-entry"]["position"][0], x + 1)
-        self.assertGreater(cameras["office-entry"]["target"][2], z + landmark.BACK)
-        self.assertLess(cameras["office-basement"]["position"][2], z - landmark.BACK)
-        self.assertLess(cameras["office-basement"]["target"][1], y + landmark.FOOT)
-        self.assertGreater(cameras["office-garage"]["position"][0], x + landmark.HALF)
-        self.assertAlmostEqual(cameras["office-garage"]["target"][2], z + landmark.LANE["z"])
+        self.assertGreater(cameras["office-entry"]["target"][2], z + HQ.back)
+        self.assertLess(cameras["office-basement"]["position"][2], z - HQ.back)
+        self.assertLess(cameras["office-basement"]["target"][1], y + HQ.foot)
+        self.assertGreater(cameras["office-garage"]["position"][0], x + HQ.half)
+        self.assertAlmostEqual(cameras["office-garage"]["target"][2], z + HQ.drive.z)
 
     def test_spruce_variants_are_registered_and_reused(self):
         trees = [p for p in self.parts.values()
@@ -81,25 +82,25 @@ class Office(unittest.TestCase):
         self.assertNotIn(f"charger-{len(rows) + 1}", self.parts)
 
     def test_drive(self):
-        drive, lane = numbers("DRIVE"), landmark.LANE
-        self.assertAlmostEqual(drive["z"], self.office + lane["z"])
-        self.assertAlmostEqual(drive["end"], self.office + lane["end"])
+        drive, lane = numbers("DRIVE"), HQ.drive
+        self.assertAlmostEqual(drive["z"], self.office + lane.z)
+        self.assertAlmostEqual(drive["end"], self.office + lane.end)
         for name in ("half", "x", "r"):
-            self.assertAlmostEqual(drive[name], lane[name])
-        self.assertEqual(drive["door"], landmark.HALF)
+            self.assertAlmostEqual(drive[name], getattr(lane, {"half": "half", "x": "turn", "r": "radius"}[name]))
+        self.assertEqual(drive["door"], HQ.half)
         # A quarter of a turn, out at right angles to the door, and down all the way.
-        start, end = np.array(landmark.lane(0.0)), np.array(landmark.lane(landmark.LONG))
-        self.assertAlmostEqual(float(end[0] - start[0]), landmark.TURN + lane["r"])
-        self.assertAlmostEqual(float(start[1] - end[1]), lane["r"])
-        self.assertAlmostEqual(float(landmark.lane_height(0.0)), -drive["deep"], places=2)
+        start, end = np.array(HQ.drive.at(0.0)), np.array(HQ.drive.at(HQ.drive.long))
+        self.assertAlmostEqual(float(end[0] - start[0]), lane.straight + lane.radius)
+        self.assertAlmostEqual(float(start[1] - end[1]), lane.radius)
+        self.assertAlmostEqual(float(HQ.drive.height(0.0)), -drive["deep"], places=2)
 
     def test_terrace(self):
         text = (RULES / "yard.ts").read_text(encoding="utf-8")
         x, up, z = map(float, re.search(r"EGG = \[(-?[\d.]+), LEVEL \+ ([\d.]+), ([\d.]+)\]", text).groups())
-        self.assertAlmostEqual(x, landmark.EGG[0]); self.assertAlmostEqual(z, self.office + landmark.EGG[1]); self.assertAlmostEqual(up, landmark.TERRACE)
-        for name, place in (("TABLE", landmark.TABLE), ("CRATE", landmark.CRATES)):
+        self.assertAlmostEqual(x, HQ.components["cooker"].position[0]); self.assertAlmostEqual(z, self.office + HQ.components["cooker"].position[2]); self.assertAlmostEqual(up, HQ.terrace)
+        for name, place in (("TABLE", HQ.components["table"].position), ("CRATE", HQ.components["crates"].position)):
             at = numbers(name, "meal.ts")
-            self.assertAlmostEqual(at["x"], place[0]); self.assertAlmostEqual(at["z"], self.office + place[1])
+            self.assertAlmostEqual(at["x"], place[0]); self.assertAlmostEqual(at["z"], self.office + place[2])
 
 
 if __name__ == "__main__":
