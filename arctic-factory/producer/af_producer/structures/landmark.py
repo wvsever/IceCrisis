@@ -151,11 +151,12 @@ def charger_broken(k):
 
 
 # ---- round the car park --------------------------------------------------------------------------------------------------
-def _bars(k, length, h=1.62, first=.06):
-    """Upright bars with spear tips between two rails, from x = 0 to `length`."""
+def _bars(k, length, h=1.62, first=.06, rails=True):
+    """Upright bars with spear tips, optionally with their standard horizontal rails."""
     d = k.detail
-    for y in (.16, h - .24):
-        k.box((length / 2, y, 0), (length, .05, .04), "painted-steel", GREY, .25)
+    if rails:
+        for y in (.16, h - .24):
+            k.box((length / 2, y, 0), (length, .05, .04), "painted-steel", GREY, .25)
     step = (.135, .27, .54)[d]; n = int(round(length / step))
     for i in range(n):
         x = first + (length - first * 2) * i / max(1, n - 1); wide = (.022, .03, .05)[d]; k.box((x, h / 2 + .02, 0), (wide, h - .10, wide), "painted-steel", GREY, .25, skip="-y" if d == 0 else "-y+y")
@@ -198,7 +199,7 @@ def _sliding_gate_leaf(k):
     """Six-metre tracked steel leaf, separate from the stationary posts."""
     d = k.detail
     k.box((3, .13, 0), (6, .15, .09), "painted-steel", GATE_FRAME, .24)
-    _bars(k, 6.0, 1.7)
+    _bars(k, 6.0, 1.7, rails=False)
     for x in (.035, 5.965):
         k.box((x, .825, 0), (.07, 1.44, .07),
               "painted-steel", GATE_FRAME, .24)
