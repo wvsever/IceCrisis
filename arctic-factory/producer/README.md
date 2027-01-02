@@ -62,7 +62,7 @@ Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file
 
 ```
 blender -b --factory-startup -P af_producer/blender_scene.py -- --package PACKAGE --out DIR [--quality preview|inspection|full]
-    [--cases camera:profile,...] [--cameras a,b] [--profiles a,b] [--size 1280x720] [--samples N] [--threads N] [--seed N] [--clay] [--save-blend FILE]
+    [--cases camera:profile,...] [--cameras a,b] [--profiles a,b] [--size 1280x720] [--samples N] [--threads N] [--seed N] [--clay] [--meter] [--save-blend FILE]
 ```
 
 Cycles on the CPU draws the same package as [the viewer](../runtime/README.md), with the same cameras, sun, exposure and AgX, always at the finest level of detail. It checks every file against its descriptor and needs no graphics card or network. `renders.json` holds the settings, seconds per picture, peak memory and hashes.
@@ -74,6 +74,7 @@ Cycles on the CPU draws the same package as [the viewer](../runtime/README.md), 
 | `scene_light.py` | A lighting profile in numbers; repeats the recipes of `runtime/src/lighting.js`, which a test compares |
 
 - **Differences from the viewer:** the clear and golden skies are Blender's model of scattering in air, scaled to the same light on level ground, so colours near a low sun differ. Occlusion maps are not used, because the light itself is traced. Weathering of structures is simpler: no runs, rust or tide marks, and no rooms behind windows.
+- **Exposure:** fixed by the lighting profile, so that pictures can be compared. With `--meter` the camera measures each view first and brightens a shaded one, or darkens a bright one, part of the way; `renders.json` names the stops.
 - **Not in it:** caustics, snow sparkle, and light scattered inside a volume. Haze is a tint by distance.
 - **Measured** on 4 CPUs with other work running: the fjord loads in 6 s and takes 60 to 105 s a picture at 640x360 and 24 samples; the office 25 to 33 s. The `full` profile has not been timed.
 

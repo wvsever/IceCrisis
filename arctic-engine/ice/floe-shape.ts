@@ -111,11 +111,13 @@ export function floeGeometry(f: Floe): BufferGeometry[] {
   // In some stretches the side has broken roughly, in others it is smooth, and its breaks run down at a slant, here one way and there the other.
   const lean = rim.map((e) => Math.round(3 * value(e.s * 0.29, off, 23) - 1.5)), chip = (k: number, r: number) => rim[(k + lean[k]! * r + 9 * n) % n]!.piece;
   const broken = rim.map((e) => 0.15 + 1.1 * smooth(0.3, 0.7, value(e.s * 0.37, off, 21))), slant = rim.map((e) => smooth(0.4, 0.9, e.room) * (0.34 * (value(e.s * 0.23, off, 22) - 0.5) + 0.14 * (hash(off + e.piece * 4.9) - 0.5)));
+  // At the water the sea has eaten small bays into the foot, with tongues of ice left between them. Over a bay the side hangs out a little. Only inwards: a bear stands on the top, which stays as it is.
+  const bay = rim.map((e) => Math.min(1, f.r / 3) * (0.24 * smooth(0.4, 0.72, value(e.s * 0.62, off, 31)) + 0.22 * smooth(0.3, 0.8, value(e.s * 1.45, off, 32)) + 0.08 * hash(off + e.piece * 6.1))), eaten = [0, 0, 0.1, 0.65, 1, 1, 0.5];
   for (const [r, [height, back, rough, thin]] of side.entries()) for (let k = 0; k <= n; k++) {
     const e = rim[k % n]!, x0 = e.x - e.nx * e.worn, z0 = e.z - e.nz * e.worn;
     if (r === 0) { b.point(x0, tall(x0, z0) - 0.05 - hash(off + (k % n) * 5.1) ** 3 * 0.09, z0, (k === n ? around + e.s : e.s) * fit, height, 0, thin); down[k] = height; before[k] = e.worn; continue; }
     // Broken above; below, the sea has worn it round. Near the foot the ice reaches out again to where the rules end.
-    const o = (r < 4 ? e.worn : r === 4 ? e.worn * 0.35 : 0) + back + rough * (r < 3 ? 0.45 * hash(off + chip(k % n, r) * 3.7 + r * 11) * broken[k % n]! + 0.55 * value(e.s * 1.4, off, r) : value(e.s * 1.2, off, r)), up = height + (r < 2 ? (hash(off + chip(k % n, r) * 1.9 + r * 17) - 0.5) * 0.07 * broken[k % n]! : r < 5 ? (value(e.s * 0.8, off, r + 9) - 0.5) * 0.07 : 0);
+    const o = (r < 4 ? e.worn : r === 4 ? e.worn * 0.35 : 0) + back + rough * (r < 3 ? 0.45 * hash(off + chip(k % n, r) * 3.7 + r * 11) * broken[k % n]! + 0.55 * value(e.s * 1.4, off, r) : value(e.s * 1.2, off, r)) + bay[k % n]! * eaten[r]!, up = height + (r < 2 ? (hash(off + chip(k % n, r) * 1.9 + r * 17) - 0.5) * 0.07 * broken[k % n]! : r < 5 ? (value(e.s * 0.8, off, r + 9) - 0.5) * 0.07 : 0);
     // Along the side, and not at all near its corners, where it would leave the outline.
     const along = slant[k % n]! * Math.min(1, (TOP - up) / 0.35);
     down[k]! -= Math.hypot(3 * (before[k]! - o), high[k]! - up); before[k] = o; high[k] = up;

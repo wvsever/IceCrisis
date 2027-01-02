@@ -143,6 +143,7 @@ def review(a) -> dict:
         return {case: cache.key("picture", ["blender_scene"] if renderer == "cycles" else [], renderer=renderer, tool=tool, size=a.size,
                                 camera=camera, light=light, looks=looks) for case, camera, light in cases}
     renderers, pictures, seconds = a.renderers.split(","), {}, {"build": built["totalSeconds"] if built else 0}
+    inputs = {case: (camera, light) for case, camera, light in cases}
 
     def photograph(renderer):
         start, folder = time.perf_counter(), out / renderer
@@ -156,6 +157,7 @@ def review(a) -> dict:
                     (out / f".{renderer}" / name).rename(folder / name)
             shutil.rmtree(out / f".{renderer}")
         pictures[renderer] = [{"renderer": renderer, "case": case, "image": f"{renderer}/{names(case)[0]}", "key": key, "reused": case in kept}
+                              | {"camera": inputs[case][0], "lighting": inputs[case][1]}
                               for case, key in wanted[renderer].items()]
         seconds[renderer] = round(time.perf_counter() - start, 1)
         print(f"{renderer:<11}{seconds[renderer]:>8.2f} s  {len(missing)} drawn, {len(kept)} from the cache", flush=True)

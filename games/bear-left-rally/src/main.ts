@@ -145,7 +145,7 @@ function once(given: Keys) {
   if (phase === 'run' && run.finish === null) given = tape.add(given);
   before = pose(run.car); const was = { splits: run.splits.length, resets: run.resets, finish: run.finish }; if (film) film.copy.step(); else step(stage, run, given); if (phase === 'run') { tell(was); haunted(); } jolt = Math.max(jolt, run.car.hit > 2 ? run.car.hit : 0); bang = Math.max(bang, run.car.bang); if (phase === 'run' && run.car.bang > 1.5) sound.blow('gate', run.car.bang);
   if (run.wet === 1) { world?.plunged(run.car); if (phase === 'run') sound.plunge(); }
-  const { blow } = run; if (blow) { world?.struck(blow, run.car); if (phase === 'run' && blow.hard >= SOFT) sound.blow(blow.body.kind, blow.hard); knock = Math.max(knock, blow.hard); }
+  if (run.car.bang > 1.5) world?.car.struck(null, run.car); const { blow } = run; if (blow) { world?.struck(blow, run.car); if (phase === 'run' && blow.hard >= SOFT) sound.blow(blow.body.kind, blow.hard); knock = Math.max(knock, blow.hard); }
 }
 /** The ghost goes one step on, and the clock says how far it is away. */
 function haunted() {
@@ -204,7 +204,7 @@ function frame(now: number) {
 
 async function open() {
   const car = Promise.all([modelReader()('models/rally-car.glb'), MeshoptSimplifier.ready]); car.catch(() => {});
-  const off = (part: string) => debug && query.get(part) === '0', g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { parts: partsWithout(off), fine: debug && query.has('fine') }) });
+  const off = (part: string) => debug && query.get(part) === '0', g = graphics = await openGraphics(get<HTMLCanvasElement>('view'), requested, avoid, { smooth: false, opened: (r) => openPicture(r, { over: !off('over'), parts: partsWithout(off), fine: debug && query.has('fine') }) });
   void g.lost.then((why) => lost(why)); g.faults((what) => { console.error(what); }); resize();
   const w = await World.open(g.renderer, stage, camera, light, (await car)[0], openLand, note); if (failure) return; world = w; get('development').hidden = !w.landscape; draw(0, 1); note(''); showSpeed(); get<HTMLButtonElement>('measure').disabled = !device(); get<HTMLButtonElement>('start').disabled = false; get('start').textContent = 'Start the stage';
 }
@@ -223,5 +223,6 @@ if (debug) Object.assign(window, { rally: {
   /** Puts the car on the road at `s`, at a speed in metres a second, in a run that has begun. */ put(s: number, speed = 0) { put(s, speed); run.tick = Math.max(1, run.tick); calls.reset(); chase.jump(); big(''); told = 0; }, measure,
   /** Full gas so many metres beside the road at `s`, for the speed in deep snow. Below zero the car is held in one place meanwhile. */ beside(s: number, off: number) { put(s, off > 0 ? 14 : 0); run.tick = 1; told = 0; const c = run.car, a = Math.sin(c.yaw), b = Math.cos(c.yaw), by = Math.abs(off); c.x -= b * by; c.z += a * by; c.y = stage.ground.height(c.x, c.z) + RALLY_CAR.high; before = pose(c); chase.jump(); beside = { held: off < 0 }; },
   /** A look from any place to another one, after the sea has gone on for so long. */ from(at: [number, number, number], to: [number, number, number], seconds = 0, fov = 40) { camera.fov = fov; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0); camera.position.set(...at); camera.lookAt(...to); for (let t = 0; t < seconds; t += 1 / 30) { time += 1 / 30; world!.update(time, 1 / 30, camera, focus, innerHeight); world!.draw(camera, false); } world!.update(time, 0, camera, focus, innerHeight); world!.draw(camera); },
+  /** A blow on the car at a place of it, to its left and its front, only to be seen. */ hurt(left: number, front: number, hard: number) { const { car } = run, s = Math.sin(car.yaw), c = Math.cos(car.yaw); car.harm.body = Math.max(car.harm.body, 0.2); world!.car.struck({ hard, x: car.x + c * left + s * front, z: car.z - s * left + c * front }, car); },
   /** Another look at the car: metres from it, to its front, its right and up. */ look(front: number, right: number, up: number, fov = 40) { const { car } = run, s = Math.sin(car.yaw), c = Math.cos(car.yaw); camera.fov = fov; camera.updateProjectionMatrix(); camera.up.set(0, 1, 0); camera.position.set(car.x + s * front - c * right, car.y + up, car.z + c * front + s * right); camera.lookAt(car.x, car.y + 0.1, car.z); focus.set(car.x, car.y, car.z); world!.update(time, 0, camera, focus, innerHeight); world!.draw(camera); },
 } });

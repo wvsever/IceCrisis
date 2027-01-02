@@ -20,6 +20,10 @@ const VIEWS = {
   car: () => { rally.put(520, 18); rally.drive(50); rally.look(4.2, 2.4, 0.5); },
   // The bear behind the wheel, in a turn.
   driver: () => { rally.put(520, 14); rally.drive(50); rally.drive(14, { given: { gas: 0.6, wheel: 1 } }); rally.look(1.7, -2.1, 0.75); },
+  face: () => { rally.put(520, 14); rally.drive(50); rally.look(1.35, 2.3, 0.85); },
+  // Paint, shut lines and handle of a door, and the lamps.
+  door: () => { rally.put(520, 14); rally.drive(50); rally.look(2.3, 0.1, 0.5); },
+  lamps: () => { rally.put(520, 14); rally.drive(50); rally.look(0.9, 3.1, 0.6); },
   tail: () => { rally.put(1400, 24); rally.drive(90); rally.look(-4.4, -2.2, 0.9); },
   tracks: () => { rally.put(1960, 15); rally.drive(90); rally.look(-9, 3.4, 2.4); },
   cabin: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'cabin'); rally.put(b ? b.s - 34 : 600, 8); rally.drive(20); },
@@ -29,6 +33,11 @@ const VIEWS = {
   // Heaps of ice behind a bend, a car that runs over the signs into one, and one that lies on its roof.
   heap: () => { const b = rally.stage.solid.all.find((o) => (o.kind === 'ice' || o.kind === 'rock') && o.s > 1000 && Math.abs(o.side) < 11); rally.put(b.s - 26, 16); rally.drive(20); },
   crash: () => { const b = rally.stage.solid.all.find((o) => (o.kind === 'ice' || o.kind === 'rock') && o.s > 1000 && Math.abs(o.side) < 11), c = rally.run.car; rally.put(b.s - 5, 0); const x = b.x - c.x, z = b.z - c.z, l = Math.hypot(x, z); Object.assign(c, { yaw: Math.atan2(x, z), vx: (x / l) * 15, vz: (z / l) * 15 }); rally.drive(50, { given: { gas: 1 } }); },
+  // What a hit leaves on the car: the nose into a heap of ice, seen from before it, and then from the side and behind.
+  broken: () => { rally.put(520, 14); rally.drive(50); rally.hurt(0.6, 1.9, 11); rally.hurt(-0.8, -0.1, 7); rally.hurt(0.5, -1.86, 9); rally.look(4.2, 2.4, 0.5); },
+  nose: () => rally.look(3.4, -1.3, 0.35),
+  flank: () => rally.look(0.4, 4, 0.6),
+  stern: () => rally.look(-4, -1.6, 0.5),
   roof: () => { rally.put(700, 14); Object.assign(rally.run.car, { wr: 6, vy: 3 }); rally.drive(110, { given: {} }); rally.look(5, 3.4, 1.4); },
   // The ghost is a little braver, so it is ahead after some seconds. The film shows the same run from beside the road.
   ghost: () => { rally.rival(0.74); rally.drive(182 + 560, { brave: 0.5, every: 30 }); },

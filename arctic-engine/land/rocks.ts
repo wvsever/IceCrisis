@@ -2,7 +2,7 @@
 import { BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, Matrix4, Quaternion, RepeatWrapping, RGBAFormat, Vector3, type Texture } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Node } from 'three/webgpu';
-import { abs, attribute, cameraViewMatrix, dot, exp, floor, fract, length, max, mix, normalize, normalView, normalWorldGeometry, positionView, positionWorld, sin, smoothstep, texture, varying, vec3, vec4 } from 'three/tsl';
+import { abs, attribute, cameraViewMatrix, dot, exp, float, floor, fract, length, max, mix, normalize, normalView, normalWorldGeometry, positionView, positionWorld, sin, smoothstep, texture, varying, vec3, vec4 } from 'three/tsl';
 import { NOW } from '../sky/light.ts';
 import { chance, gravel } from '../tsl/gravel.ts';
 
@@ -11,7 +11,7 @@ export { gravel };
 type Vec3 = Node<'vec3'>; type Float = Node<'float'>;
 
 /**
- * A seamless picture of a rock face, up is up: RG how it slopes, B how far a place stands out, A light and dark grain that runs along the beds.
+ * A seamless picture of a rock face, up is up: RG how it slopes, B how far a place stands out, A how light the stone is: each broken face has its own shade, with dark cracks between them and a fine grain.
  * Rock breaks into flat faces that meet in edges, and not into tiles with gaps: each spot shows whichever of the faces around it lies furthest out.
  */
 function facePicture(size = 256): Texture {
@@ -33,6 +33,8 @@ function facePicture(size = 256): Texture {
     return out;
   };
   const blank = () => new Float32Array(size * size), high = blank(), grain = blank();
+  /** How far the face that was found last stands out over the next one, which is nothing where two meet, and its shade. */
+  let gap = 0, shade = 0;
   /** Broken faces, `nx` by `ny` of them in the picture. */
   const chips = (nx: number, ny: number, s: number) => {
     // Where each lies, how far out, and how it leans: worked out as a plane once, for all places that look at it.
@@ -40,11 +42,11 @@ function facePicture(size = 256): Texture {
     for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) of.set([chance(a, b, s), chance(a, b, s + 1), chance(a, b, s + 2) * 0.75, (chance(a, b, s + 3) - 0.5) * 1.5, (chance(a, b, s + 4) - 0.62) * 1.7], (b * nx + a) * 5);
     const column = Int32Array.from({ length: nx * 3 }, (_, k) => (k % nx) * 5), line = Int32Array.from({ length: ny * 3 }, (_, l) => (l % ny) * nx * 5);
     return (u: number, v: number) => {
-      const x = u * nx, y = v * ny, i = Math.floor(x), j = Math.floor(y); let most = -9;
+      const x = u * nx, y = v * ny, i = Math.floor(x), j = Math.floor(y); let most = -9, next = -9, who = 0;
       for (let l = j - 1; l <= j + 1; l++) for (let k = i - 1, m = line[l]!; k <= i + 1; k++) {
-        const n = m + column[k]!, dx = x - k - of[n]!, dy = y - l - of[n + 1]!, h = of[n + 2]! + dx * of[n + 3]! + dy * of[n + 4]! - 0.42 * (dx * dx + dy * dy); if (h > most) most = h;
+        const n = m + column[k]!, dx = x - k - of[n]!, dy = y - l - of[n + 1]!, h = of[n + 2]! + dx * of[n + 3]! + dy * of[n + 4]! - 0.42 * (dx * dx + dy * dy); if (h > most) { next = most; most = h; who = n; } else if (h > next) next = h;
       }
-      return most;
+      gap = most - next; shade = of[who + 2]! / 0.75 * 0.6 + of[who]! * 0.4; return most;
     };
   };
   const WX = spread(net(13, 13, 2), 0.5, spread(net(5, 5, 1), 1, blank())), WY = spread(net(17, 17, 4), 0.4, spread(net(4, 6, 3), 1, blank())), FINE = spread(net(85, 110, 7), 0.3, spread(net(32, 48, 6), 0.5, blank()));
@@ -52,8 +54,10 @@ function facePicture(size = 256): Texture {
   // By rows: a browser soon makes a small function fast that is called often, but not a long loop that runs once.
   const row = (y: number) => { for (let x = 0, n = y * size; x < size; x++, n++) {
     const u = x / size, v = y / size, wx = WX[n]!, wy = WY[n]!, pu = u + wx * 0.05 + 1, pv = v + wy * 0.055 + 1, fine = FINE[n]!, vein = pv * 9 + wx * 0.3;
-    high[n] = large(pu, pv) * 0.42 + small(pu + wy * 0.04, pv + wx * 0.05) * 0.22 + fine * 0.085;
-    grain[n] = 0.36 * read(wide, (u + 1) * 5, vein + 9) + 0.34 * read(narrow, (u + 1) * 7, vein * 3 + 27) + 0.36 * fine;
+    const wideFace = large(pu, pv), wideGap = gap, wideShade = shade, face = small(pu + wy * 0.04, pv + wx * 0.05), crack = Math.max(0, 1 - wideGap / 0.04) * 0.8 + Math.max(0, 1 - gap / 0.05) * 0.65;
+    high[n] = wideFace * 0.42 + face * 0.22 + fine * 0.085;
+    const cloud = 0.5 * read(wide, (u + 1) * 5, vein + 9) + 0.5 * read(narrow, (u + 1) * 7, vein * 3 + 27);
+    grain[n] = 0.575 + (cloud - 0.5) * 0.3 + (wideShade - 0.5) * 0.16 + (shade - 0.5) * 0.3 + (fine - 0.4) * 0.3 + (chance(x, y, 40) - 0.5) * 0.24 - Math.min(1, crack) * 0.3;
   } };
   for (let y = 0; y < size; y++) row(y);
   const data = new Uint8Array(size * size * 4), slope = size * 11, byte = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
@@ -61,7 +65,7 @@ function facePicture(size = 256): Texture {
     const above = y + 1 === size ? 0 : n + size, below = y ? n - size : (size - 1) * size;
     for (let x = 0, first = n; x < size; x++, n++) {
       const east = x + 1 === size ? first : n + 1, west = x ? n - 1 : first + size - 1, o = n * 4;
-      data[o] = byte(128 + (high[east]! - high[west]!) * slope); data[o + 1] = byte(128 + (high[above + x]! - high[below + x]!) * slope); data[o + 2] = byte(high[n]! * 380 - 60); data[o + 3] = byte(grain[n]! * 290);
+      data[o] = byte(128 + (high[east]! - high[west]!) * slope); data[o + 1] = byte(128 + (high[above + x]! - high[below + x]!) * slope); data[o + 2] = byte(high[n]! * 380 - 60); data[o + 3] = byte(grain[n]! * 255);
     }
   }
   const t = new DataTexture(data, size, size, RGBAFormat); t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
@@ -69,23 +73,28 @@ function facePicture(size = 256): Texture {
 let face: Texture | null = null;
 export const rockFace = () => face ??= facePicture();
 
+/** The picture is read a little sharper than the size on the screen asks for: cracks are one point wide and would be gone a step earlier. */
+const CRISP = float(-0.6);
+
 /**
  * Broken rock with snow on its ledges: grey and banded like gneiss, or dark and even like basalt with `bands` near zero. It is dark and wet at the sea,
  * and old faces out of reach of the water carry some lichen. Nine samples: the picture at three sizes, each from three sides.
  */
 export function rockSurface(own: { snow: Float; rough: Float; bands: Float; deep: Vec3; light: Vec3 }, columnar = false) {
-  const world = positionWorld, wn = normalize(normalWorldGeometry).toVar(), w2 = wn.mul(wn), w4 = w2.mul(w2).toVar(), w = w4.div(w4.x.add(w4.y).add(w4.z)).toVar(), rock = rockFace();
+  const world = positionWorld, wn = normalize(normalWorldGeometry).toVar(), w2 = wn.mul(wn), w4 = w2.mul(w2), w8 = w4.mul(w4).toVar(), w = w8.div(w8.x.add(w8.y).add(w8.z)).toVar(), rock = rockFace();
   // Rock rises along y in the picture. From above there is no up, so it lies along x.
-  const three = (map: Texture, p: Vec3) => [texture(map, p.zy).toVar(), texture(map, p.xz).toVar(), texture(map, p.xy).toVar()] as const;
+  const three = (map: Texture, p: Vec3) => [texture(map, p.zy).bias(CRISP).toVar(), texture(map, p.xz).bias(CRISP).toVar(), texture(map, p.xy).bias(CRISP).toVar()] as const;
   const all = ([a, b, c]: ReturnType<typeof three>) => a.mul(w.x).add(b.mul(w.y)).add(c.mul(w.z)).toVar();
   const lean = ([a, b, c]: ReturnType<typeof three>) => { const s = (t: Node<'vec4'>) => t.rg.mul(2).sub(1.004), x = s(a), y = s(b), z = s(c); return vec3(0, x.y, x.x).mul(w.x).add(vec3(y.x, 0, y.y).mul(w.y)).add(vec3(z.x, z.y, 0).mul(w.z)); };
   const wide = all(three(rock, world.mul(vec3(0.021, 0.029, 0.021)))).a.toVar(), large = three(rock, world.mul(0.083)), small = three(rock, world.mul(0.37).add(vec3(0.31, 0.17, 0.53))), big = all(large), fine = all(small);
-  const grain = mix(big.a.mul(0.45).add(fine.a.mul(0.55)), big.a, 0.2), high = big.b.mul(0.55).add(fine.b.mul(0.45)).toVar();
+  const grain = big.a.mul(0.66).add(fine.a.mul(0.34)), high = big.b.mul(0.55).add(fine.b.mul(0.45)).toVar();
   // Bands of dark and pale minerals; the colour changes slowly over a face.
-  const tone = wide.sub(0.59).mul(0.6).add(0.5).add(grain.sub(0.59).mul(own.bands.mul(1.25).add(0.5)));
+  const tone = wide.sub(0.59).mul(0.5).add(0.5).add(grain.sub(0.59).mul(own.bands.mul(0.8).add(columnar ? 0.6 : 1.3)));
   // Light of the sky does not get under what leans over, which draws every edge, also where the sun stands behind the viewer.
   const near = exp(length(positionView).mul(-0.009)), broken = lean(large).mul(0.62).add(lean(small).mul(0.55).mul(near)).toVar(), under = broken.y.mul(-0.85).add(0.98).clamp(0.3, 1.25);
-  const plain = mix(own.deep, own.light, smoothstep(0.12, 0.88, tone)).mul(smoothstep(0.05, 0.75, high).mul(0.45).add(0.68)).mul(under).toVar();
+  // Cracks hold no light. They are in the same picture as the shades, as its darkest lines. Columns are apart from each other, so no long crack runs across them.
+  const cracked = (columnar ? float(1) : smoothstep(0.28, 0.5, big.a).mul(0.5).add(0.5)).mul(smoothstep(0.26, 0.48, fine.a).mul(near).mul(0.4).add(near.mul(-0.4)).add(1));
+  const plain = mix(own.deep, own.light, smoothstep(0.12, 0.88, tone)).mul(smoothstep(0.05, 0.75, high).mul(0.25).add(0.8)).mul(under).mul(cracked).toVar();
   let stand: Vec3 = plain;
   if (columnar) {
     // Joints across a column cut it into blocks. Each has its own shade, and only a line of shadow lies between them.
