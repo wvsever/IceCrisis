@@ -150,13 +150,46 @@ def _torus(k, centre, axis, radius, half, tint=BLACK, wear=.35, square=False, si
     k.lathe(list(zip(radius + half * c, half * (1.15 if square else 1) * s)), surface, tint, wear, _lod(k, *sides), centre, axis, crease=50)
 
 
-def _tyre(k, centre, axis, radius=.46, drop=None):
-    """Tyre fender on ropes; `drop` is the height where the ropes are fixed."""
-    _torus(k, centre, axis, radius - .13, .13, (.09, .09, .095), .5, True)
-    if drop and k.detail == 0:
-        c = np.array(centre, float); s = np.cross(axis, (0, 1, 0)) * .13
+def _tyre(k, centre, axis, radius=.46, drop=None, key=""):
+    """Used vehicle tyre, with bead, sidewalls and recessed circumferential tread grooves.
+
+    Preserve the outer diameter and original axial envelope of the dock fender.
+    The mounting ropes stay at their existing attachment height.
+    """
+    if not np.isfinite(radius) or radius <= .13:
+        raise ValueError("invalid fender radius")
+    c = np.asarray(centre, float); f = np.asarray(axis, float)
+    f = f / np.linalg.norm(f)
+    half = .13; axial = half * 1.15; mid = radius - half
+    inner = radius - 2 * half
+    # Trace the section from the inside bead around the back, tread and front.
+    # Grooves are part of the continuous mesh, not floating strips.
+    if k.detail == 0:
+        profile = [(inner, 0), (inner, -.065), (inner + .035, -.095),
+                   (mid - .025, -axial), (mid + .035, -axial),
+                   (radius - .025, -.105), (radius, -.075)]
+        for offset in (-.045, 0., .045):
+            profile.extend([(radius, offset - .007), (radius - .012, offset - .004),
+                            (radius - .012, offset + .004), (radius, offset + .007)])
+        profile.extend([(radius, .075), (radius - .025, .105),
+                        (mid + .035, axial), (mid - .025, axial),
+                        (inner + .035, .095), (inner, .065), (inner, 0)])
+        tone = k.rand(f"tyre:{key}:tone", .86, 1.15)
+        k.lathe(profile, "moulded", tuple(tone * t for t in (.105, .105, .11)),
+                .65, 24, c, f, crease=45)
+    else:
+        _torus(k, c, f, mid, half, (.105, .105, .11), .65, True)
+    if drop is not None and k.detail == 0:
+        side = np.cross(f, (0, 1, 0))
+        side /= np.linalg.norm(side)
         for e in (-1, 1):
-            q = c + e * s; k.pipe([c + e * s * .6 + (0, radius - .16, 0), (q[0], drop, q[2])], .018, "moulded", ROPE, .4, 5, caps=False)
+            # Two independent ropes run through the inner opening before
+            # bearing on its upper bead; keep them attached to the dock.
+            q = c + e * side * .13
+            grip = c + e * side * .08 + (0, inner - .015, 0)
+            k.pipe([grip - f * .065, grip + f * .065,
+                    q + (0, radius - .035, 0), (q[0], drop, q[2])],
+                   .018, "moulded", ROPE, .55, 6, caps=False)
 
 
 def _coil(k, centre, radius, turns, r=.022, tint=ROPE, key="coil"):
