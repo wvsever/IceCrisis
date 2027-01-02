@@ -478,6 +478,27 @@ jobs:
           "$BLENDER_PYTHON" -m af_scenes.harbour_access --layout AF-LANDSCAPE-002.layout.json \
             --built "$RUNNER_TEMP/landscape/built" --commit "$HEAD_SHA" \
             --out "$RUNNER_TEMP/view/harbour-access-review.json"
+      - name: Measure station pedestrian connections on original LOD0 terrain
+        if: github.event_name == 'pull_request' && env.SCENE == 'AF-LANDSCAPE-005'
+        working-directory: arctic-factory/scenes
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/station-routes"
+          "$BLENDER_PYTHON" -m af_scenes.settlement_routes --layout AF-LANDSCAPE-005.layout.json \
+            --built "$RUNNER_TEMP/landscape/built" --start 1863 356 --end 1889 356 \
+            --step 2 --margin 10 --out "$RUNNER_TEMP/station-routes/quarters-to-station.json"
+          "$BLENDER_PYTHON" -m af_scenes.settlement_routes --layout AF-LANDSCAPE-005.layout.json \
+            --built "$RUNNER_TEMP/landscape/built" --start 1889 356 --end 1919 356 \
+            --step 2 --margin 10 --out "$RUNNER_TEMP/station-routes/station-to-east.json"
+          printf '%s\n' "$HEAD_SHA" > "$RUNNER_TEMP/station-routes/source-commit.txt"
+      - name: Retain station route candidates for photographic review
+        if: github.event_name == 'pull_request' && env.SCENE == 'AF-LANDSCAPE-005'
+        uses: actions/upload-artifact@v4
+        with:
+          name: station-route-candidates-${{ github.run_id }}
+          path: ${{ runner.temp }}/station-routes
+          if-no-files-found: error
+          retention-days: 14
       - name: Save bounded landscape package after successful capture
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.package.outputs.save == 'true'
         continue-on-error: true
