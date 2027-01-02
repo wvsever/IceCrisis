@@ -314,7 +314,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             docs/programme/baselines
-            arctic-engine/e2e
+            arctic-engine
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
