@@ -1,3 +1,4 @@
+import type { Land } from './land';
 import type { Box, Mass, V3 } from './solid';
 import type { Game } from './game';
 
@@ -5,7 +6,7 @@ import type { Game } from './game';
 export interface Water { min: V3; max: V3 }
 export interface Region { min: V3; max: V3 }
 export interface Checkpoint extends Region { id: string; spawn: V3; yaw: number }
-export interface Lever { id: string; at: V3; hint: string; look: 'lever' | 'valve' | 'breaker' }
+export interface Lever { id: string; at: V3; hint: string; look: 'lever' | 'valve' | 'breaker'; /** Which way its front looks: 0 is north, a quarter turn is west. */ yaw?: number }
 export interface Heart { id: string; at: V3; name: string; /** Caged until the power is off. */ caged?: boolean }
 export interface Stone { id: string; at: V3; text: string }
 export interface Drone { id: string; path: V3[]; speed: number }
@@ -19,6 +20,7 @@ export interface Wind extends Region { push: V3; period: number; blow: number }
 
 export interface Level {
   id: number; title: string; pitch: string; opening: string;
+  /** Open ground that is not made of boxes. */ land?: Land;
   mass: Mass; hull?: Mass; boxes: Box[]; water: Water[]; checkpoints: Checkpoint[]; levers: Lever[]; hearts: Heart[]; stones: Stone[]; fish: V3[];
   drones: Drone[]; vents: Vent[]; icicles: Icicle[]; zones: Zone[]; movers: Mover[]; plates: Plate[]; start: V3;
   /** What each lever opens by itself. */

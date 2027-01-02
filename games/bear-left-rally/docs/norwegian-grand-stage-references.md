@@ -47,9 +47,11 @@ Compared by eye on 1 January 2027 with the ten photographs on the [route page](h
 
 Since 2 January 2027 side wind in gusts from the sea pushes the car, most on the bridges. Its strength and the windsocks are invented.
 
+Since 2 January 2027 it has brown heath, grass and bushes, the real houses in red and white, the other islands and the mountains near by, compared by eye with eighteen photographs of the same route page and its stopping places (looked at only, none kept). Places and heights come from Kartverket's height models and register of buildings through [`survey_atlantic_surroundings.py`](../../../arctic-factory/sources/survey_atlantic_surroundings.py); colours and plants are invented after the photographs. Snow is left only in hollows. `AF-LANDSCAPE-007` with its white islands is no longer used by the game.
+
 Still missing:
 
-- Brown heath, grass and bushes, the red and white houses, and the mountains near by.
+- The footbridges beside Myrbærholmbrua, the walkway and the curved café on Eldhusøya, car parks, and banks that look like blasted rock up to the edge of the road.
 
 - BLR-NO-P03 [Storseisundet bridge, eastward view](https://commons.wikimedia.org/wiki/File:Storseisundet_bridge.jpg) — public domain dedication by Iwoelbern; bridge deck silhouette, crest, pillars, curvature.
 - BLR-NO-P04 [Atlantic Ocean Road, Storseisundet overview](https://commons.wikimedia.org/wiki/File:Atlantic_Ocean_Road.jpg) — photographer CHG; verify exact licence on file page.

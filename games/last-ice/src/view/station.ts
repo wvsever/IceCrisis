@@ -18,6 +18,7 @@ export const drawStation = (stage: Stage): Draw => {
   return (b, size) => {
     const [x, y, z] = b.min.map((v, a) => (v + b.max[a]!) / 2) as V3, still = new Group();
     if (b.id?.startsWith('site-') && extra(kit, b)) return still;
+    if (stage.harbour && b.kind !== 'cage') return undefined;
     if (b.kind === 'container') {
       const seed = b.min[0] * 7 + b.min[2], look = { open: stage.first || b.max[1] > 8.9 };
       if (b.id && moving.has(b.id)) return cased(kit, size, seed, { ...look, hangs: true });

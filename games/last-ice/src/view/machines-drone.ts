@@ -93,7 +93,7 @@ function smeared(): CanvasTexture {
 }
 
 /** Height of the floor under a point. */
-export function floorBelow(game: Game, p: V3) { let y = -8; for (const b of game.level.boxes) if (b.on && p[0] > b.min[0] && p[0] < b.max[0] && p[2] > b.min[2] && p[2] < b.max[2] && b.max[1] < p[1]) y = Math.max(y, b.max[1]); return y; }
+export function floorBelow(game: Game, p: V3) { let y = -8; for (const b of game.level.boxes) if (b.on && p[0] > b.min[0] && p[0] < b.max[0] && p[2] > b.min[2] && p[2] < b.max[2] && b.max[1] < p[1]) y = Math.max(y, b.max[1]); return Math.max(y, game.level.land?.at(p[0], p[2]) ?? y); }
 
 /** A plate with bevelled edges from its outline in X and Z (the right half, from the tail to the nose), between two heights. */
 function slab(p: Parts, tone: Tone, half: [number, number][], y0: number, y1: number, bevel: number) {
