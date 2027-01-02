@@ -141,3 +141,15 @@ test('experimental fjord optical profile is rendered and identified in capture r
   }
   assert.notEqual(summary.cases[0].imageSha256, summary.cases[1].imageSha256);
 });
+
+test('coastal foam DEV candidate renders and records independent profile selection', { timeout: 300000 }, async () => {
+  const out = join(work, 'webgpu-coastal-foam');
+  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases', 'fjord-coast:clear-daylight', '--size', '320x180', '--water-optical-profile', 'fjord', '--shore-foam-profile', 'coastal', '--no-build']), dist });
+  assert.equal(summary.passed, true);
+  assert.equal(summary.shoreFoamProfile, 'coastal');
+  const record = JSON.parse(await readFile(join(out, 'fjord-coast--clear-daylight.json')));
+  assert.equal(record.receipt.shoreFoamProfile, 'coastal');
+  assert.equal(record.receipt.waterOpticalProfile, 'fjord');
+  assert.equal(record.receipt.backend.actual, 'webgpu');
+  assert.deepEqual(record.problems, []);
+});
