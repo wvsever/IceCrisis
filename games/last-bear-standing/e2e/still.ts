@@ -73,7 +73,8 @@ async function show() {
     s.bears.forEach((w, n) => { const v = views[n]!, f = w.on ? floeOf(s.field, w.on) : null; if ((w.mode === 'swim' || w.mode === 'out') !== wet[n]) { wet[n] = !wet[n]; if (wet[n]) stage.splash(w.x, 0, w.z, 0.95 * SIZE); } v.root.visible = !(s.out[n] && s.tick - s.out[n]! > 90); v.update(w, w, f ? stage.ice.bob(s.field, f, s.tick, now) : w.mode === 'air' ? 0 : swellAt(w.x, w.z, now), ADULT.climb, 1 / RATE); if (v.root.visible) stage.tracks.follow(v, w, SIZE, stage.ice, s.field, s.tick, 1 / RATE); });
     stage.tracks.update(s.field, stage.ice, s.tick, now, eye);
   }; let now = 0;
-  const past = () => { run(); if (s.tick > (chosen.from - 30) * RATE) live(); };
+  // Splashes grow older here too; otherwise all of them still stand in the water, just begun, when the picture is taken.
+  const past = () => { run(); if (s.tick > (chosen.from - 30) * RATE) { live(); stage.bursts.update(1 / RATE); } };
   while (s.tick < chosen.from * RATE) past(); let who = chosen.when(s); while (who < 0 && !s.over) { past(); who = chosen.when(s); } if (who < 0) throw new Error('No such moment');
   views.forEach((v, n) => { v.coat.closely = n === who; });
   // The last two seconds are lived through, so the bears are in their stride and the ice shows what happened to it.
