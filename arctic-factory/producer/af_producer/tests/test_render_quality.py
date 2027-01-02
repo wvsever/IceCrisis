@@ -1,5 +1,5 @@
 import unittest
-from af_producer.render_quality import QUALITY, review_settings
+from af_producer.render_quality import QUALITY, review_settings, water_scattering_density
 
 
 class RenderQuality(unittest.TestCase):
@@ -21,6 +21,13 @@ class RenderQuality(unittest.TestCase):
         for kwargs in ({"size": "bad"}, {"size": "0x720"}, {"size": "1x-1"}, {"samples": 0}, {"threads": -1}, {"seed": -1}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 review_settings(**kwargs)
+
+    def test_scattering_density(self):
+        for value in (0, 0.02, 0.1, 1):
+            self.assertEqual(water_scattering_density(value), value)
+        for value in (-0.01, 1.01, float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                water_scattering_density(value)
 
 
 if __name__ == "__main__":
