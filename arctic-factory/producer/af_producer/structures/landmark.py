@@ -388,6 +388,19 @@ def garage_snow_distance(x, z):
     return np.minimum(dug(x, z), approach)
 
 
+def garage_plinth_snow_distance(u):
+    """Signed distance along the right facade to the sunken garage and bay.
+
+    The ordinary wall snow starts near grade (Y=0), but the excavation
+    floor is much lower. Exclude that whole unsupported band, not just
+    the door. Local facade u points towards negative world Z.
+    """
+    lo = min(BAY[1], LANE["z"] - LANE["half"])
+    hi = max(BAY[3], LANE["z"] + LANE["half"])
+    z = -np.asarray(u, dtype=float)
+    return np.maximum(lo - z, z - hi)
+
+
 def _garage_door(k):
     """Closed sectional door in a masonry aperture, in local facade coordinates."""
     d = k.detail
@@ -579,6 +592,12 @@ def office(k):
         # whole vertical snow strip plus a sampling margin at coarse LOD.
         for u, _, w, _ in doors:
             hold = np.minimum(hold, 3 * (np.abs(U - u) - w / 2 - .25))
+        if name == "R":
+            # The canopy bay shares the excavation's low floor. Preserve
+            # wall snow elsewhere, but no grade-level patch may bridge it.
+            # Margin covers the coarsest wall grid and cut interpolation.
+            clearance = .25 + half / (n - 1)
+            hold = np.minimum(hold, 3 * (garage_plinth_snow_distance(U) - clearance))
         cut(k, np.stack([U, Y, .010 + .05 * np.clip(hold, 0, .5) ** .7], -1), np.stack([U, Y, 0 * U - .004], -1), hold)
     front = [(-6.7, 2.3, 1.75, 1.35), (-2.9, 2.3, 1.75, 1.35), (.9, 2.3, 1.75, 1.35), (4.7, 2.3, 1.75, 1.35)]; cellar = CELLAR_WINDOWS
     with k.at(*side["F"]):

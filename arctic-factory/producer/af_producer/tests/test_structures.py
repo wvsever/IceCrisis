@@ -166,6 +166,16 @@ class OfficeTest(unittest.TestCase):
         self.assertGreater(float(lm.garage_snow_distance(0, -15)), 0)
         self.assertGreater(float(lm.dug(lm.HALF - lm.GARAGE_DEPTH, lm.LANE["z"])), 0)
 
+    def test_garage_plinth_snow_distance_covers_contiguous_excavation(self):
+        from af_producer.structures import landmark as lm
+        # The negative-Z drive and canopy bay touch at a common boundary.
+        # Treat that boundary as interior, not a thin surviving snow column.
+        u = np.linspace(-lm.BAY[3] + .01, -(lm.LANE["z"] - lm.LANE["half"]) - .01, 101)
+        self.assertTrue(np.all(lm.garage_plinth_snow_distance(u) < 0))
+        self.assertLess(float(lm.garage_plinth_snow_distance(-lm.BAY[1])), 0)
+        self.assertGreater(float(lm.garage_plinth_snow_distance(0)), 0)
+        self.assertGreater(float(lm.garage_plinth_snow_distance(lm.BACK)), 0)
+
     def test_garage_door_reveal_and_wall_snow_clearance(self):
         from af_producer.structures import landmark as lm
         for detail in (0, 1, 2):
@@ -209,6 +219,16 @@ class OfficeTest(unittest.TestCase):
                         snow_count += 1
                         self.assertFalse(np.any((-p[:, 2] > lm.GARAGE_U0 + .02)
                                                 & (-p[:, 2] < lm.GARAGE_U1 - .02)))
+                        # Wall-attached snow begins at grade. No part of it
+                        # may project into the lower garage OR canopy bay.
+                        tri = p[c[6]]
+                        for i in range(5):
+                            for j in range(5 - i):
+                                a, b = i / 4, j / 4
+                                u = -(a * tri[:, 0, 2] + b * tri[:, 1, 2]
+                                      + (1 - a - b) * tri[:, 2, 2])
+                                self.assertGreaterEqual(
+                                    float(lm.garage_plinth_snow_distance(u).min()), -.005)
                 self.assertGreater(wall_count, 0)
                 self.assertGreater(snow_count, 0)
 
