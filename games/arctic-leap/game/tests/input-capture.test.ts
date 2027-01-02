@@ -77,3 +77,15 @@ it('does not swing the view by a jump between the answer of the browser and its 
   expect(input.aimPitch).toBeGreaterThan(aimPitch);
   input.dispose();
 });
+
+it('plays with a gamepad, and leaves it alone while the game waits', () => {
+  const buttons = Array.from({ length: 16 }, () => ({ value: 0, pressed: false })), axes = [0, 0, 0, 0];
+  vi.stubGlobal('navigator', { getGamepads: () => [{ connected: true, mapping: 'standard', buttons, axes }] });
+  const { input } = setup(), press = (n: number, on = true) => { buttons[n]!.value = Number(on); };
+  press(0); expect(input.poll(0.016)).toBe(true); expect(input.take().charge).toBe(false); press(0, false); input.poll(0.016);
+  input.activate(); axes[1] = -1; axes[2] = 1; press(0); press(2);
+  expect(input.poll(0.1)).toBe(false); const first = input.take();
+  expect(first).toMatchObject({ charge: true, catch: true }); expect(Math.hypot(first.moveX, first.moveZ)).toBeCloseTo(1, 6); expect(input.aimYaw).toBeCloseTo(-0.28, 6);
+  input.poll(0); expect(input.take()).toMatchObject({ charge: true, catch: false });
+  press(0, false); press(1); input.poll(0); expect(input.take()).toMatchObject({ charge: false, cancel: true });
+});
