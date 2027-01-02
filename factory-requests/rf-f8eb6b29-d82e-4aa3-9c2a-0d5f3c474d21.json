@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-f8eb6b29-d82e-4aa3-9c2a-0d5f3c474d21",
+  "sessionId": "afr21-ageing-baseline-0102",
+  "operation": "landscape.capture",
+  "baseCommit": "a13c2ac21df96e1d50d2b3daa40b108bac4392d1",
+  "createdAt": "2027-01-02T07:06:00Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-006",
+    "camera": "office-terrace",
+    "lighting": "neutral-overcast",
+    "backend": "webgpu"
+  }
+}
