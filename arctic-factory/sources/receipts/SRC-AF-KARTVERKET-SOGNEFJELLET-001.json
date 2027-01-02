@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-KARTVERKET-SOGNEFJELLET-001",
+  "title": "Road and ground of Sognefjellsvegen (Fv55) from west of Prestesteinsvatnet to Sognefjellshytta, the lodge, and the mountains around, from Kartverket's height models",
+  "sourceType": "external-dataset",
+  "provider": "Kartverket",
+  "product": "National height models with a grid of 1 m, read as rasters: NHM_DTM_25832 (ground) and NHM_DOM_25832 (surface, with houses and trees)",
+  "edition": "As served on 2 January 2027",
+  "itemId": "NHM_DTM_25832, NHM_DOM_25832",
+  "url": "https://hoydedata.no/arcgis/rest/services/NHM_DTM_25832/ImageServer",
+  "retrievedOn": "2027-01-02",
+  "artisticSource": false,
+  "geographicClaim": true,
+  "spatial": {
+    "crs": "EPSG:25832",
+    "extent": [
+      429642,
+      6810751,
+      458442,
+      6839551
+    ],
+    "verticalReference": "NN2000",
+    "resolutionMetres": 1,
+    "nodata": "A hole and some steps in the water of Prestesteinsvatnet, filled with its lowest level, 1354.6 m."
+  },
+  "bytes": 448520,
+  "sha256": "ef41df50d3bdfbd259c47f0a3da03dae7b17aa9d90b33692e46bb546d7f44495",
+  "licence": {
+    "name": "CC BY",
+    "version": "4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Height data: © Kartverket, CC BY 4.0. Changed: turned, reduced and smoothed.",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": [
+      "Name Kartverket and the licence, and say that the data was changed."
+    ]
+  },
+  "accessRequirements": "None. Open service without an account. The game reads a copy of sources/measured/sognefjellet.json, which bytes and sha256 describe, and needs no network.",
+  "transformations": [
+    {
+      "tool": "sources/survey_sognefjellet.py",
+      "version": "1",
+      "description": "The middle of the road first read by eye from Kartverket's topographic map (WMS topo, looked at only), then moved to where the cross-section in the ground model is one flat plane; its height from the ground model; smoothed, one station every 5 m. The ground averaged to a grid of 8 m, the mountains from a grid of 10 m to one of 80 m, and Smørstabbtindane to one of 25 m. The two wings and the hall of the lodge read by eye from the surface model less the ground model. Turned so that the road runs towards -z, one to one."
+    }
+  ],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "Norwegian roads workstream agent, not an owner decision",
+    "decidedOn": "2027-01-02",
+    "rationale": "The national register data.norge.no lists the 1 m height data of Kartverket as CC BY 4.0. Covers isolated DEV and TST work only. Check the licence of both models at Kartverket again before a release."
+  },
+  "limitations": [
+    "The middle of the road is good to about a metre, its height to a few decimetres.",
+    "Relief finer than 8 m beside the road is not in it.",
+    "Beyond the tiles of 1 m, at two corners of the land, the ground comes from points 10 m apart.",
+    "How much snow lies anywhere was not measured.",
+    "Lakes have the height of their water."
+  ]
+}
