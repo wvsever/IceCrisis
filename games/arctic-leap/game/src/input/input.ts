@@ -1,13 +1,16 @@
+import { A, B, DOWN, LEFT, Pad, RB, RIGHT, RT, START, UP, X, Y } from '../../../../../arctic-engine/input/pad.ts';
 import { JUMP } from '../simulation/constants';
 import { clamp, wrapAngle } from '../simulation/math';
 import type { Controls } from '../simulation/simulation';
 
 const SENSITIVITY = 0.0024;
+/** Radians a second that the right stick turns the view at the rim. */
+const TURN = 2.8;
 const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE', 'KeyQ', 'KeyB']);
 
 export interface InputEvents { pause(): void; toggleCollision(): void }
 
-/** Keyboard and mouse, scoped to the canvas. Does nothing while inactive. */
+/** Keyboard, mouse and gamepad, scoped to the canvas. Does nothing while inactive. */
 export class Input {
   aimYaw = 0;
   aimPitch = JUMP.defaultAngle;
@@ -25,6 +28,7 @@ export class Input {
   private refused = false;
   /** The player has aimed by dragging, so clicks are meant for the game and not for capturing. */
   private dragged = false;
+  private readonly pad = new Pad();
   private readonly listeners = new AbortController();
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly events: InputEvents, private readonly dragOnly: boolean) {
@@ -99,6 +103,20 @@ export class Input {
     if (e.code === 'KeyB') this.events.toggleCollision();
   }
 
+  /** Looks at the gamepad, once for each picture. While the game waits it returns whether Start or A was pressed, for the first button of the panel. */
+  poll(seconds: number): boolean {
+    const { pad } = this;
+    pad.read();
+    if (!this.active) return pad.pressed(START) || pad.pressed(A);
+    if (pad.pressed(START)) { this.events.pause(); return false; }
+    if (pad.pressed(B)) this.cancelPressed = true;
+    if (pad.pressed(X) || pad.pressed(RT) || pad.pressed(RB)) this.catchPressed = true;
+    const [x, y] = pad.right, turn = TURN * seconds / SENSITIVITY;
+    // Slow near the middle, to place a landing.
+    if (x || y) this.aim(x * Math.abs(x) * turn, y * Math.abs(y) * turn * 0.6);
+    return false;
+  }
+
   private aim(dx: number, dy: number) {
     this.aimYaw = wrapAngle(this.aimYaw - dx * SENSITIVITY);
     this.aimPitch = clamp(this.aimPitch - dy * SENSITIVITY, JUMP.minAngle, JUMP.maxAngle);
@@ -107,11 +125,13 @@ export class Input {
   /** Controls for the next tick. Single presses are reported exactly once. */
   take(): Controls {
     const down = (...codes: string[]) => codes.some((c) => this.keys.has(c));
-    const ahead = Number(down('KeyW')) - Number(down('KeyS')), right = Number(down('KeyD')) - Number(down('KeyA'));
+    const { pad } = this, on = (button: number) => this.active && pad.on(button), push = this.active ? pad.left : [0, 0] as const;
+    const keyAhead = Number(down('KeyW') || on(UP)) - Number(down('KeyS') || on(DOWN)), keyRight = Number(down('KeyD') || on(RIGHT)) - Number(down('KeyA') || on(LEFT));
+    const keys = keyAhead !== 0 || keyRight !== 0, ahead = keys ? keyAhead : -push[1], right = keys ? keyRight : push[0];
     const sin = Math.sin(this.aimYaw), cos = Math.cos(this.aimYaw);
     const controls: Controls = {
       moveX: sin * ahead - cos * right, moveZ: cos * ahead + sin * right, walk: down('ShiftLeft', 'ShiftRight'),
-      aimYaw: this.aimYaw, aimPitch: this.aimPitch, charge: down('Space'), cancel: this.cancelPressed, catch: this.catchPressed, climb: down('KeyE'),
+      aimYaw: this.aimYaw, aimPitch: this.aimPitch, charge: down('Space') || on(A), cancel: this.cancelPressed, catch: this.catchPressed, climb: down('KeyE') || on(Y),
     };
     this.cancelPressed = this.catchPressed = false;
     return controls;

@@ -5,6 +5,7 @@ import { diagnosticCameraRequest } from './camera/diagnostic-view';
 import { diagnosticPresentation } from './camera/diagnostic-presentation';
 import type { DebugView } from './game';
 import type { HostAdapter } from './host/host';
+import { better, crossingCourse, FIRST, readBest, type Best, type Journey } from './session/journey';
 import { isLight } from './rendering/light-names';
 import { isQuality } from './rendering/quality';
 import { backendRequest } from './rendering/backend-selection';
@@ -52,11 +53,22 @@ const host: HostAdapter = {
 // Reads the code of the game while the player is still on the title page. Models and sounds wait for Start. If this fails, Start tries again and reports it.
 void import('./game').catch(() => {});
 
-start.addEventListener('click', async () => {
+/** A course that the address asks for stands by itself; otherwise Start begins a journey. */
+const single = (Number.isInteger(seed) && seed > 0) || parameters.has('course');
+const BEST = 'arctic-leap.journey';
+const bestUntilNow = () => { try { return readBest(localStorage.getItem(BEST)); } catch { return null; } };
+function showBest() {
+  const best = bestUntilNow(), line = find('best');
+  line.hidden = !best || best.points === 0;
+  if (best) line.textContent = `Your best journey: ${best.points} points, ${best.crossings} ${best.crossings === 1 ? 'crossing' : 'crossings'}`;
+}
+showBest();
+
+async function play(journey: Journey) {
   // First of all, while the browser still counts this as the player's click.
   const context = openAudio();
   start.disabled = true;
-  start.textContent = 'Loading…';
+  start.textContent = journey.crossing > 1 ? `Loading crossing ${journey.crossing}…` : 'Loading…';
   problem.hidden = true;
   try {
     const { startGame } = await import('./game');
@@ -83,6 +95,18 @@ start.addEventListener('click', async () => {
       ...(isQuality(quality.value) ? { quality: quality.value } : {}),
       ...(isLight(light.value) ? { light: light.value } : {}),
       ...(isCameraProfile(camera.value) ? { camera: camera.value } : {}),
+      ...(single ? {} : { ...crossingCourse(journey.crossing), journey,
+        onResult(result: Best) {
+          const before = bestUntilNow();
+          try { localStorage.setItem(BEST, JSON.stringify(better(before, result))); } catch { /* not kept */ }
+          showBest();
+          return before;
+        },
+        onNext(next: Journey) {
+          container.hidden = true;
+          title.hidden = false;
+          void play(next);
+        } }),
       ...(Number.isInteger(seed) && seed > 0 ? { seed } : {}),
       ...(parameters.has('course') ? { course: parameters.get('course')! } : {}),
       // Read by the browser test and by playtest scripts; the game itself never uses it.
@@ -100,4 +124,5 @@ start.addEventListener('click', async () => {
     start.disabled = false;
     start.textContent = 'Start';
   }
-});
+}
+start.addEventListener('click', () => void play(FIRST));
