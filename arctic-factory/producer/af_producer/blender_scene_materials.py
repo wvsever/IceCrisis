@@ -400,10 +400,13 @@ def backed_glazing(n, mask, encoded, paint, wear):
 
     # Use the same Schlick four-interface attenuation as the runtime glazing
     # recipe, but retain an opaque backing and real front-surface reflections.
-    cosine = n.new("ShaderNodeLayerWeight", {0: 0.5}, output="Facing")
-    # Layer Weight Facing is zero face-on and one at grazing at Blend=0.5.
+    normal = n.new("ShaderNodeNewGeometry", output="Normal")
+    incoming = n.new("ShaderNodeNewGeometry", output="Incoming")
+    dot = n.new("ShaderNodeVectorMath", (normal, incoming), output="Value", operation="DOT_PRODUCT")
+    cosine = n.math("ABSOLUTE", dot)
+    grazing = n.math("SUBTRACT", 1.0, cosine, clamp=True)
     f0 = ((GLASS_IOR - 1) / (GLASS_IOR + 1)) ** 2
-    reflection = n.add(f0, n.mul(1 - f0, n.math("POWER", cosine, 5)))
+    reflection = n.add(f0, n.mul(1 - f0, n.math("POWER", grazing, 5)))
     through = n.math("DIVIDE", n.math("SUBTRACT", 1.0, reflection), n.add(1.0, n.mul(3.0, reflection)))
     attenuation = n.blend(optical, 1.0, through)
 
