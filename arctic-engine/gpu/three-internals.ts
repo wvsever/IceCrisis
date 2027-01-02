@@ -86,6 +86,24 @@ export function skipSettled(renderer: WebGPURenderer) {
   };
 }
 
+/** A piece of a shape with many copies: from which corner on, how many corners, from which copy on and how many copies. */
+export type Run = readonly [start: number, corners: number, from: number, copies: number];
+interface Pass { drawIndexed(corners: number, copies: number, start: number, base: number, from: number): void }
+const runs = new WeakMap<object, readonly Run[]>(), able = new WeakSet<object>();
+/** Lets a thing be drawn as several runs of copies of several shapes, for the price of one draw on the processor. Only with WebGPU. */
+export function drawRuns(renderer: WebGPURenderer) {
+  const b = (renderer as unknown as { backend: { _draw?(...a: unknown[]): void } }).backend, usual = b._draw; if (!usual) return gone('WebGPUBackend._draw'); able.add(renderer);
+  b._draw = function (...a) {
+    const [thing, info] = a as [{ object: object }, { update(o: object, corners: number, copies: number): void }], mine = runs.get(thing.object); if (!mine) return usual.apply(this, a);
+    // Without any copies this only sets everything up.
+    a[6] = { ...a[6] as object, instanceCount: 0 }; usual.apply(this, a);
+    for (const [start, corners, from, copies] of mine) { (a[7] as Pass).drawIndexed(corners, copies, start, 0, from); info.update(thing.object, corners, copies); }
+  };
+}
+export const canDrawRuns = (renderer: WebGPURenderer) => able.has(renderer);
+/** From now on only these runs of a mesh with an index are drawn. */
+export const setRuns = (mesh: object, these: readonly Run[]) => { runs.set(mesh, these); };
+
 /** Another filter for all shadows of the kind `PCFShadowMap`. A light can still have its own, as `shadow.filterNode`. */
 export function shadowFilter(filter: unknown) {
   const p = ShadowNode.prototype as unknown as { getShadowFilterFn?(type: number): unknown }, usual = p.getShadowFilterFn; if (!usual) return gone('ShadowNode.getShadowFilterFn');
