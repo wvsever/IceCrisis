@@ -55,10 +55,10 @@ def _band_frame(k, u, y, w, h, panes, z):
         with k.using(snow=0.0):
             if k.detail == 0:
                 k.box(((x0 + x1) / 2, (y0 + y1) / 2, z + depth / 2),
-                      (x1 - x0, y1 - y0, depth), "moulded", BAND_FRAME, .02, skip="-z")
+                      (x1 - x0, y1 - y0, depth), "coated-aluminium", BAND_FRAME, .02, skip="-z")
             else:
                 k.panel((x0, y0, z + depth), (x1, y0, z + depth),
-                        (x0, y1, z + depth), "moulded", BAND_FRAME, .02)
+                        (x0, y1, z + depth), "coated-aluminium", BAND_FRAME, .02)
     profile(left, y, right, y + f)
     profile(left, top - f, right, top)
     profile(left, y + f, left + f, top - f)
@@ -80,7 +80,7 @@ def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=Tru
             _band_frame(k, u, y, w, h, panes, .004)
         return
     for a, b, c in (((u0, v0, 0), (u0, v0, z), (u0, v1, 0)), ((u1, v0, z), (u1, v0, 0), (u1, v1, z)), ((u0, v1, z), (u1, v1, z), (u0, v1, 0)), ((u0, v0, 0), (u1, v0, 0), (u0, v0, z))):
-        k.panel(a, b, c, "moulded", FRAME, .1)
+        k.panel(a, b, c, "coated-aluminium", FRAME, .1)
     k.panel((u0, v0, z), (u1, v0, z), (u0, v1, z), "glass", behind, lit)
     if vertical_blinds:
         _band_frame(k, u, y, w, h, panes, z)
@@ -92,7 +92,7 @@ def _window(k, u, y, w, h, panes=2, lit=0.0, blind=0, key="", deep=.14, sill=Tru
         return
     if k.detail:
         return
-    f = .055; box = lambda a, b, c, d, out: k.box(((a + c) / 2, (b + d) / 2, z + out / 2), (c - a, d - b, out), "moulded", FRAME, .1, skip="-z")
+    f = .055; box = lambda a, b, c, d, out: k.box(((a + c) / 2, (b + d) / 2, z + out / 2), (c - a, d - b, out), "coated-aluminium", FRAME, .1, skip="-z")
     box(u0, v0, u1, v0 + f, .05); box(u0, v1 - f, u1, v1, .05); box(u0, v0 + f, u0 + f, v1 - f, .05); box(u1 - f, v0 + f, u1, v1 - f, .05)
     for i in range(1, panes):
         c = u0 + w * i / panes; box(c - .035, v0 + f, c + .035, v1 - f, .045)
@@ -315,21 +315,21 @@ def _round_window(k, u, y, r):
         if d == 0:
             k.grid(np.stack([ring(r + .065, z - .012), ring(r + .065, z),
                              ring(r, z), ring(r, glass_z)]),
-                   "moulded", ROUND_FRAME, .02, close=True)
+                   "coated-aluminium", ROUND_FRAME, .02, close=True)
         else:
             k.grid(np.stack([ring(r + .065, z), ring(r, z)]),
-                   "moulded", ROUND_FRAME, .02, close=True)
+                   "coated-aluminium", ROUND_FRAME, .02, close=True)
         # One horizontal transom only; no vertical mullion or straight sill.
         half_h = .045
         half_w = np.sqrt(r * r - half_h * half_h)
         if d == 0:
             k.box((u, y, z), (2 * half_w, 2 * half_h, .045),
-                  "moulded", ROUND_FRAME, .02, skip="-z")
+                  "coated-aluminium", ROUND_FRAME, .02, skip="-z")
         else:
             k.panel((u - half_w, y - half_h, z + .004),
                     (u + half_w, y - half_h, z + .004),
                     (u - half_w, y + half_h, z + .004),
-                    "moulded", ROUND_FRAME, .02)
+                    "coated-aluminium", ROUND_FRAME, .02)
 
 
 def _stairs(k, x, z, top, wide=1.15):
@@ -344,9 +344,9 @@ def _stairs(k, x, z, top, wide=1.15):
     if k.detail < 2:
         for s in (-wide / 2, wide / 2):
             for b in range((5, 2)[k.detail]):
-                h = 1.05 * (b + 1) / (5, 2)[k.detail]; k.pipe([(x, top + h, z + s), (x - n * run, h, z + s)], .019, "metal", STEEL, .2, (6, 3)[k.detail], caps=False)
+                h = 1.05 * (b + 1) / (5, 2)[k.detail]; k.pipe([(x, top + h, z + s), (x - n * run, h, z + s)], .019, "brushed-stainless", (.96, .96, .96), .2, (6, 3)[k.detail], caps=False)
             for i in range(0, n + 1, (6, 12)[k.detail]):
-                k.pipe([(x - run * i, top - rise * i - .1, z + s), (x - run * i, top - rise * i + 1.05, z + s)], .024, "metal", STEEL, .2, (6, 3)[k.detail], caps=False)
+                k.pipe([(x - run * i, top - rise * i - .1, z + s), (x - run * i, top - rise * i + 1.05, z + s)], .024, "brushed-stainless", (.96, .96, .96), .2, (6, 3)[k.detail], caps=False)
 
 
 FLOOR, HEAD, CELLAR = -1.65, .72, -3.0                     # the cellar: its floor at the garage, the top of its door, and how deep the walls of the office go
@@ -608,7 +608,7 @@ def office(k):
         k.box(c, s, "painted-steel", (.36, .38, .40), .1)
     if d < 2:
         path = [(HALF, TERRACE + .14, NEAR - .1), (HALF, TERRACE + .14, -BACK), (-HALF, TERRACE + .14, -BACK)]
-        k.rail(path, 1.1, 1.75, "metal", STEEL, .15, 6, .02)
+        k.rail(path, 1.1, 1.75, "brushed-stainless", (.96, .96, .96), .15, 6, .02)
         X, Z = np.meshgrid(np.linspace(-HALF + .1, HALF - .1, (60, 14)[d]), np.linspace(NEAR, -BACK + .1, (22, 5)[d]))
         lie = .10 + .30 * noise(k, "ter", X / 2.6 + 50, Z / 2.1 + 50) + .05 * noise(k, "ter2", X / .5 + 50, Z / .5 + 50) + .35 * smooth(NEAR - 1.6, NEAR, Z)
         dug_out = np.hypot(np.maximum(np.maximum(-6.0 - X, X - 3.1), 0), np.maximum(np.maximum(-7.2 - Z, Z + 2.6), 0)); lie = .025 + .01 * noise(k, "swept", X / .4 + 50, Z / .4 + 50) + (lie + .22 * np.exp(-((dug_out - .75) / .35) ** 2)) * smooth(.05, .7, dug_out)      # shovelled where somebody cooks, with what came off it round the edge
