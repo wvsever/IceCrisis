@@ -1,0 +1,43 @@
+# AFR-19 — Industrial infrastructure photographic baseline
+
+Status: capture access increment only; no new industrial geometry, no original rendered evidence yet, no acceptance. Initial source inspection at `a13c2ac21df96e1d50d2b3daa40b108bac4392d1`.
+
+## Existing reusable generators
+
+- `producer/af_producer/structures/platforms.py`: gravity, jack-up and wellhead platforms; batched bars, I-beams, lattices, ladders, stairs and maintenance galleries.
+- `producer/af_producer/structures/station.py`: configurable station modules, wind turbines, solar arrays, pipelines, walkways and generators, among other station equipment.
+- `producer/af_producer/structures/kit.py`: common geometry, physical-scale UVs and material metadata. Extend these rather than create a second producer.
+- `scenes/AF-LANDSCAPE-002.layout.json`: existing offshore field and water-level platform cameras. The REF operation now declares just these two industrial cases. No new layout placements, meshes, gameplay surfaces or collision changes.
+
+## Original baseline, before geometry edits
+
+Use an immutable main revision containing the capture route (or the original revision for local CPU execution), and retain it before changing the industrial generators. Start with `offshore-platform:clear-daylight` and `offshore-field:clear-daylight`; repeat in neutral overcast for material inspection. REF `landscape.capture` accepts scene `AF-LANDSCAPE-002`, camera `offshore-platform` or `offshore-field`, DEV, backend webgpu, and the existing three lighting options. See [REF request procedure](../../remote-factory/docs/agent-instructions.md). Retrieve and inspect the original PNGs with receipt verification; do not infer success from a green run.
+
+Local CPU route (from `arctic-factory/scenes`, after the existing cloud setup):
+```sh
+source ~/.local/share/arctic-factory/env.sh
+"$AF_BLENDER_PYTHON" review_landscape.py --scene AF-LANDSCAPE-002 --out /tmp/afr19-baseline --cases offshore-platform:clear-daylight,offshore-field:clear-daylight
+# After a meaningful geometry change, keep the same cases and render settings:
+"$AF_BLENDER_PYTHON" review_landscape.py --scene AF-LANDSCAPE-002 --out /tmp/afr19-candidate --before /tmp/afr19-baseline --allow-dirty --cases offshore-platform:clear-daylight,offshore-field:clear-daylight
+```
+For individual parts use the existing `preview_structures.py` and CPU `structures/blender_parts.py` documented in the [producer README](../producer/README.md); inspect `platform_gravity`, `platform_jackup`, `platform_wellhead` and the station-family item IDs returned by `python -m af_producer.structures.items`. Freeze the camera framing as well as lighting for a matched comparison; do not refit a camera to a changed bounding box and call it matched. Record revision, seed, camera, light, resolution, actual backend and original hashes; keep full evidence outside Git according to the root policy.
+
+## Photographic references (links only)
+
+- [Vår Energi Goliat FPSO photograph](https://varenergi.fotoware.cloud/fotoweb/archives/5001-Facilities/Folder%2026/Goliat%20FPSO.jpg.info): offshore industrial visual vocabulary; not a dimensional template for a gravity platform or jack-up.
+- [Longyearbyen fuel tanks, Eyewall ZRH](https://commons.wikimedia.org/wiki/File:Longyearbyen,_fuel_tanks_(4053472852).jpg): tank grouping and material reference (CC BY 2.0; verify attribution before any reuse).
+- [Longyearbyen Energiverket, Bernt Rostad](https://commons.wikimedia.org/wiki/File:Energiverket_Longyearbyen.jpg): industrial envelope and context.
+- [UiT architecture guide, Longyearbyen Energiverk](https://arkitekturguide.uit.no/index.php/items/show/979) and [interior equipment photo](https://arkitekturguide.uit.no/files/show/4466): functional colour differences in tanks, platforms and machinery.
+
+These are prospective comparison references, not claims of rendered visual defects or permission to redistribute imagery. No photos are imported as textures. Check licences if sourcing images or scans for actual asset production.
+
+## Next geometry increments, subject to original baseline review
+
+1. Inspect connections in existing pipe networks, access stairs and supporting steel. Improve only confirmed defects; use compatible existing material keys.
+2. Inspect storage and mechanical silhouettes and inventory existing families before adding configurable tank, pump, valve or cabinet components. Preserve metre-scale anchor positions and LOD silhouettes.
+3. Inspect station wind/solar installations and building details; coordinate with AFR-02 materials, AFR-09 objects, AFR-15 harbour and AFR-10 captures. Keep visual-only changes independent of collision and game simulation.
+4. Test determinism, finite vertices, valid indices, dimensional limits, family option boundaries, LODs and existing scene clearances using the existing fixture suites. Run matched CPU and software WebGPU previews, inspect originals and repeat.
+
+## Limitations of this increment
+
+The GitHub-connected session has no local checkout or Blender executable, and REF previously excluded this scene. The capture route and contract tests are proposed; no original baseline, candidate render, full local build, test execution or visual comparison is claimed. Do not merge on a claim of local verification or change geometry before actual baseline inspection.
