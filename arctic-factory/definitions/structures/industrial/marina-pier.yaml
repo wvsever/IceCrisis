@@ -1,0 +1,27 @@
+schemaVersion: 1
+id: marina-pier
+title: Town pier with coloured kiosks and flags
+generator: quay
+part: {asset: AF-HARBOUR-001}
+parameters:
+  length: 44
+  width: 8
+  deck: 1.8
+  face: piled
+  head: {width: 20, length: 12}
+  stripes: [teal, white]
+  snow: {depth: 0.15, lane: [[-22, 0], [22, 0]]}
+materials:
+  piles: {surface: painted-steel, tint: [0.84, 0.85, 0.84], wear: 0.35}
+  deck: {surface: timber, tint: [0.78, 0.66, 0.5], wear: 0.3}
+  cope: {surface: painted-steel, tint: teal, wear: 0.2}
+  kerb: {surface: timber, tint: [0.86, 0.86, 0.82], wear: 0.3}
+components:
+  - {id: pavilion, type: shed, position: [0, 0, -29], rotation: {yaw: 180}, width: 9, length: 7, height: 3.6, paint: white, trim: teal, roof: {form: barrel, pitch: 30, cover: sheet, paint: teal}, door: {kind: open, count: 3, width: 1.8}, windows: 2, sign: orange}
+  - {id: kiosk-a, type: shed, position: [-2, 0, -14], rotation: {yaw: 90}, width: 3, length: 2.4, height: 2.5, paint: pink, roof: {form: mono, pitch: 10, paint: white}, door: {kind: none}, windows: 1, lit: true}
+  - {id: kiosk-b, type: shed, position: [-2, 0, -6], rotation: {yaw: 90}, width: 3, length: 2.4, height: 2.5, paint: yellow, roof: {form: gable, pitch: 30, paint: orange}, door: {kind: none}, windows: 1, lit: true}
+  - {id: kiosk-c, type: shed, position: [-2, 0, 2], rotation: {yaw: 90}, width: 3, length: 2.4, height: 2.5, paint: blue, roof: {form: gambrel, pitch: 30, paint: white}, door: {kind: none}, windows: 1, lit: true}
+  - {id: flags, type: flag, position: [3.1, 0, -19], repeat: {count: 3, step: [0, 0, 16]}, height: 6, kind: banner, colours: [orange, white, teal]}
+  - {id: globes, type: lamp, position: [3.1, 0, -11], repeat: {count: 3, step: [0, 0, 12]}, style: globe, height: 3.4, paint: white}
+  - {id: life-ring, type: life-ring, position: [3.2, 0, 4], rotation: {yaw: 90}}
+provenance: {source: original-design}

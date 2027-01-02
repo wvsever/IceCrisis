@@ -18,24 +18,31 @@ import { aheadOf, RALLY_CAR, speedOf, type Car } from '../../../../arctic-engine
 import { SkyAround } from '../../../../arctic-engine/sky/around.ts';
 import { NOW, useLight } from '../../../../arctic-engine/sky/light.ts';
 import { skyMaterial } from '../../../../arctic-engine/sky/sky.ts';
-import { facing, type LightState } from '../../../../arctic-engine/sky/state.ts';
+import { facing, type LightState, type Rgb } from '../../../../arctic-engine/sky/state.ts';
 import { AURORA, DUSK, GOLDEN, NIGHT } from '../../../../arctic-engine/sky/states.ts';
 import { FJORD, LAND, TAR, WIND, type Stage } from '../sim/stage.ts';
 import type { Blow } from '../sim/solid.ts';
+import { gustAt, windAt } from '../sim/wind.ts';
 import { FINE } from '../../../../arctic-engine/contracts/layers.ts';
 import type { Model } from '../../../../arctic-engine/assets/models.ts';
+import { Waterfall } from './waterfall.ts';
+import { treeOf, Woods } from './trees.ts';
 import { bridges } from './bridges.ts';
 import { CarView } from './car.ts';
 import { SOFT } from '../sim/solid.ts';
 import { landOf } from './land.ts';
 import { norway } from './norway.ts';
+import { peaks } from './peaks.ts';
 import { Roadside } from './roadside.ts';
 import { Sea } from './sea.ts';
 import { TunnelView } from './tunnel.ts';
+import { Windsocks } from './windsock.ts';
 
 const { clamp } = MathUtils;
 /** The sun stands low in the south-west, over the mouth of the fjord, and lights the eastern wall. */
 const SIDE = new Vector3(-0.72, 0, 0.5).normalize();
+/** Over Trollstigen it stands in the north-north-west, as late on a summer evening: from the south no sun reaches that wall. */
+const NORTHERN = new Vector3(-0.45, 0, -0.89).normalize();
 /** Times of day, and how much the lamps of the car are needed. */
 export const LIGHTS = { day: [CLEAR, 0], evening: [GOLDEN, 0.1], dusk: [DUSK, 1], night: [NIGHT, 1] } as const satisfies Record<string, readonly [LightState, number]>;
 export type LightName = keyof typeof LIGHTS;
@@ -51,6 +58,7 @@ const NEAR = 42;
 /** What only throws shadows is on this layer. */ const SHADE = 9;
 
 /** A number in the address of the page, for checks without a graphics card. */
+/** How much the trees move where no wind is given, 0 to 1. */ const BREEZE = 0.16;
 const debugged = (name: string) => { const q = new URLSearchParams(location.search); return (q.has('debug') && Number(q.get(name))) || undefined; };
 
 export class World {
@@ -58,10 +66,13 @@ export class World {
   private readonly renderer: WebGPURenderer; private readonly stage: Stage; private readonly light: LightState; private readonly lamps: number;
   private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x8fa4b4); private readonly shadow = new StableSunShadow(this.sun, null);
   /** The tunnel, where the stage has one; its two nearest lamps, and how far they and not the sky light what is close to the car. */ tunnel: TunnelView | null = null; private readonly near = [new PointLight(0xffffff, 0, 24, 1.6), new PointLight(0xffffff, 0, 24, 1.6)] as const; private readonly roof = { much: uniform(0), light: uniform(new Vector3()), at: uniform(new Vector3()) };
+  /** Seconds into the run, which say where the gusts of the wind are. */ run = 0; private socks: Windsocks | null = null;
+  /** The river that falls down the wall, where the stage has it. */ private fall: Waterfall | null = null;
+  /** The trees, where the stage has them. */ woods: Woods | null = null;
   /** Open water, where the stage has it. */ sea: Sea | null = null;
   ground!: SnowGround; private passing: PassingPicture | null = null; private close: NearLand | null = null; private opened: Landscape | null = null; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0; /** How much snow the wheels have thrown up from deep snow lately, 0 to about 1. */ private thick = 0;
 
-  private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName, car: Model) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light]; this.light = facing(l, SIDE); this.lamps = lamps; this.car = new CarView(car); this.ghost = new CarView(car, true); }
+  private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName, car: Model) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light]; this.light = facing(l, stage.hills?.around ? NORTHERN : SIDE); this.lamps = lamps; this.car = new CarView(car); this.ghost = new CarView(car, true); }
   static async open(renderer: WebGPURenderer, stage: Stage, camera: PerspectiveCamera, light: LightName, car: Model, openLand: OpenLandscape | null, note: (text: string) => void) { const w = new World(renderer, stage, light, car); await w.build(camera, openLand, note); return w; }
 
   private async build(camera: PerspectiveCamera, given: OpenLandscape | null, note: (text: string) => void) {
@@ -84,14 +95,16 @@ export class World {
       // Rock is dear, and the road runs for kilometres along its foot: only what is close by is drawn in full.
       note('Painting the mountains…'); await breathe(); this.weather(); this.shadow.follow(new Vector3(), light.sun, 130); const pieces = landIn(l.root), p = road.pointAt(stage.start); this.passing = new PassingPicture(renderer, pieces, scene, sun, this.fill, { size: debugged('far'), patient: new URLSearchParams(location.search).has('still') }); this.passing.whole(renderer, new Vector3(p.x, ground.height(p.x, p.z) + 2.5, p.z)); this.close = new NearLand(pieces, this.passing.worn); }
     }
-    if (!openLand || islands) { const all = new Group(), wide = islands ? 6.4 : 3.4; /* Drawn larger they stand as much further off, and the haze of their own size would hide them. */ all.add(mountains({ sun: light.sun, air: 1.6 / wide, ...(islands ? { open: Math.PI, ends: [1.15, 1.9] as const } : {}) })); all.scale.set(wide, 3.4 * (stage.hills?.peaks ?? 1), wide); scene.add(all); }
-    if (stage.paved) scene.add(bridges(stage, openLand ? SHADE : null));
+    if (stage.hills?.around) { note('Raising the mountains…'); await breathe(); scene.add(peaks(stage.hills.around, stage.land, light.sun)); this.fall = new Waterfall(stage); scene.add(this.fall.root); }
+    else if (!openLand || islands) { const all = new Group(), wide = islands ? 6.4 : 3.4; /* Drawn larger they stand as much further off, and the haze of their own size would hide them. */ all.add(mountains({ sun: light.sun, air: 1.6 / wide, ...(islands ? { open: Math.PI, ends: [1.15, 1.9] as const } : {}) })); all.scale.set(wide, 3.4 * (stage.hills?.peaks ?? 1), wide); scene.add(all); }
+    if (stage.paved) scene.add(bridges(stage, openLand ? SHADE : null, this.lamps));
     if (stage.tunnel) {
       note('Digging the tunnel…'); await breathe(); this.tunnel = new TunnelView(stage, this.lamps, light.lit); scene.add(this.tunnel.root, ...this.near);
       const { much, light: own, at } = this.roof, under = much.mul(smoothstep(13, 8, length(positionWorld.sub(at)))); scene.environmentNode = mix(around(scene.environment) as unknown as Node<'vec3'>, own as unknown as Node<'vec3'>, under) as unknown as typeof scene.environmentNode;
     }
     if (stage.sea) { note('Letting the sea in…'); await breathe(); this.sea = new Sea(renderer, stage, !!openLand, this.lamps); scene.add(this.sea.root); }
-    if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, WIND, this.lamps)); }
+    if (stage.wind) { this.socks = new Windsocks(stage, stage.wind); scene.add(this.socks.root); }
+    if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, stage.wind ?? WIND, this.lamps)); const trees = stage.solid.all.filter((b) => b.kind === 'tree').map((b) => treeOf(stage.id, b, stage.ground.height(b.x, b.z))); if (trees.length) { this.woods = new Woods(trees, stage.wind ?? WIND, light.colour.map((v) => v * light.strength) as unknown as Rgb); scene.add(this.woods.root); } }
     this.weather();
   }
   private weather() {
@@ -117,7 +130,7 @@ export class World {
   moved(car: Car, down: readonly number[], seconds: number) {
     if (this.tunnel) { this.tunnel.update(car); this.roof.at.value.set(car.x, car.y, car.z); }
     const { contacts } = this.car, speed = speedOf(car), s = Math.sin(car.yaw), c = Math.cos(car.yaw), slip = car.vz * s - car.vx * c, ahead = aheadOf(car), way = speed || 1; this.beside.update(down, speed ? car.vx / way : s, speed ? car.vz / way : c, seconds); this.ground.press(0, this.stage.paved ? contacts.map((k) => (this.stage.road.locate(k.x, k.z).far < TAR + 0.3 ? { ...k, press: 0 } : k)) : contacts, speed, slip); if (!seconds) return;
-    const { powder, stage } = this;
+    const { powder, stage } = this; this.blows(car, seconds);
     const bare = (this.tunnel?.car.roofed ?? 0) > 0;
     if (car.bang > 1 && !bare) powder.emit(43, { kind: 'powder', count: 150 * Math.min(4, car.bang), x: car.x, y: car.y - 0.3, z: car.z, vx: car.vx * 0.6, vy: 1.5, vz: car.vz * 0.6, wide: 1.6, wild: 3, size: 0.5, life: 1.8 });
     if (car.hit > 1.6 && !bare) powder.emit(40, { kind: 'powder', count: 200 * Math.min(4, car.hit), x: car.x, y: car.y - 0.35, z: car.z, vx: car.vx * 0.5, vy: 1.4 + car.hit * 0.35, vz: car.vz * 0.5, wide: 1.3, wild: 2.5 + car.hit * 0.4, size: 0.5, life: 1.8 });
@@ -135,9 +148,16 @@ export class World {
     });
     this.thick += (Math.min(1, digs) - this.thick) * (1 - Math.exp(-seconds / 0.6));
   }
+  /** A gust lifts loose snow off the banks beside the road, ahead of the car as well. */
+  private blows(car: Car, seconds: number) {
+    const { stage, powder } = this, { wind, road } = stage; if (!wind) return;
+    const { s } = road.locate(car.x, car.z), on = s + Math.random() * 70 - 6, q = road.pointAt(on), left = road.pointAt(on, 7), way = (left.x - q.x) * wind.x + (left.z - q.z) * wind.z > 0 ? -1 : 1, p = road.pointAt(on, way * (6 + Math.random() * 7)), y = stage.bed.height(p.x, p.z); if (y < 0.5 || y < stage.level(on) - 3) return;
+    const g = gustAt(wind, p.x, p.z, this.run) * wind.bare(on); if (g < 0.2) return;
+    powder.emit(44, { kind: 'powder', count: seconds * 9000 * g, x: p.x, y: y + 0.25, z: p.z, vx: wind.x * wind.gust * 0.6 * g, vy: 0.7, vz: wind.z * wind.gust * 0.6 * g, wide: 1.6, wild: 1.1, size: 0.34, life: 1.5 });
+  }
   /** `tall`: points of the picture from top to bottom. */
   update(time: number, seconds: number, camera: PerspectiveCamera, focus: Vector3, tall: number) {
-    this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
+    this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.fall?.update(time, seconds, camera.position, this.powder); this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position, this.run); this.socks?.update(this.run, time, camera.position); const { wind } = this.stage; this.woods?.update(time, camera.position, wind ? Math.min(1, windAt(wind, focus.x, focus.z, this.stage.road.locate(focus.x, focus.z).s, this.run) / 20) : BREEZE); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
   }
   /** How much the lamps are needed. */ get dark() { return Math.max(this.lamps, 0.4 * (this.tunnel?.car.roofed ?? 0)); }
   /** `shown` false: the snow goes on, without a picture. */

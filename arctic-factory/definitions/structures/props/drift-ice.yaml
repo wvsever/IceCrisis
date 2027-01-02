@@ -1,0 +1,28 @@
+# Ice as it drifts past: towers, tables, wedges and worn growlers, from white to deep blue (`clear`).
+schemaVersion: 1
+id: drift-ice
+title: Small iceberg with its pieces
+generator: ice-arrangement
+part: {asset: AF-NATURE-001, kind: water}
+components:
+  - {id: berg, type: ice-block, position: [0, -0.5, 0], size: 5, shape: tower, clear: 0.55}
+  - {id: shoulder, type: ice-block, position: [2.6, -0.4, 0.9], rotation: {yaw: 40}, size: 3.6, shape: wedge, clear: 0.7}
+  - {id: bit-a, type: ice-block, size: 1, shape: worn, clear: 0.9, stock: true}
+  - {id: bit-b, type: ice-block, size: 1, shape: table, clear: 0.5, stock: true}
+  - {id: bits, type: scatter, stock: [bit-a, bit-b], count: 20, area: [8, 5], size: [0.3, 1.3], small: 2, gap: 1, hollow: 0.5, lean: 14, sink: 0.2}
+variants:
+  count: 5
+  seed: 2029
+  fields:
+    components.berg.shape: {choices: [tower, table, wedge, worn, broken]}
+    components.berg.size: {min: 4, max: 7.5, step: 0.5}
+    components.berg.high: {min: 0.7, max: 1.4}
+    components.berg.deep: {min: 0.7, max: 1.4}
+    components.berg.clear: {min: 0.35, max: 1}
+    components.berg.faces: {min: 4, max: 11}
+    components.shoulder.shape: {choices: [wedge, tower, worn]}
+    components.shoulder.present: {choices: [true, false], weights: [2, 1]}
+    components.shoulder.size: {min: 2, max: 4, step: 0.5}
+    components.bits.count: {min: 8, max: 30}
+    components.bit-a.clear: {min: 0.5, max: 1}
+provenance: {source: original-design}

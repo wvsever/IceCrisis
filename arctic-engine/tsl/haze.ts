@@ -6,17 +6,18 @@ import type { SurfaceLight } from '../contracts/light.ts';
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>;
 
 /** How thick the air is at a height, where it is 1 at the sea. `thins`: metres in which it falls to about a third. */
-export const airAt = (height: Float, thins: number): Float => exp(height.max(0).div(-thins));
+export const airAt = (height: Float, thins: Float | number): Float => exp(height.max(0).div(typeof thins === 'number' ? -thins : thins.negate()));
 /** The mean of that along the way between two heights. */
-export function airBetween(from: Float, to: Float, thins: number): Float {
+export function airBetween(from: Float, to: Float, thins: Float | number): Float {
+  const scale = typeof thins === 'number' ? float(thins) : thins;
   // Integrate the actual segment, not a segment with both endpoints clamped to sea level.
   // Below the datum the density is constant; above it the density decays exponentially.
   const lo = from.min(to).toVar(), hi = from.max(to).toVar(), rise = hi.sub(lo).toVar();
   const a = lo.max(0).toVar(), b = hi.max(0).toVar(), above = b.sub(a).toVar();
   const below = hi.min(0).sub(lo.min(0));
-  const column = select(above.lessThan(thins * 0.001),
+  const column = select(above.lessThan(scale.mul(0.001)),
     airAt(a.add(b).mul(0.5), thins).mul(above),
-    airAt(a, thins).sub(airAt(b, thins)).mul(thins));
+    airAt(a, thins).sub(airAt(b, thins)).mul(scale));
   // Both select operands remain finite even on a horizontal ray.
   return select(rise.lessThan(1e-5), airAt(lo.add(hi).mul(0.5), thins),
     column.add(below).div(rise.max(1e-5))).clamp(0, 1);

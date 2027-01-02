@@ -1,0 +1,51 @@
+# Working ships in the liveries of many owners: hull form, paint, stripes, emblems, funnels and how much ice they carry.
+schemaVersion: 1
+kind: collection
+id: work-fleet
+title: Tugs and trawlers in many liveries
+part: {asset: AF-SHIP-002}
+members:
+  - definition: livery-tug
+    id: fleet-tug
+    variants:
+      count: 4
+      seed: 2051
+      fields:
+        parameters.length: {min: 21, max: 27, step: 1}
+        parameters.form.sheer: {min: 0.7, max: 1.35}
+        parameters.form.rake: {min: 0.5, max: 1.7}
+        parameters.form.freeboard: {min: 0.95, max: 1.2}
+        parameters.form.stern: {choices: [drawn, broad]}
+        parameters.spray: {choices: [0, 0.5, 1]}
+        parameters.name.text: {choices: [BJORN, ISBAK, NUKA, TERN, ODIN, SKUA]}
+        materials: {palette: ship-liveries}
+        look.hue: {min: -7, max: 7}
+        look.wear: {min: -0.05, max: 0.2}
+        components.slashes.present: {choices: [true, false]}
+        components.slashes.paint: {choices: [ship-white, ship-yellow, ship-orange]}
+        components.sign.form: {choices: [disc, diamond, star, chevron, wave, ring, cross]}
+        components.sign.paint: {choices: [ship-white, ship-yellow]}
+        components.wheelhouse.lean: {choices: [0, 0.15, -0.15]}
+        components.funnels.form: {choices: [oval, round, square]}
+        components.funnels.taper: {min: 0.7, max: 1.1}
+        components.funnels.paint: {choices: [ship-black, ship-red, ship-navy, ship-buff, ship-white]}
+        components.funnels.bands: {choices: [[{start: 0.55, end: 0.7, colour: white}], [{start: 0.45, end: 0.58, colour: yellow}, {start: 0.66, end: 0.79, colour: yellow}], [{start: 0.5, end: 0.6, colour: white}, {start: 0.6, end: 0.7, colour: red}, {start: 0.7, end: 0.8, colour: navy}]]}
+  - definition: livery-trawler
+    id: fleet-trawler
+    variants:
+      count: 4
+      seed: 2033
+      fields:
+        parameters.length: {min: 34, max: 46, step: 2}
+        parameters.form.sheer: {min: 0.75, max: 1.4}
+        parameters.form.rake: {min: 0.5, max: 1.5}
+        parameters.form.bluff: {min: 0.85, max: 1.25}
+        parameters.spray: {choices: [0.2, 0.7, 1.2]}
+        parameters.name.text: {choices: [QN 402, VD 77, TF 510, NR 31, KT 260]}
+        materials: {palette: ship-liveries}
+        look.hue: {min: -7, max: 7}
+        look.wear: {min: -0.05, max: 0.25}
+        components.sheer-band.present: {choices: [true, false], weights: [2, 1]}
+        components.sheer-band.height: {min: 0.2, max: 0.6}
+        components.sheer-band.paint: {choices: [ship-white, ship-yellow, ship-cream]}
+        components.sign.form: {choices: [disc, diamond, star, chevron, wave, ring, cross]}

@@ -1,0 +1,17 @@
+# The harbour tug in the livery of a pilot station. The tugs of `work-fleet` are made from it.
+schemaVersion: 1
+id: livery-tug
+title: Pilot tug with slashes, 24 m
+extends: harbour-tug
+part: {asset: AF-SHIP-002}
+parameters: {name: {text: PILOT}, spray: 0.4, form: {rake: 1.3}}
+materials: {hull: ship-orange, trim: ship-white, house: ship-white, boottop: ship-boot-black}
+changes:
+  set:
+    funnels: {form: square, paint: ship-orange, taper: 0.85, bands: [{start: 0.5, end: 0.62, colour: white}, {start: 0.66, end: 0.78, colour: navy}]}
+    main-house: {bands: [{start: 0.35, end: 0.75, paint: ship-orange}], openings: [{wall: front, kind: scuttles, width: 0.34, sill: 1.55, at: [1.45]}, {wall: corners, kind: scuttles, width: 0.34, sill: 1.55, at: [0.8]}, {wall: sides, kind: scuttles, width: 0.34, sill: 1.55, at: [1, 2.3, 3.6]}]}
+  add:
+    - {id: slashes, type: stripe, position: [0, -2.1, 0], height: 1.7, start: 7.4, end: 8.1, slant: -0.6, count: 3, step: 1, paint: ship-white}
+    - {id: sign, type: emblem, position: [0, -1.25, 5.6], size: 1, form: star, paint: ship-white}
+    - {id: flag, type: flag, host: boat-deck, position: [0, 0, 13.6], size: [1.2, 0.8], staff: 2.2}
+provenance: {source: original-design}

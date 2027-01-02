@@ -1,0 +1,7 @@
+schemaVersion: 1
+id: snake-bridge
+extends: great-bridge
+title: Path for cyclists that winds over the water
+parameters: {length: 110, span: 15.7, height: 5, width: 4.4, rise: 1.5, bend: 9, line: s-bend, beams: slab, pier: vee, railing: wires, road: one-lane, road_paint: [0.62, 0.20, 0.16], lines: none}
+components:
+  - {id: lamps, type: lamps, spacing: 14, height: 4, style: straight, paint: black}

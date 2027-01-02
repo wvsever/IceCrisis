@@ -1,23 +1,40 @@
-# The boats of a small harbour: the twelve-metre fishing boat in other lengths, colours and states, with other gear on deck.
+# The boats of a small harbour: the twelve-metre fishing boat in other shapes, colours and states, with other gear on deck.
 schemaVersion: 1
 kind: collection
 id: coast-boats
 title: Coastal fishing boats
 part: {asset: AF-SHIP-002}
 members:
-  - definition: fishing-boat
+  - definition: smack
     id: coast-boat
     variants:
-      count: 8
+      count: 12
       seed: 2029
       fields:
         parameters.length: {min: 10.4, max: 15.2, step: 0.4}
         parameters.beam: {min: 4, max: 4.7, step: 0.1}
         parameters.name.text: {choices: [KN 118, QN 20, TF 64, NR 309, KT 75, QA 212, FM 41, VD 56, UP 133, SS 8, KN 77, NR 16, TF 290, QN 153, FM 12, KT 208, QA 35, VD 91, UP 48, SS 140, BD 5, HF 62]}
-        materials.hull: {choices: [hull-boards-white, hull-boards-blue, hull-boards-red, hull-boards-green, hull-boards-yellow, hull-boards-black], weights: [4, 3, 2, 2, 1, 1]}
+        parameters.form.sheer: {min: 0.7, max: 1.6}
+        parameters.form.rake: {min: 0.45, max: 1.9}
+        parameters.form.bluff: {min: 0.85, max: 1.3}
+        parameters.form.freeboard: {min: 0.94, max: 1.14}
+        parameters.form.stern: {choices: [drawn, broad, narrow, pointed], weights: [3, 3, 2, 2]}
+        parameters.spray: {choices: [0.3, 0.7, 1, 1.3], weights: [2, 3, 3, 1]}
+        materials: {palette: wooden-boats}
+        look.hue: {min: -8, max: 8}
+        look.brightness: {min: 0.88, max: 1.12}
         materials.hull.wear: {min: 0.12, max: 0.4}
-        parameters.bulwark: {choices: [hull-boards-cream, hull-boards-white, hull-boards-blue, hull-boards-red], weights: [3, 3, 1, 1]}
-        components.wheelhouse.frames: {choices: [hull-boards-brown, hull-boards-blue, hull-boards-green, hull-boards-red]}
+        parameters.bulwark: {choices: [hull-boards-cream, hull-boards-white, hull-boards-blue, hull-boards-red, hull-boards-turquoise, hull-boards-yellow], weights: [3, 3, 1, 1, 1, 1]}
+        components.side-strake.paint: {choices: [hull-boards-cream, hull-boards-white, hull-boards-red, hull-boards-yellow, mahogany]}
+        components.wheelhouse.frames: {choices: [hull-boards-brown, hull-boards-blue, hull-boards-green, hull-boards-red, hull-boards-turquoise]}
+        components.wheelhouse.lean: {choices: [0, 0.12, 0.25, -0.12], weights: [3, 1, 1, 2]}
+        components.roof.paint: {choices: [{surface: moulded, tint: [0.62, 0.64, 0.62], wear: 0.25}, {surface: moulded, tint: [0.5, 0.17, 0.12], wear: 0.25}, {surface: moulded, tint: [0.16, 0.34, 0.42], wear: 0.25}, {surface: moulded, tint: [0.16, 0.35, 0.25], wear: 0.25}, {surface: moulded, tint: [0.75, 0.45, 0.14], wear: 0.25}], weights: [3, 1, 1, 1, 1]}
+        components.roof-mast.height: {min: 1.2, max: 3}
+        components.stern-flag.pattern: {choices: [cross, halves, swallowtail, plain], weights: [3, 1, 2, 1]}
+        components.stern-flag.present: {choices: [true, false]}
+        components.stern-flag.colours: {choices: [[[0.62, 0.08, 0.09], [0.86, 0.87, 0.86], [0.05, 0.12, 0.32]], [[0.86, 0.87, 0.86], [0.66, 0.09, 0.1]], [[0.1, 0.27, 0.48], [0.82, 0.61, 0.12]], [[0.82, 0.31, 0.07], [0.1, 0.1, 0.11]]], weights: [3, 2, 1, 1]}
+        components.rail-band.present: {choices: [true, false]}
+        components.rail-band.paint: {choices: [hull-boards-red, hull-boards-blue, hull-boards-yellow, hull-boards-black]}
         components.net-drum.present: {choices: [true, false], weights: [2, 1]}
         components.hauler.present: {choices: [true, false], weights: [2, 1]}
         components.life-raft.present: {choices: [true, false], weights: [3, 1]}

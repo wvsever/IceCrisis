@@ -1,0 +1,26 @@
+schemaVersion: 1
+id: old-stone-quay
+title: Old stone quay with a light and a derrick
+generator: quay
+part: {asset: AF-HARBOUR-001}
+parameters:
+  length: 30
+  width: 8
+  deck: 2.2
+  face: stone
+  head: {width: 16, length: 9}
+  kerbs: none
+  snow: {depth: 0.6, lane: [[-15, 0], [15, 0]]}
+materials:
+  deck: {surface: masonry, tint: [0.66, 0.64, 0.6], wear: 0.5}
+  cope: {surface: masonry, tint: [0.78, 0.76, 0.7], wear: 0.3}
+components:
+  - {id: light, type: beacon, position: [-5.6, 0, -21], height: 7, width: 2.4, form: octagon, bands: [white, red, white, red]}
+  - {id: derrick, type: derrick, position: [5, 0, -19], height: 8, reach: 7, slew: -60, paint: [0.12, 0.2, 0.18]}
+  - {id: customs, type: shed, position: [-1.7, 0, 9], width: 4, length: 7, height: 3, cladding: stone, paint: [0.85, 0.83, 0.78], trim: [0.2, 0.3, 0.28], roof: {pitch: 40, cover: felt, paint: [0.25, 0.26, 0.29]}, windows: 2, door: {kind: double, width: 1.5, paint: teal}}
+  - {id: ladder, type: ladder, host: head-port, position: [0, 0, 0]}
+  - {id: bollards, type: bollard, host: starboard, position: [0, 0, -12], repeat: {count: 3, step: [0, 0, 11]}, turns: 2}
+  - {id: bollards-head, type: bollard, host: head-port, position: [0, 0, -3.2], repeat: {count: 2, step: [0, 0, 6.4]}}
+  - {id: lamps, type: lamp, position: [3.2, 0, -8], repeat: {count: 2, step: [0, 0, 14]}, style: lantern, height: 3.2, paint: black}
+  - {id: barrels, type: barrel, position: [2.9, 0, -18], paint: [0.36, 0.24, 0.14]}
+provenance: {source: original-design}

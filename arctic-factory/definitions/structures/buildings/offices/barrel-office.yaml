@@ -1,0 +1,18 @@
+# A former net loft: one long barrel roof of standing seams over boarded walls with upright battens, and a glass end.
+schemaVersion: 1
+id: barrel-office
+extends: office-block
+title: Office under a barrel roof
+parameters: {width: 28.0, depth: 11.0, storeys: 2, groundHeight: 3.6, storeyHeight: 3.1, cladding: battens, panels: 0.6, roof: {form: barrel, pitch: 48, overhang: 0.5, cover: seamed}}
+materials: {facade: facade-moss, gable: boards-larch, roof: {surface: painted-steel, tint: [0.42, 0.45, 0.46], wear: 0.25}, accent: boards-larch, trim: {surface: painted-steel, tint: [0.14, 0.15, 0.16], wear: 0.2}}
+changes:
+  remove: [plant, left-rows]
+  set:
+    entrance: {x: -9.5, width: 3.2}
+    front-rows: {spacing: 2.4, width: 0.9, height: 1.9, sill: 0.7, panes: 1}
+    back-rows: {spacing: 3.2}
+    stack: {position: [-7.5, 0, 1.2], height: 1.4}
+  add:
+    - {id: end-glass, type: glazing, host: main.left, margin: 1.0, pane: 1.2, sill: 0.25, height: 2.6, lit: 0.7}
+    - {id: larch-end, type: accent, host: main.left}
+    - {id: shade, type: sunshade, host: main.front, storeys: [2], depth: 0.7, blades: 3, y: 2.7}

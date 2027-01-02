@@ -1,0 +1,14 @@
+schemaVersion: 1
+id: deck-arch-bridge
+extends: great-bridge
+title: Bridge over three concrete arches
+parameters: {length: 150, span: 50, height: 13, crown: 11, over: deck-arch, every_span: true, beams: slab, railing: parapet}
+materials:
+  pylon: {tint: [0.74, 0.73, 0.69]}
+  piers: {tint: [0.74, 0.73, 0.69]}
+variations:
+  steel:
+    title: Bridge over one steel arch, yellow
+    parameters: {length: 96, span: 48, height: 12, crown: 9.5, railing: barrier}
+    materials:
+      pylon: {surface: painted-steel, tint: yellow, wear: 0.35}

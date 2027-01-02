@@ -1,0 +1,20 @@
+schemaVersion: 1
+id: cable-bridges
+extends: cable-bridge
+title: Bridge on cables
+variants:
+  count: 5
+  seed: 8
+  fields:
+    parameters.length: {min: 120, max: 240, step: 15}
+    parameters.span: {choices: [40, 50, 60, 75]}
+    parameters.height: {min: 9, max: 18, step: 1}
+    parameters.crown: {min: 16, max: 36, step: 2}
+    parameters.over: {choices: [cable-stayed, suspension], weights: [3, 2]}
+    parameters.pylon: {choices: [portal, h-frame, a-frame, twin, needle]}
+    parameters.hangers: {choices: [upright, fan]}
+    parameters.beams: {choices: [box, slab, plate]}
+    parameters.railing: {choices: [wires, pickets, barrier, panels]}
+    parameters.path.side: {choices: [none, starboard, both]}
+    materials: {palette: bridge-schemes}
+    materials.pylon: {palette: bridge-steel}

@@ -1,0 +1,36 @@
+# Low ground without trees: dwarf willow, tussocks and flowers between stones, in the colours of a season.
+schemaVersion: 1
+id: tundra
+title: Tundra in autumn
+generator: mixed-arrangement
+part: {asset: AF-NATURE-001, snow: 0.1}
+parameters: {stone: [0.47, 0.45, 0.42], lichen: {colour: [0.72, 0.5, 0.12], share: 0.35}}
+components:
+  - {id: stone, type: boulder, size: 1, shape: worn, stock: true}
+  - {id: slab, type: boulder, size: 1, shape: slab, stock: true}
+  - {id: stones, type: scatter, stock: [stone, slab], count: 9, area: [5, 4], size: [0.25, 0.95], small: 1.6, gap: 1.6, lean: 10, sink: 0.06}
+  - {id: willow, type: shrub, height: 0.45, leaves: red, twigs: red, drifted: false, stock: true}
+  - {id: birch, type: shrub, height: 0.55, leaves: orange, drifted: false, berries: true, stock: true}
+  - {id: shrubs, type: scatter, stock: [willow, birch], count: 12, area: [5.2, 4.2], size: [0.6, 1.3], gap: 1.1}
+  - {id: tussock, type: grass, size: 0.8, height: 0.3, colour: straw, heads: seed, drifted: false, stock: true}
+  - {id: bloom, type: grass, size: 0.7, height: 0.28, colour: olive, heads: cotton, drifted: false, stock: true}
+  - {id: grasses, type: scatter, stock: [tussock, bloom], count: 26, area: [5.6, 4.6], size: [0.6, 1.3], gap: 0.8}
+variations:
+  bloom:
+    title: Tundra in flower
+    changes:
+      set:
+        willow: {leaves: green, twigs: willow}
+        birch: {leaves: spring, berries: false}
+        tussock: {colour: green, heads: flowers, flower: pink}
+        bloom: {colour: green, heads: flowers, flower: white}
+  winter:
+    title: Tundra under the first snow
+    part: {snow: 0.8}
+    changes:
+      set:
+        willow: {leaves: none, drifted: true}
+        birch: {leaves: brown, full: 0.25, drifted: true}
+        tussock: {drifted: true}
+        bloom: {heads: none, drifted: true}
+provenance: {source: original-design}

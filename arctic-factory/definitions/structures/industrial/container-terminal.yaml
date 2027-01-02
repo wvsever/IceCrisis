@@ -1,0 +1,41 @@
+schemaVersion: 1
+id: container-terminal
+title: Container terminal with a gantry crane
+generator: quay
+part: {asset: AF-HARBOUR-001}
+parameters:
+  length: 70
+  width: 24
+  deck: 3
+  bed: -10
+  stripes: [yellow, black]
+  markings: {edge: yellow, bays: 8}
+  snow: {depth: 0.3, lane: [[-35, 3], [35, 3]]}
+materials:
+  deck: {surface: asphalt, tint: [0.6, 0.6, 0.61], wear: 0.4}
+components:
+  - {id: crane, type: gantry-crane, position: [5.5, 0, -14], span: 10, wheelbase: 8, height: 15, reach: 14, paint: blue}
+  - {id: stack-a, type: containers, position: [-7, 0, -24], rows: 3, tiers: 3, gaps: 0.4, colours: [red, blue, white, teal, orange, green]}
+  - {id: stack-b, type: containers, position: [-7, 0, -15], rows: 3, tiers: 2, gaps: 0.3, colours: [orange, navy, grey, red]}
+  - {id: stack-c, type: containers, position: [-7, 0, -4], rows: 3, tiers: 3, gaps: 0.5, colours: [green, yellow, blue, white]}
+  - {id: warehouse, type: shed, position: [-5.5, 0, 20], width: 11, length: 24, height: 6, cladding: sheet, paint: [0.55, 0.6, 0.64], trim: navy, roof: {form: gable, pitch: 10, cover: sheet, paint: [0.3, 0.34, 0.4]}, door: {kind: roller, side: starboard, count: 4, width: 4, paint: orange}, windows: 0, sign: orange}
+  - {id: lights, type: lamp, position: [11, 0, -33], repeat: {count: 3, step: [0, 0, 33]}, style: floodlight, height: 14, paint: [0.7, 0.71, 0.72]}
+  - {id: fenders, type: panel-fender, host: starboard, position: [0, 0, -32], repeat: {count: 9, step: [0, 0, 8]}, height: 2.4, width: 1.6}
+  - {id: ladders, type: ladder, host: starboard, position: [0, 0, -28], repeat: {count: 2, step: [0, 0, 56]}}
+  - {id: bollards, type: bollard, host: starboard, position: [0, 0, -33], repeat: {count: 6, step: [0, 0, 13]}, size: 1.6, paint: [0.6, 0.46, 0.12]}
+  - {id: forklift, type: forklift, position: [1, 0, 8], rotation: {yaw: 40}}
+variations:
+  red:
+    title: Short container quay with a red crane, its boom raised
+    parameters: {length: 48, width: 20}
+    changes:
+      remove: [stack-b, warehouse, ladders]
+      set:
+        crane: {position: [4, 0, -4], height: 12, reach: 12, boom: 62, paint: red}
+        stack-a: {position: [-5, 0, -17], tiers: 2, colours: [white, grey, navy]}
+        stack-c: {position: [-5, 0, 14], colours: [red, orange, yellow, pink]}
+        lights: {position: [9, 0, -22], repeat: {count: 2, step: [0, 0, 44]}}
+        fenders: {position: [0, 0, -21], repeat: {count: 6, step: [0, 0, 8]}}
+        bollards: {position: [0, 0, -22], repeat: {count: 4, step: [0, 0, 14]}}
+        forklift: {position: [0, 0, 6]}
+provenance: {source: original-design}

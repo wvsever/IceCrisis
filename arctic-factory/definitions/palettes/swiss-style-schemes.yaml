@@ -1,0 +1,17 @@
+# Ground floor, upper floor and gable in tones of one kind, with a stronger trim.
+schemaVersion: 1
+kind: palette
+id: swiss-style-schemes
+title: Colours of villas in the Swiss style
+choices:
+  - {facade: cream, upper: butter, gable: ochre, trim: madder-red, windows: chalk, door: pine-door}
+  - {facade: house-white, upper: pearl-grey, gable: dusk-blue, trim: dusk-blue, windows: chalk, door: blue-door}
+  - {facade: ochre, upper: mustard, gable: umber, trim: cream, windows: cream, door: green-door}
+  - {facade: sage, upper: mint, gable: cream, trim: bottle-green, windows: cream, door: green-door}
+  - {facade: sand, upper: cream, gable: apricot, trim: umber, windows: cream, door: pine-door}
+  - {facade: pale-blue, upper: house-white, gable: pale-blue, trim: cobalt, windows: chalk, door: blue-door}
+  - {facade: terracotta, upper: apricot, gable: cream, trim: umber, windows: cream, door: pine-door}
+  - {facade: madder-red, upper: rose-red, gable: cream, trim: chalk, windows: chalk, door: green-door}
+  - {facade: butter, upper: lemon, gable: chalk, trim: moss-green, windows: chalk, door: green-door}
+  - {facade: pearl-grey, upper: house-white, gable: plum, trim: plum, windows: chalk, door: red-door}
+weights: [3, 2, 2, 2, 2, 1, 1, 1, 2, 1]

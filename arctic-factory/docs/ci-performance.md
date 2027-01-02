@@ -38,3 +38,17 @@ Local isolated CPU algorithm benchmark (4096 × 4096 RGB, zlib level 6, median o
 | Random bytes, NumPy seed 42 | 1.6354 | 1.8336 | 335.23 | 242.20 |
 
 Compressed streams matched SHA-256 on all repetitions for each input: ramp `a04525887d53ecd3b1cdf03e4abae1b645c15345e07d034017b60c735abeb355`, random `d06280da38516233764d9292a7cb18fbd518754bf750924c2a88e18fe4915d62`. These stress fixtures measure filtering and compression, not the complete PNG wrapper, actual Factory materials, or photographic output. The random input costs about 12% more wall time; the change prioritizes bounded memory for concurrent CPU production. Regression coverage compares full PNG bytes at levels -1 through 9 with multiple DEFLATE blocks, alongside earlier strided input and row-boundary tests. Full-scene measurements and original matched screenshots remain outstanding.
+
+
+### AFR-11 follow-up: reusable Gaussian blur working buffer
+
+The shared wrapping Gaussian blur (three box passes on each axis) previously copied both full-size prefix-sum intervals and allocated another full-size subtraction/division result on each pass. Use basic slicing views of the same prefix sums, subtract into the existing float64 working buffer, divide in place and release the padded input and prefix sums when no longer needed. Reuse wrapping indices across the three passes. Keep the original accumulation order, radius, boundary behavior, output float32 and C-contiguous layout; do not mutate the caller's input.
+
+Isolated local CPU measurement, NumPy 2.3.5, deterministic 2048 × 2048 float32 standard-normal field (seed 42), sigma 32, median of three fresh processes per variant:
+
+| Metric | Original | Optimized |
+| --- | ---: | ---: |
+| Wall seconds | 0.77446 | 0.65463 |
+| Peak process RSS MiB | 304.75 | 207.59 |
+
+All six outputs had SHA-256 `2120ad2de9237927696938bdef2bdc04ee6be2de5974886ae4b1fa6f4f2466e2`. The final explicit C-order allocation was also measured in three additional processes (median 0.67629 s and 207.55 MiB), with the same output hash. A standalone reproduction passed 378 byte comparisons over seven shapes, three dtypes, six radii and contiguous, reversed and Fortran-order inputs; the repository regression also checks layout, input isolation and read-only input. These are isolated synthetic field measurements, not full material synthesis or scene capture timings. Full repository tests, full-profile material hashes and matched original screenshots remain outstanding. No geometry, texture resolution, material recipe, rendering backend or maturity-stage changes.
