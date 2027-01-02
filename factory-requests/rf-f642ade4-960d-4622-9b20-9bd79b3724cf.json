@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-f642ade4-960d-4622-9b20-9bd79b3724cf",
+  "sessionId": "afr05-matched-retry-0102",
+  "operation": "landscape.capture",
+  "baseCommit": "f423d202ef4f69c191635a3de126f12219506f98",
+  "createdAt": "2027-01-02T13:14:35Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-006",
+    "camera": "office-yard",
+    "lighting": "neutral-overcast",
+    "backend": "webgpu"
+  }
+}
