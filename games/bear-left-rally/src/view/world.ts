@@ -50,8 +50,6 @@ export type LightName = keyof typeof LIGHTS;
 const CONTENT = 'content/package/';
 /** Where in a landscape the origin of its stage lies. */
 const ORIGINS: { readonly [id: string]: readonly [x: number, z: number] | undefined } = { 'frozen-fjord': FJORD, 'atlantic-road': [0, 0] };
-/** Stages whose trees are of the same kinds as those of another: mostly birch in Lofoten. */
-const WOODS_AS: Partial<Record<Stage['id'], Stage['id']>> = { hamnoy: 'trollstigen-rv63' };
 /** Whether the landscape in this build is the place of the stage. A build holds one landscape, and its list says which place that is. */
 async function holds(id: string) { const r = await fetch(new URL('content/content.json', document.baseURI)); return r.ok && ((await r.json()) as { place?: string }).place === id; }
 /** Half the width of the land around the car that has shadows, and how high the eye stands for what is chosen once. */
@@ -107,7 +105,7 @@ export class World {
     }
     if (stage.sea) { note('Letting the sea in…'); await breathe(); this.sea = new Sea(renderer, stage, !!openLand, this.lamps); scene.add(this.sea.root); }
     if (stage.wind) { this.socks = new Windsocks(stage, stage.wind); scene.add(this.socks.root); }
-    if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, stage.wind ?? WIND, this.lamps)); const trees = stage.solid.all.filter((b) => b.kind === 'tree').map((b) => treeOf(WOODS_AS[stage.id] ?? stage.id, b, stage.ground.height(b.x, b.z))); if (trees.length) { this.woods = new Woods(trees, stage.wind ?? WIND, light.colour.map((v) => v * light.strength) as unknown as Rgb); scene.add(this.woods.root); } }
+    if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, stage.wind ?? WIND, this.lamps)); const trees = stage.solid.all.filter((b) => b.kind === 'tree').map((b) => treeOf(stage.id, b, stage.ground.height(b.x, b.z))); if (trees.length) { this.woods = new Woods(trees, stage.wind ?? WIND, light.colour.map((v) => v * light.strength) as unknown as Rgb, { sun: light.sun, sky: light.high, across: NEAR, along: flat / light.sun.y, height: (x, z) => stage.ground.height(x, z) }); scene.add(this.woods.root); } }
     if (stage.hills?.found) { note('Building the houses…'); await breathe(); scene.add(village(stage, this.lamps)); }
     this.weather();
   }
@@ -161,7 +159,7 @@ export class World {
   }
   /** `tall`: points of the picture from top to bottom. */
   update(time: number, seconds: number, camera: PerspectiveCamera, focus: Vector3, tall: number) {
-    this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.fall?.update(time, seconds, camera.position, this.powder); this.afar?.update(time); this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position, this.run); this.socks?.update(this.run, time, camera.position); const { wind } = this.stage; this.woods?.update(time, camera.position, wind ? Math.min(1, windAt(wind, focus.x, focus.z, this.stage.road.locate(focus.x, focus.z).s, this.run) / 20) : BREEZE); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
+    this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.fall?.update(time, seconds, camera.position, this.powder); this.afar?.update(time); this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position, this.run); this.socks?.update(this.run, time, camera.position); const { wind } = this.stage; this.woods?.update(time, camera.position, wind ? Math.min(1, windAt(wind, focus.x, focus.z, this.stage.road.locate(focus.x, focus.z).s, this.run) / 20) : BREEZE, focus); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
   }
   /** How much the lamps are needed. */ get dark() { return Math.max(this.lamps, 0.4 * (this.tunnel?.car.roofed ?? 0)); }
   /** `shown` false: the snow goes on, without a picture. */
