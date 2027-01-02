@@ -32,13 +32,8 @@ from af_contracts.canonical import content_sha256  # noqa: E402
 from af_producer import blender_scene_materials as materials  # noqa: E402
 from af_producer.scene_light import stops  # noqa: E402
 from af_producer.glb import read_glb  # noqa: E402
+from af_producer.render_quality import QUALITY  # noqa: E402
 
-# Samples are an upper limit: adaptive sampling stops where the noise is below the threshold.
-QUALITY = {
-    "preview": {"size": (960, 540), "samples": 48, "noise": 0.08, "bounces": 4},
-    "inspection": {"size": (1280, 720), "samples": 160, "noise": 0.03, "bounces": 6},
-    "full": {"size": (1920, 1080), "samples": 768, "noise": 0.01, "bounces": 10},
-}
 # Runtime (x, y up, z) to Blender (x, -z, y).
 TURN = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 
@@ -102,6 +97,10 @@ def blender_mesh(mesh, library, snowed):
         data.polygons.foreach_set("material_index", np.searchsorted(used, surface).astype(np.int32))
     else:
         data.materials.append(library.landscape(mesh.material, placed=not snowed))
+    # glTF carries explicit per-vertex shading normals, including duplicated vertices at creases.
+    # Flat Blender polygons would discard the interpolated normals in Cycles. Smooth faces use
+    # the supplied normals without welding vertices or changing the producer\'s hard edges.
+    data.polygons.foreach_set("use_smooth", np.ones(t, dtype=np.bool_))
     data.update(calc_edges=True)
     data.normals_split_custom_set_from_vertices(q)
     return data

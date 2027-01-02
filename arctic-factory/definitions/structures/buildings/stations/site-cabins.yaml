@@ -1,0 +1,8 @@
+# A cabin of an outpost whose door opens on to a deck, so that it has no steps of its own.
+schemaVersion: 1
+id: site-cabins
+abstract: true
+extends: station-module-red
+title: Cabins of an outpost
+part: {name: site_cabins}
+parameters: {stairs: false}

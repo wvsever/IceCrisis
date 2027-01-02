@@ -65,8 +65,8 @@
       "parameters": {
         "factory": ["arctic-factory"],
         "stage": ["DEV"],
-        "scene": ["AF-LANDSCAPE-001", "AF-LANDSCAPE-006"],
-        "camera": ["fjord-overview", "fjord-waterline", "fjord-bear", "fjord-glacier", "fjord-crevasse", "fjord-coast", "fjord-ridge", "fjord-seam", "fjord-overhead", "office-overview", "office-front", "office-gable", "office-terrace", "office-street", "office-chargers", "office-yard"],
+        "scene": ["AF-LANDSCAPE-001", "AF-LANDSCAPE-006", "AF-LANDSCAPE-002"],
+        "camera": ["fjord-overview", "fjord-waterline", "fjord-bear", "fjord-glacier", "fjord-crevasse", "fjord-coast", "fjord-ridge", "fjord-seam", "fjord-overhead", "office-overview", "office-front", "office-gable", "office-terrace", "office-street", "office-chargers", "office-yard", "offshore-platform", "offshore-field", "settlement-overview", "settlement-harbour", "settlement-village", "harbour-quay-deck", "harbour-overhead"],
         "lighting": ["neutral-overcast", "clear-daylight", "golden-hour"],
         "backend": ["webgpu"]
       },

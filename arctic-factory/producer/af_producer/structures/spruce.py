@@ -101,8 +101,25 @@ def _cushions(k, along, side, L, half, r, d, fine):
         k.grid(g.transpose(1, 0, 2)[::-1], SNOW, FLOWN, .1, crease=180)
 
 
-def spruce_tree(k, tall, reach, key="tree", load=1.0):
-    """`reach`: its widest bough in metres. `load`: how much snow lies on it, from 0 to 1."""
+def _terminal_shoot(along, at, tall, length, detail):
+    """Reuse the terminal spray to cover the inner upper crown without extra faces.
+
+    Mature lower branches keep their original tip spray. Above 72% of the
+    stem, progressively extend the spray inward and lift its tip, as on
+    ascending spruce shoots. Shape is independent of LOD; only width differs.
+    """
+    u = float(np.clip((at / tall - .72) / .24, 0, 1))
+    u = u * u * (3 - 2 * u)
+    end = along(np.array((.72 - .62 * u, 1.03)))
+    # Do not extend above the existing tip if it is already above the leader.
+    end[1, 1] += min(.20 * length * u, max(0., tall - end[1, 1]))
+    width = (.05 + .05 * length * detail) * (1 + .35 * u)
+    return end, width
+
+
+def spruce_tree(k, tall, reach, key="tree", load=1.0, reserved_triangles=0):
+    """`reach`: its widest bough in metres. `load`: how much snow lies on it, from 0 to 1.
+    `reserved_triangles`: triangles in the caller's companion geometry that count towards this tree's budget."""
     first_chunk = len(k.chunks)
     d = k.detail; r = np.random.RandomState(zlib.crc32(f"{k.seed}|{k.name}|{key}".encode())); z = r.rand(40)
     step = .22 + .0150 * tall; whorls = int(np.clip(tall * .93 / step, 7, 36)); bow = (z[:2] - .5) * tall * .035
@@ -159,8 +176,9 @@ def spruce_tree(k, tall, reach, key="tree", load=1.0):
         if d == 2:
             for way in (-.55, .55):
                 roots.append(along(.02)[None]); tips.append((along(1.0) + side * way * L * .45 - UP * .05 * L)[None]); widths.append(np.full(1, L * .42 + .08)); normals.append(_unit((UP * .7 + out * .6)[None])); tones.append(np.full(1, .95 * deep + .2))
-        end = along(np.array((.72, 1.03))); roots.append(end[:1]); tips.append(end[1:]); widths.append(np.full(1, .05 + .05 * L * d)); normals.append(_unit((UP + out * .3)[None])); tones.append(np.full(1, 1.3))
+        end, terminal_width = _terminal_shoot(along, at, tall, L, d)
+        roots.append(end[:1]); tips.append(end[1:]); widths.append(np.full(1, terminal_width)); normals.append(_unit((UP + out * .3)[None])); tones.append(np.full(1, 1.3))
     # Count this tree only: a Kit can contain several independently placed trees.
-    remaining = LOD0_TRIANGLE_LIMIT - 1 - sum(len(c[6]) for c in k.chunks[first_chunk:]) if d == 0 else None
+    remaining = LOD0_TRIANGLE_LIMIT - 1 - reserved_triangles - sum(len(c[6]) for c in k.chunks[first_chunk:]) if d == 0 else None
     _leaves(k, *(np.concatenate(x) for x in (roots, tips, widths, normals, tones)),
             kite=d > 0, snow=.9 * load, triangle_budget=remaining)

@@ -1,7 +1,7 @@
 /** A separate visibility mask, consumed during the ordinary HDR scene render. */
 import { RenderTarget, Vector2, type Camera, type Material, type Scene } from 'three';
 import { RenderPipeline, type Node, type WebGPURenderer } from 'three/webgpu';
-import { context, float, mix, screenUV, texture, uniform, vec4 } from 'three/tsl';
+import { context, float, Fn, mix, screenUV, texture, uniform, vec4 } from 'three/tsl';
 import { isNative } from '../gpu/three-internals.ts';
 import { opaqueGtao, type OpaqueGtaoSettings } from './opaque-gtao.ts';
 
@@ -53,14 +53,14 @@ export function gtaoFrame(renderer: WebGPURenderer, scene: Scene, camera: Camera
   const visibility = mix(float(1), texture(target.texture, screenUV).r.clamp(0, 1), amount.clamp(0, 1));
   const previous = renderer.contextNode;
   const inherited = (previous as { value?: Record<string, unknown> } | null)?.value ?? {};
-  if (inherited.getAO != null) {
+  if (inherited.ao != null) {
     pipeline.dispose(); target.dispose(); graph.dispose();
     throw Error('GTAO cannot stack another renderer AO context');
   }
   const mainContext = context({
     ...inherited,
-    getAO: (input: Node<'float'> | null, { material }: { material: Material }) =>
-      gtaoMaterial(material) ? (input == null ? visibility : input.mul(visibility)) : input,
+    // Three multiplies this with the occlusion that a material has of its own, and leaves out transparent ones itself.
+    ao: (Fn(({ material }: { material: Material }) => (gtaoMaterial(material) ? visibility : float(1))) as unknown as () => Node<'float'>)(),
   });
   const canvas = new Vector2();
   let closed = false, frames = 0;

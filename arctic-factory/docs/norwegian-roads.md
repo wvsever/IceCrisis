@@ -18,11 +18,11 @@ Missing: real terrain and road lines of the other six sectors, waterfalls, mount
 
 [`atlantic-road.json`](../sources/measured/atlantic-road.json) has the ground, the middle of the road and the bridges of 3.2 km near Storseisundet, from Kartverket's height models. Everything else is made from it:
 
-- **`AF-TERRAIN-003`:** the skerries on a grid of 2 m, with the bed of the road. Houses and car parks are not there.
+- **`AF-TERRAIN-003`:** the skerries on a grid of 2 m, with the bed of the road. The houses and car parks of the real place are not there.
 - **`bridge_atlantic_*`:** the four bridges on their own lines: two probably over Hulvågen, Storseisundet, and a short one in the east. They fit this ground only; `survey.place` says where each stands.
 - **`road_atlantic_*`:** the asphalt between the bridges, in 19 lengths that meet without gaps. It goes on over the bridges, and no snow lies on any of it (owner, 1 January 2027).
 - **`bank_atlantic_*`:** broken stone on the twelve stretches where the height data shows a bank. Every level has the same stones; far away one stands for several.
-- **`AF-LANDSCAPE-007`:** all of it together, with eight cameras. `python scenes/build_landscape.py --scene AF-LANDSCAPE-007 --out DIR` makes it, without the fjord, in about a minute the first time.
+- **`AF-LANDSCAPE-007`:** all of it together, with thirteen cameras. Four houses and three fishing cabins of the collection `norwegian-village` stand on the island before the eastern Hulvågen bridge. They are invented: nothing stands there in the real place. A site needs about 16 m to the next one and ground that the rock fill under it (`ground_house`) can reach on all sides; the build refuses it otherwise. `python scenes/build_landscape.py --scene AF-LANDSCAPE-007 --out DIR` makes it, without the fjord, in about a minute the first time.
 
 The game has a copy of the file, and a test compares the two. A new survey therefore needs a new copy.
 

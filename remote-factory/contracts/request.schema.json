@@ -120,7 +120,7 @@
               "const": "DEV"
             },
             "scene": {
-              "enum": ["AF-LANDSCAPE-001", "AF-LANDSCAPE-006"]
+              "enum": ["AF-LANDSCAPE-001", "AF-LANDSCAPE-006", "AF-LANDSCAPE-002"]
             },
             "camera": {
               "enum": [
@@ -139,7 +139,14 @@
                 "office-terrace",
                 "office-street",
                 "office-chargers",
-                "office-yard"
+                "office-yard",
+                "offshore-platform",
+                "offshore-field",
+                "settlement-overview",
+                "settlement-harbour",
+                "settlement-village",
+                "harbour-quay-deck",
+                "harbour-overhead"
               ]
             },
             "lighting": {
