@@ -63,6 +63,46 @@ class Case(unittest.TestCase):
             then(self.library(**files))
 
 
+class InteriorCutawayTest(Case):
+    def test_registered_original_design_and_geometry(self):
+        design = defs.resolve("afr-office-cutaway")
+        self.assertEqual(design.asset, "AF-OFFICE-001")
+        self.assertEqual(design.generator.name, "interior-cutaway")
+        self.assertEqual(design.options["snow"], 0)
+        self.assertTrue(design.options["rests"])
+        self.assertEqual([c.type for c in design.components],
+                         ["interior-desk", "interior-chair", "interior-shelf", "interior-ceiling-light"])
+        counts = []
+        for detail in range(3):
+            k = Kit(11, detail, design.part)
+            design.draw(k)
+            p = np.concatenate([c[0] for c in k.chunks])
+            np.testing.assert_allclose(p.min(axis=0), (-2.4, -.12, -2.1))
+            np.testing.assert_allclose(p.max(axis=0), (2.4, 2.7, 2.1))
+            self.assertTrue(np.isfinite(p).all())
+            self.assertTrue(all(not c[5].any() for c in k.chunks))
+            counts.append(sum(len(c[6]) for c in k.chunks))
+            second = Kit(11, detail, design.part)
+            design.draw(second)
+            for a, b in zip(k.chunks, second.chunks, strict=True):
+                for left, right in zip(a, b, strict=True):
+                    np.testing.assert_array_equal(left, right)
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+        self.assertEqual(defs.levels(design), [])
+
+    def test_outside_furniture_is_refused(self):
+        lib = self.library(room="""
+id: invalid-room
+generator: interior-cutaway
+part: {asset: AF-OFFICE-001}
+components:
+  - {id: desk, type: interior-desk, position: [9, 0, 0]}
+""")
+        with self.assertRaisesRegex(DefinitionError, "outside the usable room footprint"):
+            lib.resolve("invalid-room")
+
+
 class YamlTest(unittest.TestCase):
     def test_values(self):
         self.assertEqual(load(b"a: [1, -2.5, 1e3, .5, no, on, 2027-01-02, '010', true]\nb: {c: x y}"),
