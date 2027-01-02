@@ -1,0 +1,42 @@
+# Three families that share palettes: what varies here is set with attributes that every generator has.
+schemaVersion: 1
+kind: collection
+id: varied-town
+title: Varied northern town
+members:
+  - definition: greenland-house
+    id: varied-house
+    variants:
+      count: 6
+      seed: 23
+      fields:
+        parameters.ridge: {choices: [left-right, front-back]}
+        parameters.roof.pitch: {min: 34, max: 50, step: 1}
+        materials: {palette: nordic-schemes}
+        materials.facade.brightness: {min: 0.88, max: 1.1}
+        materials.roof.hue: {min: -10, max: 10, step: 1}
+        look: {palette: weathered-looks}
+        shape.stretch: {choices: [[1, 1, 1], [1.15, 1, 1], [0.9, 1.08, 1], [1, 1.1, 1.1]]}
+        shape.mirror: {choices: [true, false]}
+  - definition: norwegian-house
+    id: varied-farmhouse
+    variants:
+      count: 3
+      seed: 19
+      fields:
+        materials: {palette: nordic-schemes}
+        look: {palette: weathered-looks}
+        look.hue: {min: -8, max: 8, step: 1}
+        shape.scale: {min: 0.92, max: 1.08, step: 0.02}
+        shape.mirror: {choices: [true, false]}
+  - definition: harbour-office
+    id: varied-office
+    variants:
+      count: 3
+      seed: 5
+      fields:
+        parameters.roof.form: {choices: [mono, gable]}
+        materials: {palette: facade-schemes}
+        materials.facade.saturation: {min: 0.8, max: 1.15}
+        look: {palette: weathered-looks}
+        shape.mirror: {choices: [true, false]}
