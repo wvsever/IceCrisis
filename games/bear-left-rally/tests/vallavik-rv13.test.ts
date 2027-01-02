@@ -1,0 +1,32 @@
+/** The real Vallavik: that road, tunnels, roundabout and bridge are those that were measured, and that a car can drive them. */
+import { describe, expect, it } from 'vitest';
+import { autopilot } from '../src/sim/driver.ts';
+import { IDLE, newRun, RATE, step } from '../src/sim/rally.ts';
+import { HUNG, LANE, stage as stageOf } from '../src/sim/stage.ts';
+import { straight } from '../src/sim/survey.ts';
+import { ATTRIBUTION, CAVERN, depthOf, heightOf, FERRY, LAND, MEASURED, MOUNTAINS, POINTS } from '../src/sim/vallavik-rv13.ts';
+import { roadOf } from '../../../arctic-engine/sim/road.ts';
+import { ASPHALT } from '../../../arctic-engine/sim/car.ts';
+
+const stage = stageOf('vallavik-rv13'), { road, solid, level, ground } = stage, tunnel = stage.tunnel!, [a, b] = stage.bridges[0]!, off = (x: number, z: number) => Math.hypot(x - CAVERN.x, z - CAVERN.z);
+/** A car at a place, heading so far to the right of the road, at a speed. */
+function sent(s: number, turn: number, speed: number) { const r = newRun(stage), p = road.pointAt(s), yaw = Math.atan2(p.tx, p.tz) - turn; r.tick = 1; r.s = s; Object.assign(r.car, { x: p.x, z: p.z, y: ground.height(p.x, p.z) + 0.5, yaw, vx: Math.sin(yaw) * speed, vz: Math.cos(yaw) * speed }); return r; }
+
+describe('the real Vallavik', () => {
+  it('names where its numbers come from', () => { expect(ATTRIBUTION).toContain('Kartverket'); expect(ATTRIBUTION).toContain('Statens vegvesen'); expect(stage.credit).toBe(ATTRIBUTION); });
+  it('keeps to the measured line, and has tunnels and bridge as long as they are', () => {
+    for (const [x, z] of POINTS) expect(road.locate(x, z).far).toBeLessThan(0.4);
+    // 549 m in from the shore, the way around, and 713 m out; the bridge has 1380 m from end to end and 1310 m between its towers.
+    expect(tunnel.to - tunnel.from).toBeGreaterThan(1295); expect(tunnel.to - tunnel.from).toBeLessThan(1335); expect(Math.abs(b - a - 1380)).toBeLessThan(8); expect(Math.abs(b - a - 2 * CAVERN.span!.end - 1310)).toBeLessThan(5);
+  });
+  it('has the heights of the register, but for the floor that is level around the pillar', () => { MEASURED.heights.forEach((y, n) => { const [x, z] = POINTS[n]!, r = off(x, z), s = road.locate(x, z).s; expect(Math.abs(level(s) - y), `${n * 5} m`).toBeLessThan(r > 110 ? 0.25 : 2.6); if (r < 40) expect(level(s)).toBeCloseTo(MEASURED.FLOOR, 1); }); for (let s = 0; s < road.length - 5; s += 5) expect(Math.abs(level(s + 5) - level(s)) / 5).toBeLessThan(0.1); });
+  it('goes around the pillar against the clock, in the ring that was measured', () => { let turned = 0, last: number | null = null; for (let s = tunnel.from; s < tunnel.to; s++) { const p = road.pointAt(s), r = off(p.x, p.z); if (r > 17) continue; expect(r).toBeGreaterThan(15); const u = Math.atan2(p.z - CAVERN.z, p.x - CAVERN.x); if (last !== null) turned += Math.atan2(Math.sin(u - last), Math.cos(u - last)); last = u; expect(road.locate(CAVERN.x, CAVERN.z, s, 3).side).toBeLessThan(0); } expect(-turned).toBeGreaterThan(Math.PI * 0.95); });
+  it('has walls where the register has them', () => { for (const wall of MEASURED.WALLS) for (const [x, z] of wall) if (off(x, z) < 50) { expect(Math.abs(CAVERN.dugOf(x, z, road.locate(x, z).far))).toBeLessThan(0.05); const near = solid.all.filter((o) => o.kind === 'wall').some((o) => Math.hypot(o.x - x, o.z - z) < 2.6); expect(near, `${x} ${z}`).toBe(true); } });
+  it('is free, flat and dry from end to end', () => { for (let s = tunnel.from + 2; s < tunnel.to - 2; s += 3) for (const side of [-1.1, 0, 1.1]) { const p = road.pointAt(s, side); expect(tunnel.dug(p.x, p.z)).toBeLessThan(-1); expect(Math.abs(ground.height(p.x, p.z) - level(s)), `${s} ${side}`).toBeLessThan(0.1); } for (let s = 5; s < road.length; s += 9) for (const side of [-3.3, 0, 3.3]) { const p = road.pointAt(s, side); expect(stage.surface(p.x, p.z)).toEqual(ASPHALT); if (s < tunnel.from) expect(depthOf(p.x, p.z)).toBe(0); } void LANE; });
+  it('lies under the measured mountain', () => { for (let s = tunnel.from + 60; s < tunnel.to - 20; s += 5) { const p = road.pointAt(s); expect(heightOf(p.x, p.z) - level(s), `${s} m`).toBeGreaterThan(18); } });
+  it('holds a car at full speed, wherever it goes', () => { for (let s = tunnel.from + 12; s < tunnel.to - 40; s += 31) for (const turn of [-1.2, -0.5, 0.5, 1.2]) { const r = sent(s, turn, 32); for (let n = 0; n < 75; n++) { step(stage, r, { ...IDLE, gas: 1 }); if (r.resets || r.s < tunnel.from + 1 || r.s > tunnel.to - 1) break; expect(tunnel.dug(r.car.x, r.car.z), `${s} ${turn}`).toBeLessThan(0.4); } } });
+  it('has nothing standing in the tunnel but its walls', () => { for (const o of solid.all) if (o.s > tunnel.from && o.s < tunnel.to && o.kind !== 'wall') expect(tunnel.dug(o.x, o.z)).toBeGreaterThan(9); });
+  it('crosses open water under which the ferries fit', () => { for (let s = a + 60; s < b - 60; s += 20) { const p = road.pointAt(s); expect(ground.height(p.x, p.z)).toBeCloseTo(level(s), 1); expect(level(s)).toBeGreaterThan(45); } const way = roadOf(FERRY); let under = 0; for (let s = 0; s < way.length; s += 20) for (const side of [-34, 0, 34]) { const q = way.pointAt(s, side), y = q.x > LAND.x && q.x < LAND.x + LAND.w && q.z > LAND.z && q.z < LAND.z + LAND.h ? -depthOf(q.x, q.z) : straight(MOUNTAINS, q.x, q.z); expect(y, `${s} m`).toBeLessThan(-1); const on = road.locate(q.x, q.z); if (on.far < 15 && on.s > a && on.s < b) under++; } expect(under).toBeGreaterThan(0); });
+  it('stops the clock on the bridge, and a car before the closed mouth behind it', () => { expect(stage.finish).toBeLessThan(b - 100); expect(stage.finish).toBeGreaterThan(stage.splits[1]! + 800); for (const o of solid.all.filter((o) => o.kind === 'gate' && o.s > a)) { expect(Math.abs(o.side)).toBeGreaterThan(HUNG.rail + 0.5); expect(o.side).toBeGreaterThan(HUNG.deck[0]); expect(o.side).toBeLessThan(HUNG.deck[1]); } const r = sent(road.length - 60, 0, 30); for (let n = 0; n < RATE * 4; n++) { step(stage, r, { ...IDLE, gas: 1 }); expect(road.locate(r.car.x, r.car.z).s).toBeLessThan(road.length - 1); } });
+  it('is driven from the shore onto the bridge without touching a wall', () => { for (const brave of [0.56, 0.66, 0.74]) { const r = newRun(stage); let hits = 0; while (r.finish === null && r.tick < RATE * 240) { step(stage, r, autopilot(stage, r, brave)); if (r.blow) hits++; } expect(r.finish, `${brave}`).not.toBeNull(); expect(r.resets).toBe(0); expect(hits).toBe(0); console.log(brave, r.finish! / RATE, r.splits.map((t) => t! / RATE)); } });
+});
