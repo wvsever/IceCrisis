@@ -83,10 +83,11 @@ jobs:
   capture:
     name: Build the landscape and draw requested views
     runs-on: ubuntu-24.04
-    # A request builds and draws here. A pull request only builds here; the job below shares out its views.
-    timeout-minutes: 20
+    # Small PR reviews fit on this runner; larger reviews share their package with drawing jobs.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 30 || 20 }}
     outputs:
       shards: ${{ steps.identity.outputs.shards }}
+      inline: ${{ steps.identity.outputs.inline }}
     env:
       BLENDER_VERSION: '4.5.14'
       BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
@@ -255,6 +256,10 @@ jobs:
           done
           # A view takes most of a minute of all processors, so a pull request draws three per runner.
           printf '%s\n' "${views[@]}" | jq -Rnc '[inputs] as $v | [range(0; $v | length; 3) as $i | $v[$i:$i + 3] | join(",")] | "shards=\(tojson)"' -r >> "$GITHUB_OUTPUT"
+          # A single shard does not benefit from a second runner, checkout, or package transfer.
+          inline=false
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "${#views[@]}" -le 3 ]]; then inline=true; fi
+          echo "inline=$inline" >> "$GITHUB_OUTPUT"
           start="$(date +%s)"
           echo "start=$start" >> "$GITHUB_OUTPUT"
           digest="$(printf '%s\n' "$HEAD_SHA" "$SCENE" full "$BLENDER_VERSION" "$BLENDER_SHA256" \
@@ -275,7 +280,7 @@ jobs:
           path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
           key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
       - name: Restore pinned Chromium
-        if: env.CAPTURE_BACKEND == 'webgpu' && github.event_name == 'workflow_dispatch'
+        if: env.CAPTURE_BACKEND == 'webgpu' && (github.event_name == 'workflow_dispatch' || steps.identity.outputs.inline == 'true')
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
@@ -431,7 +436,7 @@ jobs:
           path: ${{ runner.temp }}/af-steps
           key: ${{ steps.steps-key.outputs.prefix }}-${{ env.SCENE }}-${{ steps.build.outputs.steps }}
       - name: Hand the package to the drawing jobs
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.identity.outputs.inline != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: landscape-package-${{ github.run_id }}
@@ -440,7 +445,7 @@ jobs:
           compression-level: 1
           retention-days: 1
       - name: Install the renderer
-        if: env.CAPTURE_BACKEND == 'webgpu' && github.event_name == 'workflow_dispatch'
+        if: env.CAPTURE_BACKEND == 'webgpu' && (github.event_name == 'workflow_dispatch' || steps.identity.outputs.inline == 'true')
         working-directory: arctic-factory/runtime
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
@@ -458,6 +463,25 @@ jobs:
           xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package "$LANDSCAPE_PACKAGE" \
             --out "$RUNNER_TEMP/view" --cases "$CASE" --size 1920x1080 --timeout 480 "${extra[@]}"
           python3 ../tests/check_captures.py "$RUNNER_TEMP/view" --commit "$HEAD_SHA" --cases "$CASE" --size 1920x1080
+      - name: Draw and check a single PR shard
+        id: inline-draw
+        if: steps.identity.outputs.inline == 'true'
+        working-directory: arctic-factory/runtime
+        run: |
+          set -euo pipefail
+          [[ "$CASE" =~ ^[a-z0-9:,-]+$ ]]
+          first="${CASE%%,*}"; echo "name=${first/:/-}" >> "$GITHUB_OUTPUT"
+          xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package "$LANDSCAPE_PACKAGE" \
+            --out "$RUNNER_TEMP/inline-view" --cases "$CASE" --size 1920x1080 --timeout 480 --reuse-scene
+          python3 ../tests/check_captures.py "$RUNNER_TEMP/inline-view" --commit "$HEAD_SHA" --cases "$CASE" --size 1920x1080
+      - name: Upload single PR shard
+        if: always() && steps.identity.outputs.inline == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: landscape-views-${{ steps.inline-draw.outputs.name || '0' }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/inline-view
+          if-no-files-found: error
+          retention-days: 14
       - name: Render and verify CPU Cycles preview
         if: env.CAPTURE_BACKEND == 'cycles'
         run: |
@@ -495,7 +519,7 @@ jobs:
   draw:
     name: Draw views
     needs: capture
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && needs.capture.outputs.inline != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
