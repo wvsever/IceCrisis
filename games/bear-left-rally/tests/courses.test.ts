@@ -9,8 +9,9 @@ describe.each(COURSES.map((c) => c.id))('%s', (id) => {
   const stage = stageOf(id), { road, land, hills } = stage;
   it('lies on its land, and the first away from the ship', () => { for (const p of road.line) { expect(p.x).toBeGreaterThan(land.x + 20); expect(p.x).toBeLessThan(land.x + land.w - 20); expect(p.z).toBeGreaterThan(land.z + 20); expect(p.z).toBeLessThan(land.z + land.h - 20); } if (!hills) expect(road.locate(SHIP.x, SHIP.z).far).toBeGreaterThan(LOST + 52 + 2); });
   // The land beside one part has to end before that of the next begins, or there would be a step in the snow.
-  it('never comes close to itself', () => { let least = Infinity; for (let a = 0; a < road.line.length; a++) for (let b = a + 1; b < road.line.length; b++) if ((b - a) * road.step > 90) least = Math.min(least, Math.hypot(road.line[a]!.x - road.line[b]!.x, road.line[a]!.z - road.line[b]!.z)); expect(least).toBeGreaterThan(54); });
-  it('leaves the whole road free', () => { expect(stage.solid.all.filter((b) => b.kind === 'rock' || b.kind === 'ice').length).toBeGreaterThan(40); for (const b of stage.solid.all) if (b.kind !== 'rail') for (const t of [-1, 0, 1]) expect(road.locate(b.x + b.ax * t, b.z + b.az * t).far - b.r).toBeGreaterThan(EDGE + 0.5); });
+  // Around the pillar of a roundabout it has to, and there lies no land.
+  it('never comes close to itself', () => { const { tunnel } = stage, under = (n: number) => !!tunnel && n * road.step > tunnel.from && n * road.step < tunnel.to; let least = Infinity; for (let a = 0; a < road.line.length; a++) for (let b = a + 1; b < road.line.length; b++) if ((b - a) * road.step > 90 && !(under(a) && under(b))) least = Math.min(least, Math.hypot(road.line[a]!.x - road.line[b]!.x, road.line[a]!.z - road.line[b]!.z)); expect(least).toBeGreaterThan(54); });
+  it('leaves the whole road free', () => { expect(stage.solid.all.filter((b) => b.kind === 'rock' || b.kind === 'ice').length).toBeGreaterThan(40); for (const b of stage.solid.all) if (b.kind !== 'rail' && b.kind !== 'wall') for (const t of [-1, 0, 1]) expect(road.locate(b.x + b.ax * t, b.z + b.az * t).far - b.r).toBeGreaterThan(EDGE + 0.5); });
 });
 describe('the character of the stages', () => {
   const count = (id: (typeof COURSES)[number]['id'], of: (n: ReturnType<typeof stageOf>['notes'][number]) => boolean) => stageOf(id).notes.filter(of).length;

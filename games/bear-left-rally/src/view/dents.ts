@@ -26,7 +26,7 @@ export function dentOf(x: number, z: number, hard: number): Dent {
 
 export class Dents {
   readonly all: Dent[] = []; readonly broken = LAMPS.map(() => false); /** How far the bumpers hang down, in metres, and on which side: 1 left, -1 right. */ readonly loose = { front: 0, frontSide: 1, rear: 0, rearSide: 1 };
-  private readonly places = Array.from({ length: MOST }, () => new Vector4()); private readonly ways = Array.from({ length: MOST }, () => new Vector4(0, 0, 0, 1)); private readonly many = uniform(0); private readonly hangs = uniform(new Vector4(0, 1, 0, 1)); private readonly bar = uniform(new Vector4()); private readonly rest = uniform(new Vector4());
+  private readonly places = Array.from({ length: MOST }, () => new Vector4()); private readonly ways = Array.from({ length: MOST }, () => new Vector4(0, 0, 0, 1)); private readonly many = uniform(0); private readonly hangs = uniform(new Vector4(0, 1, 0, 1)); /** 1 for a broken lamp. A new Vector4 ends in a one. */ private readonly bar = uniform(new Vector4(0, 0, 0, 0)); private readonly rest = uniform(new Vector4(0, 0, 0, 0));
   private readonly at = uniformArray(this.places, 'vec4'); private readonly way = uniformArray(this.ways, 'vec4');
   get any() { return this.all.length > 0; }
   /** Share of the lamps of the nose that still shine. */

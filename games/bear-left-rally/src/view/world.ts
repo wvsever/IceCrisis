@@ -1,6 +1,7 @@
 /** The stage as it is seen: light, sky, snow, the fjord around it, and what the car does to the snow. */
-import { DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, Scene, SphereGeometry, Vector3, type PerspectiveCamera } from 'three';
-import type { WebGPURenderer } from 'three/webgpu';
+import { DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, PointLight, Scene, SphereGeometry, Vector3, type PerspectiveCamera } from 'three';
+import { length, mix, positionWorld, smoothstep, uniform } from 'three/tsl';
+import type { Node, WebGPURenderer } from 'three/webgpu';
 import { finished, hazed } from '../../../../arctic-engine/client/finish.ts';
 import { around, CLEAR, setWeather, sight } from '../../../../arctic-engine/client/weather.ts';
 import { Powder } from '../../../../arctic-engine/effects/powder.ts';
@@ -30,6 +31,7 @@ import { landOf } from './land.ts';
 import { norway } from './norway.ts';
 import { Roadside } from './roadside.ts';
 import { Sea } from './sea.ts';
+import { TunnelView } from './tunnel.ts';
 
 const { clamp } = MathUtils;
 /** The sun stands low in the south-west, over the mouth of the fjord, and lights the eastern wall. */
@@ -55,6 +57,7 @@ export class World {
   readonly scene = new Scene(); readonly car: CarView; readonly ghost: CarView; private beside!: Roadside; landscape: Landscape['receipt'] | null = null;
   private readonly renderer: WebGPURenderer; private readonly stage: Stage; private readonly light: LightState; private readonly lamps: number;
   private readonly sun = new DirectionalLight(); private readonly fill = new HemisphereLight(0xc8e0f2, 0x8fa4b4); private readonly shadow = new StableSunShadow(this.sun, null);
+  /** The tunnel, where the stage has one; its two nearest lamps, and how far they and not the sky light what is close to the car. */ tunnel: TunnelView | null = null; private readonly near = [new PointLight(0xffffff, 0, 24, 1.6), new PointLight(0xffffff, 0, 24, 1.6)] as const; private readonly roof = { much: uniform(0), light: uniform(new Vector3()), at: uniform(new Vector3()) };
   /** Open water, where the stage has it. */ sea: Sea | null = null;
   ground!: SnowGround; private passing: PassingPicture | null = null; private close: NearLand | null = null; private opened: Landscape | null = null; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0; /** How much snow the wheels have thrown up from deep snow lately, 0 to about 1. */ private thick = 0;
 
@@ -82,34 +85,43 @@ export class World {
       note('Painting the mountains…'); await breathe(); this.weather(); this.shadow.follow(new Vector3(), light.sun, 130); const pieces = landIn(l.root), p = road.pointAt(stage.start); this.passing = new PassingPicture(renderer, pieces, scene, sun, this.fill, { size: debugged('far'), patient: new URLSearchParams(location.search).has('still') }); this.passing.whole(renderer, new Vector3(p.x, ground.height(p.x, p.z) + 2.5, p.z)); this.close = new NearLand(pieces, this.passing.worn); }
     }
     if (!openLand || islands) { const all = new Group(), wide = islands ? 6.4 : 3.4; /* Drawn larger they stand as much further off, and the haze of their own size would hide them. */ all.add(mountains({ sun: light.sun, air: 1.6 / wide, ...(islands ? { open: Math.PI, ends: [1.15, 1.9] as const } : {}) })); all.scale.set(wide, 3.4 * (stage.hills?.peaks ?? 1), wide); scene.add(all); }
-    if (stage.bridges.length) scene.add(bridges(stage, openLand ? SHADE : null));
+    if (stage.paved) scene.add(bridges(stage, openLand ? SHADE : null));
+    if (stage.tunnel) {
+      note('Digging the tunnel…'); await breathe(); this.tunnel = new TunnelView(stage, this.lamps, light.lit); scene.add(this.tunnel.root, ...this.near);
+      const { much, light: own, at } = this.roof, under = much.mul(smoothstep(13, 8, length(positionWorld.sub(at)))); scene.environmentNode = mix(around(scene.environment) as unknown as Node<'vec3'>, own as unknown as Node<'vec3'>, under) as unknown as typeof scene.environmentNode;
+    }
     if (stage.sea) { note('Letting the sea in…'); await breathe(); this.sea = new Sea(renderer, stage, !!openLand, this.lamps); scene.add(this.sea.root); }
     if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, WIND, this.lamps)); }
     this.weather();
   }
-  private weather() { setWeather(this.time, 0, this.light, this.scene, this.sun, this.fill); }
+  private weather() {
+    setWeather(this.time, 0, this.light, this.scene, this.sun, this.fill); if (!this.tunnel) return; const { car } = this.tunnel, { roof } = this;
+    roof.much.value = car.roofed; roof.light.value.copy(car.around).divideScalar(Math.max(0.01, this.scene.environmentIntensity)); this.fill.intensity *= 1 - 0.8 * car.roofed; this.near.forEach((l, n) => { const from = car.lamps[n]!; l.position.copy(from.at); l.intensity = from.much; l.color.setRGB(from.colour[0]!, from.colour[1]!, from.colour[2]!); });
+  }
 
   /** The snow is fresh again, and all that fell stands. */
   clear() { this.thick = 0; this.ground.clear(); this.beside.update([], 0, 1, 0); }
   /** What the car hit: snow and splinters fly. Not when it only leans against something, as it then does in every step. */
   struck({ body, hard, x, y, z }: Blow, car: Car) {
-    if (hard < SOFT) return; this.car.struck({ hard, x, z }, car); const ice = body.kind === 'ice', much = Math.min(1, hard / 12); this.powder.emit(41, { kind: 'powder', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.3, vy: 1.2 + much * 3, vz: car.vz * 0.3, wide: 0.6, wild: 1.5 + much * 3, size: 0.4, life: 1.6 });
+    if (hard < SOFT) return; this.car.struck({ hard, x, z }, car); /* From bare rock in a tunnel no snow flies. */ if (body.kind === 'wall') return; const ice = body.kind === 'ice', much = Math.min(1, hard / 12); this.powder.emit(41, { kind: 'powder', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.3, vy: 1.2 + much * 3, vz: car.vz * 0.3, wide: 0.6, wild: 1.5 + much * 3, size: 0.4, life: 1.6 });
     if (ice) this.powder.emit(42, { kind: 'chips', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.2, vy: 1.5 + much * 2.5, vz: car.vz * 0.2, wide: 0.5, wild: 2 + much * 4, size: 0.05, life: 1.2 });
   }
   /** The car falls into the sea. */
   plunged(car: Car) { this.sea?.plunge(car.x, car.z, Math.min(25, Math.hypot(car.vx, car.vy, car.vz))); }
   /** What the tyres throw up and press down since the last picture, and what falls over. */
   moved(car: Car, down: readonly number[], seconds: number) {
+    if (this.tunnel) { this.tunnel.update(car); this.roof.at.value.set(car.x, car.y, car.z); }
     const { contacts } = this.car, speed = speedOf(car), s = Math.sin(car.yaw), c = Math.cos(car.yaw), slip = car.vz * s - car.vx * c, ahead = aheadOf(car), way = speed || 1; this.beside.update(down, speed ? car.vx / way : s, speed ? car.vz / way : c, seconds); this.ground.press(0, this.stage.paved ? contacts.map((k) => (this.stage.road.locate(k.x, k.z).far < TAR + 0.3 ? { ...k, press: 0 } : k)) : contacts, speed, slip); if (!seconds) return;
     const { powder, stage } = this;
-    if (car.bang > 1) powder.emit(43, { kind: 'powder', count: 150 * Math.min(4, car.bang), x: car.x, y: car.y - 0.3, z: car.z, vx: car.vx * 0.6, vy: 1.5, vz: car.vz * 0.6, wide: 1.6, wild: 3, size: 0.5, life: 1.8 });
-    if (car.hit > 1.6) powder.emit(40, { kind: 'powder', count: 200 * Math.min(4, car.hit), x: car.x, y: car.y - 0.35, z: car.z, vx: car.vx * 0.5, vy: 1.4 + car.hit * 0.35, vz: car.vz * 0.5, wide: 1.3, wild: 2.5 + car.hit * 0.4, size: 0.5, life: 1.8 });
+    const bare = (this.tunnel?.car.roofed ?? 0) > 0;
+    if (car.bang > 1 && !bare) powder.emit(43, { kind: 'powder', count: 150 * Math.min(4, car.bang), x: car.x, y: car.y - 0.3, z: car.z, vx: car.vx * 0.6, vy: 1.5, vz: car.vz * 0.6, wide: 1.6, wild: 3, size: 0.5, life: 1.8 });
+    if (car.hit > 1.6 && !bare) powder.emit(40, { kind: 'powder', count: 200 * Math.min(4, car.hit), x: car.x, y: car.y - 0.35, z: car.z, vx: car.vx * 0.5, vy: 1.4 + car.hit * 0.35, vz: car.vz * 0.5, wide: 1.3, wild: 2.5 + car.hit * 0.4, size: 0.5, life: 1.8 });
     // A cloud that nobody can look through gets no denser, only slower to draw. So the first splash is whole, and after it less comes; the same for wheels that spin in one place.
     let digs = 0; const less = 1 / (1 + 2.2 * this.thick), still = clamp((speed + 4) / 16, 0.3, 1);
     contacts.forEach((k, n) => {
       const w = car.wheels[n]!; if (!w.load) return;
       // Nothing flies up from bare asphalt.
-      if (stage.paved && stage.road.locate(k.x, k.z).far < TAR) return;
+      if (bare || (stage.paved && stage.road.locate(k.x, k.z).far < TAR)) return;
       const ice = stage.ice(k.x, k.z), { far } = stage.road.locate(k.x, k.z), deep = clamp((far - 3.2) / 2.2, 0, 1), spin = Math.abs(w.spin * RALLY_CAR.wheel.radius - ahead), hard = clamp(speed / 32, 0, 1), skid = clamp(Math.abs(w.across) / 9, 0, 1), dig = clamp(spin / 8, 0, 1), rear = n > 1 ? 1 : 0.45, out = Math.sign(w.across), back = Math.sign(w.spin * RALLY_CAR.wheel.radius - ahead) * Math.min(6, spin);
       const much = (90 * hard + 620 * hard * hard + 1500 * skid * hard + 750 * dig * still * (1 - deep + deep * less) + 1900 * deep * hard * less) * rear; digs += (deep * (hard + dig * 0.5) * rear) / 1.8;
       powder.emit(n * 3, { kind: 'powder', count: seconds * much * (1 - 0.8 * ice), x: k.x - s * 0.34, y: k.y + 0.12, z: k.z - c * 0.34, vx: car.vx * 0.42 - s * back * 0.3 - c * out * skid * 3, vy: 0.9 + hard * 1.7 + deep * 1.5 + dig, vz: car.vz * 0.42 - c * back * 0.3 + s * out * skid * 3, wide: 0.2, wild: 0.8 + hard + skid, size: 0.28 + 0.22 * deep + 0.14 * hard, life: 1.5 + hard * 0.8 });
@@ -122,7 +134,7 @@ export class World {
   update(time: number, seconds: number, camera: PerspectiveCamera, focus: Vector3, tall: number) {
     this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
   }
-  /** How much the lamps are needed. */ get dark() { return this.lamps; }
+  /** How much the lamps are needed. */ get dark() { return Math.max(this.lamps, 0.4 * (this.tunnel?.car.roofed ?? 0)); }
   /** `shown` false: the snow goes on, without a picture. */
   draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
 }

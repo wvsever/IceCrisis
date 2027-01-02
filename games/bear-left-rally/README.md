@@ -1,6 +1,6 @@
 # Bear Left Rally
 
-Alone against the clock over snow, ice and once bare asphalt, on a frozen fjord and on seven stages in Norway, with a co-driver who reads the notes. The sixth 3D game, in development; no release is planned. The owner chose the name on 1 January 2027 from the [screening](docs/naming.md). The trademark registers and the stores themselves still have to be searched before any public use.
+Alone against the clock over snow, ice and bare asphalt, on a frozen fjord and on eight stages in Norway, with a co-driver who reads the notes. The sixth 3D game, in development; no release is planned. The owner chose the name on 1 January 2027 from the [screening](docs/naming.md). The trademark registers and the stores themselves still have to be searched before any public use.
 
 ```
 npm ci
@@ -33,8 +33,9 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with land of the Arc
 | Gudbrandsdalen | 4.0 km | From the high farms down to the floor of the valley: fast, wooded, three jumps | 2:47, 2:55, 3:09 |
 | Mjøsa | 3.8 km | On a frozen lake between wooded shores: bare ice nearly all the way | 2:50, 2:59, 3:14 |
 | Atlantic Road | 3.2 km | The real road near Storseisundet: bare asphalt from island to island at full speed, over four bridges, the highest 28 m over the sea | 1:44, 1:49, 1:58 |
+| Vallavik | 2.7 km | Bare asphalt along the fjord and 630 m through the mountain, around the lit pillar of a roundabout in a blue cavern | 1:56, 2:02, 2:11 |
 
-The six after the first have the character of the places in Norway whose names they carry. Their roads are invented and much shorter and lower than the land there; no map was used.
+Atlantic Road is the only real one. The others after the first have the character of the places in Norway whose names they carry. Their roads are invented and much shorter and lower than the land there; no map was used.
 
 Atlantic Road is real. Its line, its heights, the islands and the places of its bridges come from height data of Kartverket (© Kartverket, CC BY 4.0, changed), which the [Arctic Factory](../../arctic-factory/docs/norwegian-roads.md) measured out. It is the second sector of the planned [Norwegian Grand Stage](docs/norwegian-grand-stage-references.md). No snow lies on its asphalt (owner, 1 January 2027). Invented are the frozen sea, the snow beside the road, the cabins, the rocks and the shapes of the bridges; the real houses and car parks are left out. A bridge has railings that stop a car, and who comes nearer than 6 m to one from the ice is put back on the road.
 
@@ -89,6 +90,7 @@ The rules are pure and run at 60 steps a second; the picture goes between two st
 - The landscape in the pictures was built with another Python and NumPy than the factory prescribes, and its clearance check found one drying rack in the village that hangs 1 cm too high. The descriptors passed.
 - One car, one player.
 - On Atlantic Road the sea is open: swell from the ocean breaks on the rocks, the water behind the islands is calmer, and ferries cross beside the road (`src/view/sea.ts`, `shore.ts`, `ferry.ts`, from the water of the engine). The rules know a flat sea; a car that falls in sinks and is put back after about a second, for the usual five. How deep the sea is was not measured, and there is no wind from the side yet. What it costs on a real graphics card is not measured. In a development build the rock beside the road lies up to some decimetres higher or lower than the ground of the rules.
+- Vallavik goes through a tunnel (`src/sim/vallavik.ts`, `src/view/tunnel.ts`). It follows two pictures that the owner sent of roundabouts inside tunnels in Hardanger; the road, the mountain and all measures are invented. The land is a grid of heights, so the tunnel is a cut in it with a roof on top. Rock and floor reckon the light of the lamps themselves, as no light of the sky comes in. The walls and the pillar stop a car, and who goes around the pillar the wrong way is put back.
 - The other stages in Norway use nothing of the Arctic Factory: its spruces, houses and rocks may only be used in development builds, so these are made in code.
 - The land of the Arctic Factory has no bodies. Nobody gets there: the nearest, the icebreaker, lies 80 m from the road, and a car is put back at 30.
 - The car rolls over to the side, but not over its nose. Damage is shown in words, not on the car.
