@@ -21,6 +21,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test:
+    # On a PR the browser job runs these same tests and reuses the build.
+    if: github.event_name != 'pull_request'
     name: Rules, server and build (${{ matrix.game }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -69,6 +71,9 @@ jobs:
           cache-dependency-path: games/${{ matrix.game }}/package-lock.json
       - run: test "$(git rev-parse HEAD)" = "$HEAD_SHA"
       - run: npm ci
+      - name: Run unit tests before building (PR)
+        if: github.event_name == 'pull_request'
+        run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - name: Play in the browser
