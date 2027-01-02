@@ -3,7 +3,7 @@ import numpy as np
 from ..fields import fbm, smoothstep
 from .ground import PARTS as GROUND
 from .harbour import (BED, BLACK, CONC, GALV, HARBOUR, ORANGE, QUAY, ROPE, RUST, TARRED, YELLOW, _bar, _barrel, _bollard, _bump, _buoy, _chain,
-                      _cleared, _clods, _coil, _collar, _cope, _corrugated, _curve, _drain, _drift, _eye, _forklift, _grain, _great_tyre, _hawser,
+                      _cleared, _clods, _coil, _collar, _cope, _corrugated, _curve, _drain, _drain_grating, _drift, _eye, _forklift, _grain, _great_tyre, _hawser,
                       _ladder, _letters, _life_ring, _lines, _lod, _loft, _lying, _pallet, _panel_fender, _pole, _puddle, _quay_kerb, _recess, _ribbon,
                       _ringed, _rod_plate, _service_post, _settled, _sheet, _snowfield, _stain_lines, _stained, _stone, _street_lamp, _torus, _tub,
                       _tyre, _wall_ladder, _wave, _wheel_bin, _wrapped)
@@ -1321,7 +1321,7 @@ def jetty_concrete(k):
                 if d == 0:
                     for a, b, w, l in ((0, -.55, 1.18, .05), (0, .55, 1.18, .05), (-.55, 0, .05, 1.18), (.55, 0, .05, 1.18)):
                         k.box((x + a, Y + .008, z + b), (w, .02, l), "painted-steel", RUST, .8, skip="-y", cell=.3)
-            k.box((-2.35, Y + .006, 1.0), (.36, .018, 26), "metal", (.40, .40, .39), .6, skip="-y", cell=_lod(k, .5, 2))
+            _drain_grating(k, -2.35, Y, 1.0, 26, .36)
         for i, (x, z, rx, rz) in enumerate(((1.25, 11.0, .24, 1.1), (-.35, 5.4, .22, .8), (-1.6, -7.9, .35, .8), (-.5, -10.9, .8, .4), (.4, -1.2, .26, .6), (2.95, .95, .5, .3))):
             _puddle(k, x, z, Y, rx, rz, f"jpu{i}")
 
