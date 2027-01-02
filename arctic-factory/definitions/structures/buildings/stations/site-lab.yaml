@@ -1,0 +1,8 @@
+# A cabin of an outpost whose door opens on to a deck, so that it has no steps of its own.
+schemaVersion: 1
+id: site-lab
+abstract: true
+extends: station-module-blue
+title: Laboratory of an outpost
+part: {name: site_lab}
+parameters: {stairs: false}

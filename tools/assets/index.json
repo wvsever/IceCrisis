@@ -1690,6 +1690,76 @@
       "revisions": []
     },
     {
+      "id": "AF-HOUSE-002",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Norwegian and Greenlandic houses generated from YAML definitions",
+      "state": "producer",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-STATION-002",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Research stations generated from YAML definitions: modules, raised halls, linked stations, outposts",
+      "state": "producer",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-HARBOUR-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Quays and bridges made from structure definitions",
+      "state": "producer",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-OFFICE-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Office buildings made from structure definitions",
+      "state": "producer",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-INDUSTRY-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Halls, silos, tank farms and process plant made from structure definitions",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-SHIP-002",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Ships and boats made from structure definitions",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
+      "id": "AF-NATURE-001",
+      "maker": "arctic-factory",
+      "kind": "model",
+      "category": "AF-10",
+      "title": "Arrangements of rock, ice, snow and plants made from structure definitions",
+      "state": "planned",
+      "source": "arctic-factory/contracts/catalogue.json",
+      "revisions": []
+    },
+    {
       "id": "arctic-engine/core",
       "maker": "arctic-engine",
       "kind": "engine-module",

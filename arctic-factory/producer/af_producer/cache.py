@@ -49,14 +49,14 @@ def _module(name):
 
 
 def _named(text, folder):
-    """Files and directories of arctic-factory/ that a string names."""
+    """Files and directories of arctic-factory/ that a string names. Not packages: code counts where it is imported."""
     if not 1 < len(text) < 200 or not text.strip("./ ") or "\n" in text or "\0" in text:
         return set()
     found = {Path(os.path.normpath(root / text)) for root in (folder, PACKAGE, FACTORY / "sources")}
     whole = Path(os.path.normpath(FACTORY / text))              # from the top, "scenes" is a word of glTF and not a directory
     if whole.is_file() or "/" in text or text == "sources":
         found.add(whole)
-    return {p for p in found if p.is_relative_to(FACTORY) and p != FACTORY and not PACKAGE.is_relative_to(p) and p.exists()}
+    return {p for p in found if p.is_relative_to(FACTORY) and p != FACTORY and not PACKAGE.is_relative_to(p) and p.exists() and not (p / "__init__.py").exists()}
 
 
 @functools.lru_cache(maxsize=None)

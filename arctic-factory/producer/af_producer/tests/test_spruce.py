@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 
 from af_producer.structures.kit import Kit
-from af_producer.structures.spruce import _leaves, _shoot_planes
+from af_producer.structures.spruce import _leaves, _shoot_planes, _terminal_shoot
 
 
 class SpruceShootsTest(unittest.TestCase):
@@ -52,6 +52,36 @@ class SpruceShootsTest(unittest.TestCase):
                 _leaves(k, self.root, self.tip, self.width, self.normal, self.tone,
                         kite=False, triangle_budget=budget)
                 self.assertEqual(sum(len(c[6]) for c in k.chunks), expected)
+
+    def test_upper_terminal_shoot_reuses_geometry_across_lods(self):
+        def along(s):
+            s = np.asarray(s)
+            return np.stack([s, 9.2 + .3 * s, np.zeros_like(s)], axis=1)
+        original = along(np.array([.72, 1.03]))
+        lower, width = _terminal_shoot(along, 6, 10, 1, 0)
+        np.testing.assert_array_equal(lower, original)
+        self.assertAlmostEqual(width, .05)
+        upper, width = _terminal_shoot(along, 9.6, 10, 1, 0)
+        self.assertLess(float(upper[0, 0]), .12)
+        self.assertGreater(float(upper[1, 1]), original[1, 1])
+        self.assertLessEqual(float(upper[1, 1]), 10)
+        self.assertEqual(upper.shape, original.shape)
+        self.assertAlmostEqual(width, .0675)
+        for detail in (1, 2):
+            end, coarse_width = _terminal_shoot(along, 9.6, 10, 1, detail)
+            np.testing.assert_array_equal(end, upper)
+            self.assertAlmostEqual(coarse_width, (.05 + .05 * detail) * 1.35)
+        # A continuous blend avoids a ring of abruptly changed foliage.
+        mid, _ = _terminal_shoot(along, 8.4, 10, 1, 0)
+        self.assertLess(upper[0, 0], mid[0, 0])
+        self.assertLess(mid[0, 0], lower[0, 0])
+
+    def test_upper_terminal_shoot_does_not_raise_existing_high_tip(self):
+        def along(s):
+            s = np.asarray(s)
+            return np.stack([s, 10 + s * .2, np.zeros_like(s)], axis=1)
+        end, _ = _terminal_shoot(along, 9.9, 10, 1, 0)
+        self.assertAlmostEqual(end[1, 1], along(np.array([1.03]))[0, 1])
 
     def test_zero_length_shoot_is_ignored(self):
         k = Kit(11, 0, "spruce")
