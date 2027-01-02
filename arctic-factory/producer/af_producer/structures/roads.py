@@ -57,16 +57,39 @@ def _carriageway(k, line, half, yellow=True, edges=True, tint=TAR, middle=YELLOW
         _asphalt(k, line, half, yellow, edges, tint, middle)
 
 
+def _dash_lines(line):
+    """Nine metres of paint per twelve, retaining every intervening road station.
+
+    Interpolate only the endpoints; do not cut across the underlying road
+    polyline on a curve or bridge approach. Distances are along the deck.
+    """
+    line = np.asarray(line, float)
+    distance = np.concatenate([[0.], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+    for start in np.arange(1., distance[-1] - 9. + 1e-8, 12.):
+        end = start + 9.
+        inside = distance[(distance > start) & (distance < end)]
+        at = np.concatenate([[start], inside, [end]])
+        yield np.stack([np.interp(at, distance, line[:, i]) for i in range(3)], 1)
+
+
 def _asphalt(k, line, half, yellow, edges, tint, middle):
-    x = np.linspace(-half, half, _lod(k, 7, 3, 2)); _sweep(k, line, np.stack([x, .05 + .02 * (1 - (x / half) ** 2)], 1), "asphalt", tint, .35, False)
+    x = np.linspace(-half, half, _lod(k, 7, 3, 2))
+    crown = .05 + .02 * (1 - (x / half) ** 2)
+    _sweep(k, line, np.stack([x, crown], 1), "asphalt", tint, .35, False)
     if k.detail == 2:
         return
-    lift = _lod(k, .078, .095); strip = lambda a, w: [(a - w / 2, lift), (a + w / 2, lift)]
+
+    def strip(a, w):
+        # Conform to the piecewise-linear mesh, not an ideal parabola.
+        # Leave only a small rendering clearance to avoid coplanar depth fighting.
+        edge = np.array([a - w / 2, a + w / 2])
+        return np.stack([edge, np.interp(edge, x, crown) + .004], 1)
+
     for s in (-1, 1) if edges else ():
         _sweep(k, line, strip(s * (half - .28), .11), "moulded", WHITE, .5, False)
-    fine = _resample(line, 1.0)
-    for i in range(1, len(fine) - 9, 12) if yellow else ():      # nine metres of paint, three of road
-        _sweep(k, fine[i:i + 10:_lod(k, 3, 9)], strip(0, .11), "moulded", middle, .45, False)
+    if yellow:
+        for dash in _dash_lines(line):
+            _sweep(k, dash, strip(0, .11), "moulded", middle, .45, False)
 
 
 def _railing(k, line, height=1.15, coat=lambda wear: ("painted-steel", RAIL, wear)):

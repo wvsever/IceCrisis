@@ -1,6 +1,6 @@
 /**
  * How fast the built game is on a real graphics card, and which part takes the time. Usage:
- *   node e2e/speed.mjs [folder] [--gpu] [--size=1920x1080] [--seconds=30] [--light=evening,night] [--draws=16] [--places=300,1500,3000,-2500] [--windowed]
+ *   node e2e/speed.mjs [folder] [--gpu] [--size=1920x1080] [--seconds=30] [--light=evening,night] [--draws=16] [--places=300,1500,3000,-2500] [--windowed] [--stage=frozen-fjord]
  * The car drives itself at full sharpness. The first seconds are thrown away. About two minutes for each light. `--seconds=0` or `--places=none` leaves out the driving or the parts.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { chromium } from '@playwright/test';
 import { demand, files, launch, listen, options, seen, witness } from '../../../arctic-engine/e2e/browser.ts';
 
-const o = options({ gpu: true, windowed: true, size: 'text', seconds: 'number', light: 'text', draws: 'number', places: 'text', build: 'text' }), out = o.words[0] ?? 'test-results/speed', [width, height] = (o.size ?? '1920x1080').split('x').map(Number), seconds = Number(o.seconds ?? 30), draws = Number(o.draws ?? 16), places = (o.places ?? '300,1500,3000,-2500').split(',').map(Number).filter(Boolean);
+const o = options({ gpu: true, windowed: true, size: 'text', seconds: 'number', light: 'text', draws: 'number', places: 'text', build: 'text', stage: 'text' }), out = o.words[0] ?? 'test-results/speed', [width, height] = (o.size ?? '1920x1080').split('x').map(Number), seconds = Number(o.seconds ?? 30), draws = Number(o.draws ?? 16), places = (o.places ?? '300,1500,3000,-2500').split(',').map(Number).filter(Boolean);
 mkdirSync(out, { recursive: true }); const site = await files(o.build ?? 'dist'), all = {};
 const spread = (v) => { const s = [...v].sort((a, b) => a - b), at = (k) => Number((s[Math.min(s.length - 1, Math.floor(s.length * k))] ?? 0).toFixed(1)); return { half: at(0.5), p95: at(0.95), p99: at(0.99), longest: at(1) }; };
 /** From what was noted of each picture: when, how long the script took, and where the car was. */
@@ -28,7 +28,7 @@ try {
         // The game and three.js both ask for a call in each picture.
         if (last?.[0] === now) last[1] += took; else log.push([now, took, window.rally?.run.s ?? 0]);
       }); });
-      const from = Date.now(); await page.goto(`${site.url}/?debug&backend=webgpu&light=${light}`); await page.waitForFunction(() => window.rally?.graphics.ready || window.rally?.graphics.failure, null, { timeout: 300_000 });
+      const from = Date.now(); await page.goto(`${site.url}/?debug&backend=webgpu&light=${light}${o.stage ? `&stage=${o.stage}` : ''}`); await page.waitForFunction(() => window.rally?.graphics.ready || window.rally?.graphics.failure, null, { timeout: 300_000 });
       const failure = await page.evaluate(() => rally.graphics.failure); if (failure) throw new Error(failure); const opened = Date.now() - from, real = await seen(page); demand(real, { backend: 'webgpu', gpu: !!o.gpu });
       const drive = async (s, off = 0) => {
         await page.evaluate((off) => { rally.hold(false); rally.auto(!off); rally.begin(); if (off) rally.beside(2500, off); }, off); await page.waitForTimeout(Math.min(4000, s * 500)); await page.evaluate(() => { __log.length = 0; window.__on = true; });

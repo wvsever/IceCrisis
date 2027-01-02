@@ -23,7 +23,7 @@ const chance = (n: number, salt: number) => { const v = Math.sin(n * 127.1 + sal
 
 /** Metres along the road of one piece that is drawn or not, and between two rows of its points. */ const PIECE = 84, ROW = 1;
 /** A band along the road from `sides[0]` to the last, on the ground of the rules; `up`: metres over it. `loose` goes with each point. */
-function band(stage: Stage, from: number, to: number, sides: readonly number[], up: (side: number) => number) {
+export function band(stage: Stage, from: number, to: number, sides: readonly number[], up: (side: number) => number) {
   const { road, bed } = stage, many = Math.max(1, Math.round((to - from) / ROW)), wide = sides.length, at = new Float32Array((many + 1) * wide * 3), uv = new Float32Array((many + 1) * wide * 2), loose = new Float32Array((many + 1) * wide), index: number[] = [];
   for (let j = 0, n = 0; j <= many; j++) { const s = from + ((to - from) * j) / many, bend = road.bend(s); for (const side of sides) { const p = road.pointAt(s, side); at.set([p.x, bed.height(p.x, p.z) + up(side), p.z], n * 3); uv.set([side, s], n * 2); loose[n++] = looseAt(s, side, bend); } }
   const down = sides[0]! < sides[wide - 1]!; for (let j = 0; j < many; j++) for (let i = 0; i + 1 < wide; i++) { const a = j * wide + i, b = a + 1, c = a + wide, d = c + 1; if (down) index.push(a, b, c, b, d, c); else index.push(a, c, b, b, c, d); }
@@ -52,7 +52,7 @@ function gravelSurface(half: number) {
   m.maskNode = off.add(texture(clouds(), p.mul(0.37)).z.sub(0.5).mul(1.3)).add(texture(clouds(), p.mul(1.3)).z.sub(0.5).mul(0.6)).lessThan(half + 0.3); return m;
 }
 /** Broken stones laid on each other without mortar, seen on the slope under the guard stones. */
-function rubble() {
+export function rubble() {
   const m = new MeshStandardNodeMaterial({ metalness: 0 }); m.name = 'Dry stone'; const at = attribute('uv', 'vec2') as unknown as Vec2, q = vec2(at.x.mul(0.36), at.y.mul(0.23)), stones = texture(gravel(), q).toVar(), more = texture(gravel(), q.mul(2.3).add(0.3)).toVar(), grain = texture(clouds(), at.mul(0.9)).z, moss = smoothstep(0.52, 0.66, texture(clouds(), at.mul(vec2(0.17, 0.06))).z), on = smoothstep(0.05, 0.16, stones.w);
   m.colorNode = mix(mix(vec3(0.04, 0.038, 0.034), vec3(0.15, 0.148, 0.142), more.w.mul(1.5).min(1)).mul(more.z.mul(0.6).add(0.6)), mix(vec3(0.15, 0.15, 0.148), vec3(0.4, 0.395, 0.38), stones.z), on).mul(grain.mul(0.7).add(0.62)).mul(mix(vec3(1), vec3(0.5, 0.5, 0.3), moss.mul(0.6))); m.roughnessNode = float(0.92);
   m.normalNode = Fn(() => { const lean = slopes(stones).mul(1.5).add(slopes(more).mul(on.oneMinus()).mul(0.9)); return tilted(lean.negate() as unknown as Vec2); })(); return m;
