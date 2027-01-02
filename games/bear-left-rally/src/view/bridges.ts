@@ -7,6 +7,7 @@ import { abs, attribute, float, fract, fwidth, max, mix, positionWorld, smoothst
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
 import { hangs } from './hanging.ts';
+import { dashed, stigfossen } from './stigfossen.ts';
 import { arch, masonry, parapets } from './stone.ts';
 import { RUN, type Body } from '../sim/solid.ts';
 import { HUNG, TAR, type Stage } from '../sim/stage.ts';
@@ -41,6 +42,8 @@ export function bridges(stage: Stage, shade: number | null, dark = 0): Group {
     const dash = line(3.35).mul(step(fract(at.y.div(2)), 0.5)).mul(chipped), water = smoothstep(0.3, 0.75, texture(pool, vec2(across.div(HALF2).mul(0.5).add(0.5), at.y.div(many))).x.add(stones.sub(0.5).mul(0.35)).add(worn.sub(0.5).mul(0.3))), old = vec3(0.1, 0.101, 0.103).mul(worn.mul(0.6).add(0.7)).mul(stones.mul(0.6).add(0.7)).mul(wheels.mul(0.1).oneMinus());
     tar.colorNode = mix(old, vec3(0.62), dash).mul(water.mul(0.55).oneMinus()); tar.roughnessNode = mix(float(0.9), float(0.24), water);
   }
+  // Nor has the road up Trollstigen, and its asphalt has gone as pale as the rock.
+  if (stage.fenced) { const dash = line(3.3).mul(dashed(at.y)).mul(chipped); tar.colorNode = mix(vec3(0.118, 0.121, 0.127).mul(worn.mul(0.6).add(0.7)).mul(stones.mul(0.6).add(0.7)).mul(wheels.mul(0.14).oneMinus()), vec3(0.66), dash); tar.roughnessNode = float(0.9).sub(dash.mul(0.2)); }
   const post = (kind: InstancedMesh, n: number, s: number, side: number, up = 0) => { const q = road.pointAt(s, side); kind.setMatrixAt(n, new Matrix4().compose(new Vector3(q.x, level(s) + up, q.z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(q.tx, q.tz)), new Vector3(1, 1, 1))); };
   const posts = (many: number, g: BufferGeometry, m: Material) => { const o = new InstancedMesh(g, m, many); o.castShadow = o.receiveShadow = true; root.add(o); return o; };
 
@@ -53,6 +56,7 @@ export function bridges(stage: Stage, shade: number | null, dark = 0): Group {
       for (let n = 0; n < many; n++) show(along(stage, a + ((b - a) * n) / many, a + ((b - a) * (n + 1)) / many, 2, () => [[l! - 0.02, foot], [l!, -0.015], [0, 0.005], [w, -0.015], [w + 0.02, foot]], true), tar);
     }
   }
+  if (stage.fenced) { root.add(stigfossen(stage, (from, to, outline) => along(stage, from, to, 0.5, outline))); return root; }
   const stone = stage.stone ? masonry() : null;
   for (const [a, b] of stage.bridges) {
     const long = b - a, high = Math.max(...[0.25, 0.5, 0.75].map((u) => level(a + long * u))) > HIGH, spans = high ? 4 : Math.max(1, Math.round(long / 22)), bay = long / spans;
