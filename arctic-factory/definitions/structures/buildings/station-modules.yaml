@@ -1,0 +1,10 @@
+# Modules of a research station, each a little different. Python: structures/station.py.
+schemaVersion: 1
+id: station-module
+title: Station module
+generator: family-module
+abstract: true
+parameters: {length: 9.0, legs: 1.8, colour: red, windows: 3, lit: true}
+provenance:
+  source: original-design
+  notes: [Generic and artistic; not a copy of a real station.]
