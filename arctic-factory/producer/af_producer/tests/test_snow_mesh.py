@@ -5,6 +5,7 @@ import numpy as np
 
 from af_producer.structures.houses_snow import drifts, trail
 from af_producer.structures.kit import Kit
+from af_producer.structures.landmark import PARKING_FILM_STEP, parking_film, _laid, _blown
 from af_producer.structures.surfaces import INDEX
 
 
@@ -55,6 +56,32 @@ class SnowMeshTest(unittest.TestCase):
             np.testing.assert_array_equal(a[1], b[1])
             np.testing.assert_array_equal(a[6], b[6])
         self.assertFalse(np.array_equal(first[0][0], other[0][0]))
+
+    def test_parking_film_has_a_continuous_compacted_fringe(self):
+        depths = np.linspace(-.4, .16, 113)
+        cover = parking_film(depths)
+        self.assertEqual(cover[0], 0)
+        self.assertEqual(cover[-1], 1)
+        self.assertTrue(np.all(np.diff(cover) >= 0))
+        self.assertLess(float(np.diff(cover).max()), .025)
+        self.assertGreater(float(parking_film(-.24)), 0)
+        self.assertLess(float(parking_film(.015)), 1)
+        self.assertLess(PARKING_FILM_STEP[0], .55)
+        self.assertLess(PARKING_FILM_STEP[1], 1.9)
+
+    def test_parking_markings_and_asphalt_share_the_snow_field(self):
+        x = np.linspace(13, 14, 9)
+        z = np.linspace(-12, -9, 13)
+        k = Kit(11, 0, "afr05-parking")
+        _laid(k, x, z, 0, "asphalt", (1, 1, 1))
+        _laid(k, x, z, .006, "moulded", (.8, .8, .78))
+        self.assertEqual(len(k.chunks), 2)
+        first, second = k.chunks
+        np.testing.assert_array_equal(first[5], second[5])
+        np.testing.assert_array_equal(first[0][:, [0, 2]], second[0][:, [0, 2]])
+        expected = parking_film(_blown(k, first[0][:, 0], first[0][:, 2]))
+        np.testing.assert_allclose(first[5], expected)
+        self.assertTrue(np.all((first[5] >= 0) & (first[5] <= 1)))
 
     def test_footprints_are_omitted_at_coarser_lods(self):
         for detail in (1, 2):

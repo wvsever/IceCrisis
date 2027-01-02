@@ -845,10 +845,21 @@ def _blown(k, X, Z):
     return np.clip(lie, -1, .16)
 
 
+# Resolve the thin snow film and paint markings on the same metre-scale field.
+# The broad transition represents a mixture of compacted snow and exposed
+# aggregate, not a second layer of geometry.
+PARKING_FILM_STEP = (.36, 1.3, 6.0)
+
+
+def parking_film(lie):
+    """Snow coverage of a paved surface, including the thin compacted fringe."""
+    return smooth(-.30, .075, lie)
+
+
 def _laid(k, x, z, y, surface, tint):
     """Level ground over the lines `x` and `z`, under a film of snow that thins out towards the bare places: its edge is drawn by the shader, not cut."""
     X, Z = np.meshgrid(x, z[::-1]); R, C = X.shape; i = (np.arange(R - 1)[:, None] * C + np.arange(C - 1)).ravel(); p = np.stack([X, 0 * X + y, Z], -1).reshape(-1, 3)
-    k.add(p, np.concatenate([np.stack([i, i + 1, i + C + 1], 1), np.stack([i, i + C + 1, i + C], 1)]), np.broadcast_to((0, 1.0, 0), p.shape), p[:, [0, 2]], surface, tint, .35, snow=smooth(-.24, .015, _blown(k, X, Z)).reshape(-1))
+    k.add(p, np.concatenate([np.stack([i, i + 1, i + C + 1], 1), np.stack([i, i + C + 1, i + C], 1)]), np.broadcast_to((0, 1.0, 0), p.shape), p[:, [0, 2]], surface, tint, .35, snow=parking_film(_blown(k, X, Z)).reshape(-1))
 
 
 def parking(k):
@@ -856,7 +867,7 @@ def parking(k):
 
     It is scenery of its own: a game may lay its own snow on it. The gate is at +X, the office stands beyond +Z.
     """
-    d = k.detail; (x0, z0, x1, z1), step = PAVED, (.55, 1.9, 6.0)[d]
+    d = k.detail; (x0, z0, x1, z1), step = PAVED, PARKING_FILM_STEP[d]
     line = lambda a, b, size=step: np.linspace(a, b, max(1, int(round((b - a) / size))) + 1)
     for a, b, tint in ((z0, -9.5, 1.0), (-9.5, -1.5, .84), (-1.5, z1, 1.0)):                    # the drive from the gate is darker
         _laid(k, line(x0, x1), line(a, b), 0, "asphalt", (tint, tint, tint))
