@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-807c8353-5b13-49a6-97bc-d7232ac93002",
+  "sessionId": "afr03-shadow-baseline-20270102",
+  "operation": "landscape.capture",
+  "baseCommit": "a13c2ac21df96e1d50d2b3daa40b108bac4392d1",
+  "createdAt": "2027-01-02T06:57:00Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-006",
+    "camera": "office-chargers",
+    "lighting": "clear-daylight",
+    "backend": "webgpu"
+  }
+}
