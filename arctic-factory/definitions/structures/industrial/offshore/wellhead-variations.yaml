@@ -1,0 +1,28 @@
+# The same generator for a larger and a smaller field: only what differs from the wellhead platform.
+schemaVersion: 1
+id: platform-satellite
+title: Satellite platform with one row of wells
+extends: platform-wellhead
+part: {asset: AF-INDUSTRY-001}
+parameters:
+  cellar: 12
+  main: 17.5
+  deck: [7.5, 6.4]
+  jacket: {half: 4.4, top: 13, foot: -35, frames: [8.5, -6, -20, -33]}
+  wells: {columns: 2, rows: 1, spacing: 2.4}
+  risers: [{x: -1, z: 1, radius: 0.2}]
+materials: {steel: {finish: oxide-primer, wear: 0.35}}
+components:
+  - {id: controls, type: cabinets, host: cellar, position: [-5, 0, 5.2], count: 3}
+  - {id: separator, type: process-vessel, host: cellar, position: [-5.6, 0, 0], rotation: {yaw: 90}, length: 5, radius: 0.7, finish: steel-light}
+  - {id: lamps, type: floodlights, host: main, points: [[-5, -0.8, -6.4], [0, -0.8, -6.4], [5, -0.8, -6.4]]}
+  - {id: shelter, type: process-module, host: main, position: [-4.5, 0, 3.8], size: [4.6, 3, 4], finish: steel-offwhite}
+  - {id: solar, type: solar-panels, host: main, position: [-5.3, 3, 3.8], count: 2, step: 1.75}
+  - {id: outfit, type: roof-outfit, host: main, position: [3.5, 0, -2], size: [7, 7]}
+  - {id: crane, type: pedestal-crane, host: main, position: [5.8, 0, -4.6], height: 4, slew: -120, luff: 28, boom: 11, radius: 0.5, scale: 0.42, finish: safety-yellow}
+  - {id: mast, type: lattice-tower, host: main, position: [-6, 3, 5], height: 6, foot: 0.6, head: 0.3, bays: 7, finish: galvanised, top: 1.6}
+  - {id: lantern-1, type: marine-lantern, host: main, position: [-8, 0, -6.6]}
+  - {id: lantern-2, type: marine-lantern, host: main, position: [8, 0, 6.6]}
+  - {id: landing, type: boat-landing, finish: {finish: safety-yellow, wear: 0.5}}
+  - {id: deck-stair, type: deck-stair, host: cellar, position: [9.2, 0, 0], rotation: {yaw: 90}}
+  - {id: snow, type: snow-sheet, host: main, position: [2, 0, 3], size: [6, 5], height: 0.28}

@@ -11,6 +11,12 @@ Parts of buildings that draw with the [Kit](../kit.py) in the frame of their hos
 | `walls.py` | walls in storeys with glazing, rows of windows, doors, glazed entrances, accents and fins; works out the openings once and keeps them clear of whatever stands against the wall |
 | `rooftop.py` | flat roof with parapet, gabled or single-slope roof, both with wind-blown snow; ventilation units, stacks, masts, domes, a lookout, solar racks |
 | `fittings.py` | cooker, work table and fish crates of a terrace |
+| `process.py` | vessels, pumps, cabinets, modules, cranes, pipe racks and runs, cable trays, stairs, ladders, lattice towers, quarters, helideck, antennas: the equipment of `platforms.py` for definitions |
+| `plant.py` | silos, chimneys, conveyors, dry coolers, transformers, switch gantries, stockpiles, steel platforms, slabs |
+| `piping.py` | valve, flange |
+| `enclosures.py` | equipment cabin, mesh fence |
+| `shipping_container.py` | 10, 20 and 40 ft container |
+| `winter.py` | snow bank, snow sheet, row of icicles |
 | `ship_gear.py` | deck gear of ships: winches, cranes, gantries, masts, funnels, boats, containers, frozen spray |
 | `fishing_gear.py` | gear of small fishing boats: derrick, line hauler, tubs, buoys, fenders along the side |
 
