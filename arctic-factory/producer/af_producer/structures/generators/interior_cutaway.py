@@ -92,6 +92,7 @@ def fits(p, components, materials):
              parameters=dict(width=d.Number(3, 8, 4.8), depth=d.Number(3, 8, 4.2),
                              height=d.Number(2.3, 3.5, 2.6), ceiling_depth=d.Number(.9, 2.0, 1.5)),
              materials=dict(floor=d.Finish("timber", (.65, .56, .44), .05),
+                            foundation=d.Finish("masonry", (.54, .53, .50), .05),
                             wall=d.Finish("moulded", (.81, .80, .76), .04),
                             wood=d.Finish("timber", (.70, .62, .51), .04),
                             frame=d.Finish("moulded", (.23, .25, .26), .04),
@@ -101,6 +102,8 @@ def fits(p, components, materials):
 def cutaway(k, parameters, components, materials):
     w, z, h = parameters.width, parameters.depth, parameters.height
     with k.using(snow=0):
+        # Ground-supported standalone cutaway: buried footing keeps uneven terrain from exposing a gap.
+        k.box((0, -.56, 0), (w, .88, z), *materials.foundation)
         k.box((0, -.06, 0), (w, .12, z), *materials.floor, along="x")
         k.box((0, h / 2, z / 2 - .06), (w, h, .12), *materials.wall)
         k.box((-w / 2 + .06, h / 2, -.06), (.12, h, z - .12), *materials.wall)

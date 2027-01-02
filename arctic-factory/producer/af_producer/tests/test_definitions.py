@@ -77,7 +77,7 @@ class InteriorCutawayTest(Case):
             k = Kit(11, detail, design.part)
             design.draw(k)
             p = np.concatenate([c[0] for c in k.chunks])
-            np.testing.assert_allclose(p.min(axis=0), (-2.4, -.12, -2.1))
+            np.testing.assert_allclose(p.min(axis=0), (-2.4, -1.0, -2.1))
             np.testing.assert_allclose(p.max(axis=0), (2.4, 2.7, 2.1))
             self.assertTrue(np.isfinite(p).all())
             self.assertTrue(all(not c[5].any() for c in k.chunks))
