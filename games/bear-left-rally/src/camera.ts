@@ -19,8 +19,8 @@ export class RallyCamera {
     if (car.hit > 2) this.shake.add(car.hit / 7); const [sx, sy] = this.calm.matches ? [0, 0] : this.shake.step(seconds, this.time), fov = (this.view === 'bonnet' ? 68 : 56) + fast * 11;
     if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
     // Looks where the car goes more than where its nose points, so that a slide shows its side.
-    const goes = speed > 3 ? Math.atan2(car.vx, car.vz) : at.yaw, off = clamp(turn(goes - at.yaw), -0.9, 0.9), want = at.yaw + off * 0.55 * clamp((speed - 3) / 6, 0, 1);
-    if (this.cut) { this.yaw = at.yaw; this.high = at.y; this.cut = false; } else { this.yaw += turn(want - this.yaw) * (1 - Math.exp(-seconds * 6.5)); this.high = lerp(this.high, at.y, 1 - Math.exp(-seconds * 9)); }
+    const goes = speed > 3 ? Math.atan2(car.vx, car.vz) : at.yaw, off = clamp(turn(goes - at.yaw), -0.9, 0.9), want = at.yaw + off * 0.4 * clamp((speed - 3) / 6, 0, 1);
+    if (this.cut) { this.yaw = at.yaw; this.high = at.y; this.cut = false; } else { this.yaw += turn(want - this.yaw) * (1 - Math.exp(-seconds * 11)); this.high = lerp(this.high, at.y, 1 - Math.exp(-seconds * 9)); }
     camera.up.set(0, 1, 0);
     if (this.view === 'bonnet') {
       const s = Math.sin(at.yaw), c = Math.cos(at.yaw), up = Math.sin(at.pitch); camera.position.set(at.x + s * 0.35 + sx * 0.3, at.y + 0.74 + up * 0.35 + sy * 0.3, at.z + c * 0.35);

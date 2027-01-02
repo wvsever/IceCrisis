@@ -154,6 +154,11 @@
     ]
   },
   "cameras": [
+    {"id":"office-vegetation-spruce-detail","purpose":"Close oblique mature spruce lower shoots, branch joints and snow cushions","position":[81,4.6,-3725],"target":[77.8,4.5,-3726],"verticalFovDegrees":40,"near":0.1,"far":14000},
+    {"id":"office-vegetation-spruce-crown","purpose":"Elevated mature spruce upper whorls and terminal shoot continuity","position":[84,15.5,-3726],"target":[76,15,-3726],"verticalFovDegrees":39,"near":0.1,"far":14000},
+    {"id":"office-vegetation-young","purpose":"Slender young spruce full silhouette and foliage distribution","position":[82,5.5,-3735],"target":[75,5.2,-3735],"verticalFovDegrees":50,"near":0.1,"far":14000},
+    {"id":"office-vegetation-hedge","purpose":"Close hedge leaf distribution, rounded crown and snow edge","position":[35,4.25,-3773.5],"target":[35,3.55,-3770],"verticalFovDegrees":46,"near":0.1,"far":14000},
+    {"id":"office-vegetation-beech","purpose":"Winter beech trunk, lower branch junctions and retained leaves","position":[35,6.5,-3773.5],"target":[8,5.2,-3777],"verticalFovDegrees":18,"near":0.1,"far":14000},
     {"id":"office-parking-pedestrian","purpose":"Parking surface and bays at pedestrian height","position":[23,4.25,-3756],"target":[38,2.7,-3748],"verticalFovDegrees":53,"near":0.2,"far":14000},
     {"id":"office-parking-driver","purpose":"Parking access from the gate at driver eye height","position":[61,3.8,-3745.5],"target":[35,2.7,-3745.5],"verticalFovDegrees":50,"near":0.2,"far":14000},
     {"id":"office-parking-detail","purpose":"Close oblique asphalt, bay paint and snow detail","position":[29.5,3.15,-3752],"target":[29,2.62,-3753.8],"verticalFovDegrees":50,"near":0.2,"far":14000},

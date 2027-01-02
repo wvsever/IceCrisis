@@ -32,6 +32,8 @@ export interface CarSpec {
   /** All wheels together, the share of the front, and the handbrake. */ brakes: number; bias: number; handbrake: number;
   /** Radians of the front wheels, standing and at speed, and the metres a second over which the one becomes the other. At speed it is a little more than the tyres can use: much more, and the front slides, bites and slides again. Against a slide there is always the whole lock. */ lock: number; lockFast: number; lockFade: number; /** How much the wheels turn into a slide by themselves, 0 to 1. Helps whoever steers with keys. */ help: number; /** How far ahead that help looks, in seconds: it meets a slide that is still growing and lets go of one that is ending, so the tail does not swing from side to side. */ lead: number;
   /** For a car that is meant to go round in circles: as long as the driver steers on into a slide, the front wheels hold the tail out at `out` radians (for the whole wheel), by `gain` for each radian off it and `calm` for each radian a second. On the gas it then also goes round in a circle: a hand that no real car has, never stronger than `most` in metres a second squared, turns and hurries it towards `pace` metres a second on a circle of `radius` metres, which is wider the less the wheel is turned. Without `drift` a slide is all the driver's. */ drift?: { out: number; gain: number; calm: number; radius: number; pace: number; most: number };
+  /** How much better the tyres hold sideways than lengthways: 1 without it. */ corner?: number;
+  /** Turns the nose in as soon as the wheel is turned, and not only when the front tyres have pulled it round: `gain` for each radian a second that it turns too slowly, up to `most` of the yaw rate of the sharpest bend that the grip allows. It lets go as the tail comes out to `out` radians, so it never spins the car. */ nimble?: { gain: number; most: number; out: number };
   /** Air, for each (m/s)². */ air: number;
   /** Points of the body that can touch the ground, from the middle of the mass: to the right, ahead and up. The first `low` of them lie lowest when it stands on its wheels. */ shell: readonly (readonly [right: number, ahead: number, up: number])[]; low: number;
 }
@@ -40,7 +42,7 @@ export const RALLY_CAR: CarSpec = {
   mass: 1320, inertia: { yaw: 1950, pitch: 1850, roll: 560 }, front: 1.24, rear: 1.3, side: 0.78, high: 0.52, wheel: { radius: 0.32, inertia: 1.5 }, body: { half: 0.88, tail: -1.93, nose: 1.98 },
   spring: 36000, damper: 3900, up: 0.15, down: 0.17,
   torque: [[1000, 210], [2500, 400], [3500, 450], [5000, 430], [6500, 340], [7500, 210]], gears: [3.1, 2.15, 1.6, 1.24, 0.98], final: 4.3, reverse: 3.3, idle: 1100, redline: 7000,
-  brakes: 6200, bias: 0.58, handbrake: 3600, lock: 0.56, lockFast: 0.08, lockFade: 9, help: 0.55, lead: 0.3, air: 0.62,
+  brakes: 6200, bias: 0.58, handbrake: 3600, lock: 0.56, lockFast: 0.09, lockFade: 9, help: 0.55, lead: 0.3, corner: 1.35, nimble: { gain: 8, most: 1.05, out: 0.2 }, air: 0.62,
   shell: [[-0.7, 1.95, -0.22], [0.7, 1.95, -0.22], [-0.7, -1.9, -0.22], [0.7, -1.9, -0.22], [-0.84, 0, -0.27], [0.84, 0, -0.27], [-0.88, 1.2, 0.25], [0.88, 1.2, 0.25], [-0.88, -1.2, 0.3], [0.88, -1.2, 0.3], [-0.58, 0.1, 0.87], [0.58, 0.1, 0.87], [-0.58, -1.25, 0.87], [0.58, -1.25, 0.87]], low: 6,
 };
 
@@ -150,9 +152,9 @@ export function drive(spec: CarSpec, c: Car, controls: Controls, ground: Pick<Gr
       // The speed of a wheel follows its tyre so quickly that it is solved for the end of the step.
       const stop = brake * spec.brakes * (fore ? spec.bias : 1 - spec.bias) / 2 + (controls.hand && !fore ? spec.handbrake / 2 : 0), stiff = (give / (pace * on.peak)) * radius * radius, heavy = inertia + h * stiff;
       let spin = w.spin + (h * (torque - give * sx * radius)) / heavy; const less = (h * stop) / heavy; spin = Math.abs(spin) <= less ? 0 : spin - Math.sign(spin) * less; w.spin = spin;
-      const later = (spin * radius - along) / pace / on.peak, still = Math.hypot(later, sy), held = still > 1e-6 ? (bite(still, on.sliding) * most) / still : 2 * most, roll = load * (on.drag + on.plough * Math.hypot(along, across)) * clamp(along / 1.5, -1, 1);
+      const side = spec.corner ?? 1, later = (spin * radius - along) / pace / on.peak, still = Math.hypot(later, sy), held = still > 1e-6 ? (bite(still, on.sliding) * most) / still : 2 * most, roll = load * (on.drag + on.plough * Math.hypot(along, across)) * clamp(along / 1.5, -1, 1);
       // Snow that is ploughed aside also holds against sliding sideways.
-      const fa = held * later - roll, fs = -held * sy - load * on.plough * Math.abs(across) * clamp(across / 1.5, -1, 1); w.slip = still; w.across = across;
+      const fa = held * later - roll, fs = -held * sy * side - load * on.plough * Math.abs(across) * clamp(across / 1.5, -1, 1); w.slip = still; w.across = across;
       const px = ws * fa - wk * fs, pz = wk * fa + ws * fs; fx += px; fz += pz;
       // Around the middle: forward and right in the axes of the car.
       const f = px * s + pz * k, r = pz * s - px * k; my += f * a - r * b; mp += f * drop * 0.8; mr -= r * drop * 0.8;
@@ -174,6 +176,11 @@ export function drive(spec: CarSpec, c: Car, controls: Controls, ground: Pick<Gr
     const axle = 1 - Math.exp(-16 * h), shaft = controls.hand ? 0 : 1 - Math.exp(-10 * coupled * h), [fl, fr, rl, rr] = wheels;
     for (const [p, q] of [[fl, fr], [rl, rr]] as const) { const m = (p.spin + q.spin) / 2; p.spin += (m - p.spin) * axle; q.spin += (m - q.spin) * axle; }
     const mf = (fl.spin + fr.spin) / 2, mb = (rl.spin + rr.spin) / 2, d = ((mb - mf) / 2) * shaft; fl.spin += d; fr.spin += d; rl.spin -= d; rr.spin -= d;
+  }
+  // ---- The nose turns in ----
+  if (spec.nimble && turned && !controls.hand && ahead0 > 3 && wheels.filter((w) => w.load).length > 2) {
+    const { gain, most: share, out } = spec.nimble, way = -Math.sign(turned), on = surface(c.x, c.z), fits = Math.min((ahead0 * Math.tan(Math.abs(turned) * most)) / (spec.front + spec.rear), (Math.abs(turned) * on.grip * (spec.corner ?? 1) * G) / ahead0) * share, lacks = fits - way * c.wy, room = clamp(1 - round / out, 0, 1);
+    if (lacks > 0) c.wy += way * lacks * room * (1 - Math.exp(-gain * dt));
   }
   // ---- The hand that keeps a donut going ----
   if (drift && held && gas > 0.2 && !back && wheels.filter((w) => w.load).length > 2) {
