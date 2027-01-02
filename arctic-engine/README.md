@@ -18,5 +18,5 @@ It is a set of modules, not a framework. A game picks the modules it needs, keep
 
 - [`e2e/`](e2e/README.md) is what the browser checks of the games share. It is not for the games themselves.
 - One folder for each module, with a short `README.md`. Tests are in `tests/<module>/`.
-- [`tests/boundaries.test.ts`](tests/boundaries.test.ts) says who may import what: the layers, rules without drawing or clocks, no legacy rendering, and no imports between games. [`tests/known.ts`](tests/known.ts) records no remaining cross-game source imports and six internal layer exceptions at the reviewed revision. Remove exceptions as they are resolved; add none.
+- [`tests/boundaries.test.ts`](tests/boundaries.test.ts) says who may import what: the layers, rules without drawing or clocks, no legacy rendering, and no imports between games. [`tests/known.ts`](tests/known.ts) holds the lists of exceptions; both are empty. Add none.
 - TypeScript that Node can strip: no `enum`, no parameter properties, and `import type` for types.

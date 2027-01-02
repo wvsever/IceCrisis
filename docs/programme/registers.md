@@ -40,7 +40,7 @@ Which game uses which shared module. `own` is game-owned code; `engine` denotes 
 
 | No. | Debt | Risk | Owner |
 |---|---|---|---|
-| D2 | Global `NOW` and other remaining shared state in the engine, and [6 imports against its layers](../../arctic-engine/tests/known.ts) | Result depends on load order | AE-03, AE-04B, AE-05B |
+| D2 | Global `NOW` ([`light-now.ts`](../../arctic-engine/tsl/light-now.ts)) and other remaining shared state in the engine | One world is drawn at a time | AE-03, AE-04B, AE-05B |
 | D3 | Use of undocumented parts of Three.js in the games. The engine has them in one file, `gpu/three-internals.ts` | An update breaks them without a warning | GM-02, GM-03 |
 | D7 | The code of the 3D Factory has moved out of Arctic Leap, but it still reads revisions, candidates and the approval list there | New characters of other games have no place yet | AF-R04 |
 | D8 | 2D artwork checks import a file of the 3D Factory | A mistake in that file turns every pull request red | CI-01 |

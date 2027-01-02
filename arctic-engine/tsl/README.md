@@ -1,6 +1,6 @@
 # tsl
 
-Functions for shaders that all materials can use. They keep no state: what belongs to a game, such as the exposure, the sun or the air, is passed in.
+Functions for shaders that all materials can use. What belongs to a game, such as the exposure, the sun or the air, is passed in. Two files do keep state, because every scene reads it: `light-now.ts` and `cloud-shadows.ts`.
 
 | File | What it has | Used by |
 |---|---|---|
@@ -15,6 +15,8 @@ Functions for shaders that all materials can use. They keep no state: what belon
 | [`haze.ts`](haze.ts) | How thick air is at a height and along a way, how much it hides, light at the horizon | Ice Race, Last Bear Standing, Arctic Rescue, through `picture/film.ts` |
 | [`finish.ts`](finish.ts) | The two ways to end a material: linear light, or on the curve of the film ([decision 0005](../../docs/architecture/decisions/0005-materials-give-light.md)) | Ice Race |
 | [`last-pass.ts`](last-pass.ts) | Whether the renderer has a last pass, and the colour that a material gives then | `picture/`, `sky/`, `land/` |
+| [`light-now.ts`](light-now.ts) | `NOW`, the light that is on, `useLight`, which turns a state on, and `DAY`, with which it starts. One world is drawn at a time | `ice/`, `land/`, `effects/`, `sky/`, `picture/`, and the games through `sky/light.ts` |
+| [`cloud-shadows.ts`](cloud-shadows.ts) | How much sun comes through the clouds that drift over the land | `land/`, Ice Race |
 | [`uniforms.ts`](uniforms.ts) | `shared()`: a value that is the same in a whole picture | Ice Race, `sky/` |
 
 **Values from the game.** Use `shared()` for what is the same for everything in one picture. With a plain `uniform()` three.js sends a copy for every object, which made WebGPU twice as slow in Last Ice. `uniform().onObjectUpdate()` is for what differs for each object, `materialReference()` for what differs for each material. In Ice Race the change saved 29% of the parcels in the first picture (3,162 to 2,246, with the same 831 draws) and 17% in a picture that also draws the reflections (294 to 243, 495 draws). Counted on software WebGPU, so this says nothing about time.
