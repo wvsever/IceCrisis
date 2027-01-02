@@ -1,13 +1,14 @@
 import type { Mode } from '../../../arctic-engine/server/room.ts';
-import { LOST_CUB } from '../src/missions/mission.ts';
+import { missionOf, MISSIONS } from '../src/missions/mission.ts';
 import { newCompanion, think } from '../src/sim/companions.ts';
 import { newRescue, packState, packTopology, step, TUNE, withdraw, type Outcome } from '../src/sim/rescue.ts';
 
 export interface Result { outcome: Outcome; mission: string; version: number; seconds: number; found: number; helps: number; saves: number; safe: number; bears: number; cubSafe: boolean; seed: number; secret: number }
 export const MODE: Mode = {
   max: 4, min: 2, usual: 1, bots: ['Siku', 'Aput', 'Miki', 'Ulva'],
-  start(seed, bots, secret) {
-    const s = newRescue(LOST_CUB, seed, bots.length, secret), minds = bots.map(newCompanion); let used: number[] = bots.map(() => 0);
+  choices: MISSIONS.map((m) => m.id),
+  start(seed, bots, secret, { course }) {
+    const s = newRescue(missionOf(course), seed, bots.length, secret), minds = bots.map(newCompanion); let used: number[] = bots.map(() => 0);
     return {
       get tick() { return s.tick; }, get over() { return s.over; }, get rev() { return s.field.rev; },
       // Computer bears get what players get: no cub that nobody has seen.

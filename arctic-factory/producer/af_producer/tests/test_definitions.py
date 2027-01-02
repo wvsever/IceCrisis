@@ -208,6 +208,60 @@ components:
             lib.resolve("invalid-workshop")
 
 
+class InteriorFinishingTest(Case):
+    def test_floorboards_preserve_bounds_and_have_upward_faces(self):
+        from af_producer.structures.generators.interior_finishing import floor
+        finish = d.Finish("timber", (.65, .56, .44), .05)
+        for detail in range(3):
+            k = Kit(11, detail, "floor")
+            with k.using(snow=0):
+                floor(k, 4.8, 4.2, finish, .19)
+            p = np.concatenate([c[0] for c in k.chunks])
+            np.testing.assert_allclose(p.min(axis=0), (-2.4, -.12, -2.1))
+            np.testing.assert_allclose(p.max(axis=0), (2.4, 0, 2.1))
+            top = [c for c in k.chunks if np.allclose(c[0][:, 1], 0)]
+            self.assertTrue(top)
+            self.assertTrue(all(np.all(c[1][:, 1] > .99) for c in top))
+            if detail == 0:
+                self.assertGreater(len(top), 20)
+                self.assertGreater(np.ptp([c[3][0, 0] for c in top]), .02)
+                area = sum(np.linalg.norm(np.cross(c[0][c[6][:, 1]] - c[0][c[6][:, 0]],
+                                                   c[0][c[6][:, 2]] - c[0][c[6][:, 0]]), axis=1).sum() / 2
+                           for c in top)
+                self.assertLess(area, 4.8 * 4.2)  # narrow joints, no overlap
+                self.assertGreater(area, .97 * 4.8 * 4.2)
+            else:
+                self.assertEqual(len(top), 1)
+
+    def test_chamfered_box_preserves_envelope_and_outward_winding(self):
+        from af_producer.structures.generators.interior_finishing import soft_box
+        finish = d.Finish("moulded", (.4, .45, .5), .05)
+        counts = []
+        for detail in range(3):
+            k = Kit(11, detail, "cushion")
+            soft_box(k, (0, 0, 0), (.6, .1, .5), finish)
+            p = np.concatenate([c[0] for c in k.chunks])
+            np.testing.assert_allclose(p.min(axis=0), (-.3, -.05, -.25))
+            np.testing.assert_allclose(p.max(axis=0), (.3, .05, .25))
+            for c in k.chunks:
+                tri = c[0][c[6]]
+                normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+                self.assertTrue(np.all(np.sum(normal * tri.mean(axis=1), axis=1) > 0))
+            counts.append(sum(len(c[6]) for c in k.chunks))
+        self.assertGreater(counts[0], counts[1])
+        self.assertEqual(counts[1], counts[2])
+
+    def test_too_narrow_board_course_is_refused(self):
+        lib = self.library(room="""
+id: invalid-floor
+generator: interior-cutaway
+part: {asset: AF-HOUSE-002}
+parameters: {board_width: 0.01}
+""")
+        with self.assertRaisesRegex(DefinitionError, "board_width must be zero or at least"):
+            lib.resolve("invalid-floor")
+
+
 class YamlTest(unittest.TestCase):
     def test_values(self):
         self.assertEqual(load(b"a: [1, -2.5, 1e3, .5, no, on, 2027-01-02, '010', true]\nb: {c: x y}"),
@@ -471,9 +525,18 @@ class PartTest(Case):
 
 class RepositoryTest(unittest.TestCase):
     def test_every_definition_resolves(self):
-        for name, asset in defs.library().made().items():
+        lib = defs.library()
+        # The repository inventory is fixed during this test. Building the
+        # complete part list for each definition used to resolve every other
+        # definition of the same asset again (quadratic for large families).
+        parts_by_asset = {}
+        for name, asset in lib.made().items():
             with self.subTest(name):
-                x = defs.library().resolve(name); self.assertIn(asset, MODULES); self.assertIn(x.part, {p.name for p in parts_of(asset)})
+                x = lib.resolve(name)
+                self.assertIn(asset, MODULES)
+                if asset not in parts_by_asset:
+                    parts_by_asset[asset] = {p.name for p in parts_of(asset)}
+                self.assertIn(x.part, parts_by_asset[asset])
 
     def test_levels_of_detail(self):
         """The first and last of every series, and every design with a name of its own."""

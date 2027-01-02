@@ -97,3 +97,28 @@ Use a new report path for each run. Run in Claude Code Cloud with an actual CPU-
 Each producer invocation starts in a fresh process, with identical seed, profile, thread count and single-threaded numerical-library settings; no producer cache. Wall time includes process startup and generation; hash verification runs afterward. Peak RSS is measured inside each producer process and includes its worker threads (not the whole runner). Repeated runs alternate variant order; one pair is preliminary. Reports retain exact source/module identities, actual timings, output file sizes, complete SHA-256 inventories, differences, per-variant medians and incomplete status when a run fails. Both libraries must match across every run, including manifests, before claiming byte-preserving full-library output. The report is stored outside Git; generated benchmark textures are temporary and not visual acceptance evidence.
 
 Current evidence status: the full-library harness and focused tests are submitted, but neither an actual full-library run nor the new repository harness tests have been executed in the connector-only implementation session. Do not extrapolate earlier microbenchmarks into combined production savings. Obtain the actual CI report and a separate Claude Cloud run; matched original screenshots and geometry/LOD/scene-level performance remain separate outstanding work.
+
+
+### AFR-11: measured full material-library results
+
+[Run 53316029993](https://github.com/wvsever/IceCrisis/actions/runs/53316029993) completed successfully on PR #1450 at `a348283d713b5723c7aa2c907875da7c931fb05e`. All three harness tests passed and the report status was identical for every generated file. Full profile, two material worker threads, one fresh process per variant:
+
+| Library | Baseline seconds | Candidate seconds | Baseline peak RSS MiB | Candidate peak RSS MiB |
+| --- | ---: | ---: | ---: | ---: |
+| AF-MATERIAL-001 | 9.79 | 8.59 | 570.2 | 462.5 |
+| AF-MATERIAL-002 | 16.26 | 14.95 | 544.1 | 495.0 |
+
+Combined optimization savings for these workloads are about 12.3% and 8.1% wall time, and 18.9% and 9.0% peak RSS, respectively. These are single paired measurements on a GitHub CPU runner, not statistical estimates or Claude Cloud measurements. [Original JSON report artifact](https://github.com/wvsever/IceCrisis/actions/runs/53316029993/artifacts/18472544644) expires January 16, 2027; durable measured values are recorded here. Material bytes matching does not replace matched scene screenshots.
+
+### AFR-11 follow-up: bounded mesh face-normal generation
+
+Compute area-weighted face normals in batches of 65,536 triangles, retaining the full ordered face array and the original nine bincount accumulation passes. Do not accumulate batches independently: that would change floating-point summation order. Geometry, winding, index order and final normal normalization remain unchanged.
+
+Isolated local CPU benchmark, NumPy 2.3.5, 1025 × 1025 regular grid with height sin(x*0.03)*cos(y*0.02)*15, 1,050,625 vertices and 2,097,152 triangles, float32 positions and uint32 indices, three fresh processes per variant including normal normalization:
+
+| Metric | Original median | Bounded median |
+| --- | ---: | ---: |
+| Wall seconds | 1.26326 | 0.73271 |
+| Peak process RSS MiB | 557.59 | 293.85 |
+
+All six final float32 normal arrays matched SHA-256 `6d8859d94dd5a1aa22c3c02834473d999489bb6cf132c073a0477ec7f6c01816`. Local standalone comparisons passed 126 cases spanning empty, partial and multi-batch meshes, degenerate geometry, two position dtypes, three index dtypes, reversed/Fortran layouts and explicit counts. Regression coverage is in the existing producer CI test module. The complete repository suite and matched original screenshots for this change are not yet executed in this session. This synthetic mesh measures the normal operation only, not full landscape production.

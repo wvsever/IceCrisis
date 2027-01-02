@@ -135,11 +135,24 @@ def build_scene(package: Package, library):
     return len(meshes), sum(len(m.polygons) for m in meshes.values())
 
 
+SEA_HALF_EXTENT_METRES = 40000
+SEA_DEPTH_METRES = 4000
+
+
 def add_sea(library):
-    """Flat water at Y = 0 to beyond the horizon; its waves are in the shading."""
-    half = 40000
+    """Closed absorption medium with the existing sea-level surface and shaded waves.
+
+    Cycles needs consistently oriented entry and exit boundaries for a volume.
+    The distant sides and deep bottom are artificial closure, not seabed terrain.
+    """
+    half, depth = SEA_HALF_EXTENT_METRES, SEA_DEPTH_METRES
+    top = [(-half, -half, 0), (half, -half, 0), (half, half, 0), (-half, half, 0)]
+    vertices = top + [(x, y, -depth) for x, y, _ in top]
+    faces = [(0, 1, 2, 3), (7, 6, 5, 4),
+             (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
     mesh = bpy.data.meshes.new("sea")
-    mesh.from_pydata([(-half, -half, 0), (half, -half, 0), (half, half, 0), (-half, half, 0)], [], [(0, 1, 2, 3)])
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update(calc_edges=True)
     mesh.materials.append(library.water())
     sea = bpy.data.objects.new("sea", mesh)
     bpy.context.scene.collection.objects.link(sea)
@@ -244,6 +257,7 @@ def main(argv):
         "packageManifestSha256": package.manifest_sha256, "quality": a.quality,
         "settings": {**quality, "samples": scene.cycles.samples, "size": [scene.render.resolution_x, scene.render.resolution_y], "seed": a.seed,
                      "denoiser": "OpenImageDenoise", "threads": a.threads or "all", "clay": a.clay, "glazingCondensation": a.glazing_condensation},
+        "waterVolume": {"halfExtentMetres": SEA_HALF_EXTENT_METRES, "depthMetres": SEA_DEPTH_METRES, "seaLevelMetres": 0},
         "meshes": meshes, "uniqueTriangles": triangles, "instances": len(package.scene["instances"]), "loadSeconds": round(load, 2), "cases": [],
     }
     for camera, profile in cases:
