@@ -309,10 +309,10 @@ def _bump(x, centre, width):
     return np.exp(-((x - centre) / width) ** 2)
 
 
-def _cleared(depth, x, z, spots):
-    """Dig the snow away round each (x, z, radius), as people and thaw do round whatever they use."""
+def _cleared(depth, x, z, spots, deep=.25):
+    """Dig the snow away round each (x, z, radius), as people and thaw do round whatever they use, by `deep` metres."""
     for cx, cz, r in spots:
-        depth = depth - .25 * smoothstep(r * 1.35, r * .75, np.hypot(x - cx, z - cz))
+        depth = depth - deep * smoothstep(r * 1.35, r * .75, np.hypot(x - cx, z - cz))
     return depth
 
 

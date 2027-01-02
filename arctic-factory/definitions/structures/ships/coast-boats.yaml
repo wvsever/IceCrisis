@@ -1,0 +1,27 @@
+# The boats of a small harbour: the twelve-metre fishing boat in other lengths, colours and states, with other gear on deck.
+schemaVersion: 1
+kind: collection
+id: coast-boats
+title: Coastal fishing boats
+part: {asset: AF-SHIP-002}
+members:
+  - definition: fishing-boat
+    id: coast-boat
+    variants:
+      count: 8
+      seed: 2029
+      fields:
+        parameters.length: {min: 10.4, max: 15.2, step: 0.4}
+        parameters.beam: {min: 4, max: 4.7, step: 0.1}
+        parameters.name.text: {choices: [KN 118, QN 20, TF 64, NR 309, KT 75, QA 212, FM 41, VD 56, UP 133, SS 8, KN 77, NR 16, TF 290, QN 153, FM 12, KT 208, QA 35, VD 91, UP 48, SS 140, BD 5, HF 62]}
+        materials.hull: {choices: [hull-boards-white, hull-boards-blue, hull-boards-red, hull-boards-green, hull-boards-yellow, hull-boards-black], weights: [4, 3, 2, 2, 1, 1]}
+        materials.hull.wear: {min: 0.12, max: 0.4}
+        parameters.bulwark: {choices: [hull-boards-cream, hull-boards-white, hull-boards-blue, hull-boards-red], weights: [3, 3, 1, 1]}
+        components.wheelhouse.frames: {choices: [hull-boards-brown, hull-boards-blue, hull-boards-green, hull-boards-red]}
+        components.net-drum.present: {choices: [true, false], weights: [2, 1]}
+        components.hauler.present: {choices: [true, false], weights: [2, 1]}
+        components.life-raft.present: {choices: [true, false], weights: [3, 1]}
+        components.flags.present: {choices: [true, false]}
+        components.net-heap.colour: {choices: [[0.12, 0.3, 0.27], [0.16, 0.27, 0.36], [0.45, 0.25, 0.12]]}
+        components.tyres-port.present: {choices: [true, false]}
+  - definition: coastal-longliner

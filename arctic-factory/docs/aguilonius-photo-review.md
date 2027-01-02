@@ -121,3 +121,28 @@ Source inspection identifies two additional likely contributors: the coarse park
 Merged #1323: [run 53262979974](https://github.com/wvsever/IceCrisis/actions/runs/53262979974), artifact 18451214485, exact head `51db0d36d0f7f2a2809c8976c91694d8528cbe35`, scene revision `r-12d55ea92c7a88b13838487ddf53c81c`, archive SHA-256 `563f66a92ddae3109e9192caf1598b6896548211c4843eaf4964e11cbdc69b00`. Independently verified all eleven original image and receipt digests and 1920x1080 dimensions; three workflows passed. Original garage PNG SHA-256 `35b14ccc22ecab74eddb8b4ddf7d40ed3c7a0076d43be121a77104bc1670f1dc`. Inspected the original garage capture and contact sheet. The floating snow formerly crossing the garage door is gone, confirming the apron/drift exclusion improvement. A rectangular patch of snow still hangs above the excavated floor on the wall under the canopy, and there is a dark discontinuity near the right retaining-wall snow cap. The wall patch matches the source's grade-level wall-snow strip (bottom Y=-0.15) where the adjacent bay floor is Y=-1.65.
 
 Exclude the entire continuous garage/covered-bay interval from grade-level right-plinth snow, with a grid-dependent clearance. This uses the existing lane and bay dimensions and changes neither door, masonry, road, retaining wall nor any collision. Tests sample generated wall-snow triangles at LOD0/1 and check the shared boundary between the two excavations; LOD2 has no wall-snow strip. Preserve ordinary ground-supported wall snow elsewhere. The retaining-wall cap discontinuity is recorded as a separate defect, not assumed fixed. Candidate CI and matched capture inspection pending; no new real-photo measurement claims.
+
+## Migration to a definition
+
+Since 2 January 2027 the office is drawn by `structures/generators/terrace_office.py` from [aguilonius-headquarters.yaml](../definitions/structures/buildings/aguilonius-headquarters.yaml). The constants that this review mentions by name are gone from `landmark.py`; the definition is the only place for them. It changes no geometry: the GLB of every part of AF-LANDMARK-001 is byte for byte the same as at `48bf2fc6`, at all three levels of detail and with the full occlusion bake.
+
+| Correction | Where it stands now |
+| --- | --- |
+| Clean satin finish of the white cladding and the black block | `materials`: `cladding`, `entrance-wall` |
+| Dark office brick, smooth plinth, neutral blinds and glazing | `materials`: `brick`, `plaster`, `blind-*`, `glass-*`, `band-glass` |
+| Solar modules that stay visible, 17 by 3 on each slope | `parameters.roof` |
+| Staggered rectangular cladding, wider joints far away | component `gable-cladding` |
+| Two full circles with one level bar, recessed, no sill | components `round-1`, `round-2` |
+| Broad light mullions in front of upright blinds | components `band-1`, `band-2`, material `band-frame` |
+| One opening in the long black wall, with a blue-grey shutter | component `entrance-shutter`, the only one on `entrance-front` |
+| Glazed entrance on the perpendicular return | component `entrance-glass` on `entrance-return` |
+| Dark flashing and the bent street-side downpipe | material `flashing`, component `street-downpipe` |
+| Garage door in a recess, no wall snow across it | component `garage-door`; the snow rule is in `components/facades.py` |
+| Drive and apron free of snow sheets and skirts | `parameters.garage`; `SunkenDrive.snow_distance`, which the car park uses too |
+| Low cellar windows above the drifts | follows from the windows below `plinthTop`: `Plan.drift_limit` |
+| Swept paving at the entrance | `parameters.paving` |
+| Dark terrace edge, bright rails | materials `terrace-edge`, `steel` |
+
+The twelve office views in clear daylight were captured on software WebGPU before (`48bf2fc6`) and after the move. They are kept with the shared project files, not in Git.
+
+To try another choice, change the definition and capture the office views; to change how something is built, change the component. Dimensions are still estimates and the definition says so.
