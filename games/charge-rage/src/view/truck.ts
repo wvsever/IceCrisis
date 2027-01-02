@@ -7,7 +7,7 @@ import type { Model } from '../../../../arctic-engine/assets/models.ts';
 import type { Contact } from '../../../../arctic-engine/land/tracks.ts';
 import { PICKUP as SPEC, wheelAt, type Car } from '../../../../arctic-engine/sim/car.ts';
 import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
-import { bodySnow, wheelSnow } from './truck-weathering.ts';
+import { bodySnow, wheelSnow, PAINT_FINISH, BODY_SNOW_MASK } from './truck-weathering.ts';
 import { lampOutput, DRL_REGION } from './truck-optics.ts';
 
 type Float = Node<'float'>;
@@ -39,10 +39,13 @@ function coat(m: MeshStandardNodeMaterial, snow: Float) {
 /** Lower sills and rear splash zone, with a thin upward-facing snowfall layer. */
 function dusted(m: MeshStandardNodeMaterial, much: number) {
   const p = positionLocal, grain = grainAt(p);
-  const lies = smoothstep(0.45, 0.95, p.y).oneMinus().mul(0.32)
-    .add(smoothstep(-2.75, -2.45, p.z).oneMinus().mul(0.15))
-    .add(smoothstep(0.75, 1, normalLocal.y).mul(FRESH.mul(0.35).add(0.12))).mul(much);
-  const snow = smoothstep(0.50, 0.78, grain.add(0.42).sub(lies.mul(0.62))).oneMinus() as unknown as Float;
+  const mask = BODY_SNOW_MASK;
+  const lies = smoothstep(0.45, 0.95, p.y).oneMinus().mul(mask.sill)
+    .add(smoothstep(-2.75, -2.45, p.z).oneMinus().mul(mask.rear))
+    .add(smoothstep(0.75, 1, normalLocal.y).mul(FRESH.mul(mask.fresh).add(mask.settled))).mul(much);
+  // Grain alone must not create snow where no accumulation is possible.
+  const patch = smoothstep(0.50, 0.78, grain.add(0.42).sub(lies.mul(0.62))).oneMinus();
+  const snow = patch.mul(smoothstep(0, mask.fullCoverage, lies)) as unknown as Float;
   return coat(m, snow);
 }
 
@@ -73,7 +76,11 @@ export class TruckView {
       else { const amount = bodySnow(m.name); if (amount) dusted(n, amount); }
       return open(n);
     };
-    this.paint = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.06 }); this.paint.clearcoatNode = dusted(this.paint, 0.9).oneMinus(); this.accent = new MeshStandardNodeMaterial({ roughness: 0.4 }); dusted(this.accent, 0.7); open(this.paint); open(this.accent);
+    this.paint = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: PAINT_FINISH.baseRoughness, clearcoat: PAINT_FINISH.clearcoat, clearcoatRoughness: PAINT_FINISH.clearcoatRoughness });
+    const paintSnow = dusted(this.paint, 0.9);
+    this.paint.clearcoatNode = paintSnow.oneMinus().mul(PAINT_FINISH.clearcoat);
+    this.paint.clearcoatRoughnessNode = mix(float(PAINT_FINISH.clearcoatRoughness), PAINT_FINISH.contaminatedRoughness, paintSnow);
+    this.accent = new MeshStandardNodeMaterial({ roughness: 0.4 }); dusted(this.accent, 0.7); open(this.paint); open(this.accent);
     this.tail = new MeshStandardMaterial({ color: 0x8c0c08, emissive: 0xff1a0a, emissiveIntensity: 0.25, roughness: 0.25 }); this.lamp = new MeshPhysicalNodeMaterial({ color: 0xe9e9e3, emissive: 0xfff1d8, emissiveIntensity: 1, roughness: 0.24, clearcoat: 0.35, clearcoatRoughness: 0.08 });
     // The existing GLB groups the emitter cups, DRL brackets and auxiliary lamps
     // under one material. Its paired front brackets sit forward of the cups.
