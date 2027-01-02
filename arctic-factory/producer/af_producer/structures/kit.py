@@ -318,7 +318,7 @@ class Kit:
 
     def icicles(self, a, b, length=.35, key="ice", spacing=.11, cover=.7, tint=(.86, .93, .97), wear=.35):
         """Icicles under an edge from a to b, in uneven clusters. `cover` is the share of the edge that has any. Close views only."""
-        if self.detail:
+        if self.detail or cover <= 0 or length <= 0 or spacing <= 0:
             return
         a, b = _v(a), _v(b); m = int(np.linalg.norm(b - a) / spacing)
         for i in range(m):
@@ -329,7 +329,14 @@ class Kit:
                 continue
             h = length * (.15 + .85 * self.rand((key, "h", i)) ** 2.2) * (1.25 - here); r = .006 + .045 * h
             p = a + (b - a) * t; lean = _v((self.rand((key, "x", i), -.03, .03), 0, self.rand((key, "z", i), -.03, .03))) * h
-            self.lathe([(0, 0), (r * .22, h * .06), (r * .5, h * .45), (r * .8, h * .8), (r * 1.7, h * 1.02)], "ice", tint, wear, 5, p - (0, h, 0) + lean, crease=80)
+            # Keep the attachment centred on the eave; only the hanging tip leans.
+            # Close the root so detached or exposed undersides never reveal an empty shell.
+            tip = p - (0, h, 0) + lean; axis = p - tip; span = np.linalg.norm(axis)
+            neck = self.rand((key, "neck", i), .70, 1.05)
+            collar = self.rand((key, "collar", i), 1.25, 1.75)
+            profile = [(0, 0), (r * .22, span * .06), (r * .5, span * .45),
+                       (r * neck, span * .80), (r * collar, span * 1.02), (0, span * 1.02)]
+            self.lathe(profile, "ice", tint, wear, 5, tip, axis, crease=80)
 
     def rope(self, a, b, sag=.3, radius=.018, surface="moulded", tint=(.62, .55, .38), wear=.5, steps=10, sides=6):
         """Slack line or chain from a to b that hangs `sag` metres below the straight line in the middle."""
