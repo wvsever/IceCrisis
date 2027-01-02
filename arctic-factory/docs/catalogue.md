@@ -50,6 +50,7 @@ IDs in use beyond the first of a category. AF-LANDMARK-001 stays reserved for a 
 | AF-13 | Way home for Arctic Rescue | AF-LANDSCAPE-005 |
 | AF-13 | The Atlantic road near Storseisundet, for Bear Left Rally | AF-LANDSCAPE-007 |
 | AF-13 | Working harbour made from structure definitions | AF-LANDSCAPE-008 |
+| AF-13 | Industrial estate made from structure definitions | AF-LANDSCAPE-009 |
 | AF-13 | Object review scene, generated on demand | AF-LANDSCAPE-003 |
 
 Reserved for the [games on foot](../../docs/programme/photographic-visuals.md); planned, nothing exists yet.

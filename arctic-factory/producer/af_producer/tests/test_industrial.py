@@ -38,6 +38,17 @@ class IndustrialTest(unittest.TestCase):
             for have, want in zip(box(parts[name].design), (low, high)):          # as the Python parts measured
                 np.testing.assert_allclose(have, want, atol=.02, err_msg=name)
 
+    def test_a_yard_is_level_and_its_lanes_are_ploughed(self):
+        parts = {p.name: p for p in parts_of("AF-INDUSTRY-001")}
+        low, high = box(parts["ground_works"].design, 1)
+        self.assertLess(high[1], .1); self.assertAlmostEqual(low[1], -12, delta=1)   # others stand on its top
+        self.assertTrue((high[[0, 2]] - low[[0, 2]] > (176, 116)).all())
+        design = parts["works_yard"].design; k = Kit(11, 1, design.part); design.draw(k); p, snow = k.chunks[0][0], k.chunks[0][5]
+        lane = (np.abs(p[:, 2] - 13.5) < 2) & (np.abs(p[:, 0]) < 70); between = (np.abs(p[:, 2]) < 7) & (np.abs(p[:, 0]) < 70) & (np.abs(p[:, 0] - 5.5) > 6)
+        self.assertLess(snow[lane].mean() + .15, snow[between].mean())
+        self.assertLess(p[lane, 1].max(), .1); self.assertGreater(p[:, 1].max(), .5)  # the lanes are flat, the snow lies at the edge
+        self.refused("lane 1 leaves the yard", "extends: works-yard\nparameters: {size: [60, 40]}")
+
     def test_what_does_not_fit_is_refused(self):
         hall = "extends: industrial-hall\ncomponents:\n"
         for message, text in (("does not fit in the front wall", hall + "  - {id: gate, type: roller-door, host: front, position: [14, 0, 0]}"),

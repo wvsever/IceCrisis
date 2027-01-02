@@ -35,7 +35,7 @@ from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENES = ("AF-LANDSCAPE-001", "AF-LANDSCAPE-002", "AF-LANDSCAPE-004", "AF-LANDSCAPE-005", "AF-LANDSCAPE-006", "AF-LANDSCAPE-007", "AF-LANDSCAPE-008")
+SCENES = ("AF-LANDSCAPE-001", "AF-LANDSCAPE-002", "AF-LANDSCAPE-004", "AF-LANDSCAPE-005", "AF-LANDSCAPE-006", "AF-LANDSCAPE-007", "AF-LANDSCAPE-008", "AF-LANDSCAPE-009")
 FJORD = "AF-TERRAIN-001"
 # Blender 4.5.14 for Linux x64, taken from the archive with SHA-256 9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3.
 CANONICAL_PATH = ("4.5", "python", "bin", "python3.11")

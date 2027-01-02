@@ -1,0 +1,7 @@
+schemaVersion: 1
+id: ground-works
+title: Rock fill for an industrial estate
+generator: rock-fill
+part: {asset: AF-INDUSTRY-001}
+parameters: {size: [176, 116], depth: 12, stones: 2.2}
+provenance: {source: original-design}
