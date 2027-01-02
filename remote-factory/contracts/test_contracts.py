@@ -120,6 +120,24 @@ class Contracts(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValidationError):
                 self.check({**request, "parameters": {**request["parameters"], **change}})
 
+    def test_industrial_estate_request(self):
+        request = json.loads((ROOT / "examples/landscape-capture.request.json").read_bytes())
+        self.branch = "remote-factory/requests/" + request["sessionId"]
+        self.path = "factory-requests/" + request["requestId"] + ".json"
+        layout = json.loads((ROOT.parents[1] / "arctic-factory/scenes/AF-LANDSCAPE-009.layout.json").read_text())
+        cameras = {c["id"] for c in layout["cameras"]}
+        lights = {p["id"] for p in layout["lighting"]["profiles"]}
+        for camera in ("estate-overview", "estate-boat", "estate-lane", "estate-plant", "estate-halls"):
+            for light in ("clear-daylight", "neutral-overcast", "golden-hour"):
+                with self.subTest(camera=camera, light=light):
+                    self.assertIn(camera, cameras)
+                    self.assertIn(light, lights)
+                    request["parameters"].update(scene="AF-LANDSCAPE-009", camera=camera, lighting=light)
+                    self.check(request)
+        for change in ({"camera": "estate-free"}, {"backend": "webgl"}, {"stage": "PRD"}):
+            with self.subTest(change=change), self.assertRaises(ValidationError):
+                self.check({**request, "parameters": {**request["parameters"], **change}})
+
     def test_receipt_requires_verified_success(self):
         _, digest = self.check(self.req)
         receipt = {
