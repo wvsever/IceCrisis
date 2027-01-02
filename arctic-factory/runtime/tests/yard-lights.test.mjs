@@ -1,51 +1,52 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { planYardLights, planEntranceSpill, planPhotographicLights } from '../src/yard-lights.js';
+import { readFile } from 'node:fs/promises';
+import { planPhotographicLights } from '../src/yard-lights.js';
 
-const item = (id, node = 'AF-LANDMARK-001/yard_lamp', matrix = [1,0,0,0, 0,1,0,0, 0,0,1,0, 20,2.6,-3766.9,1]) => ({ id, node, matrix });
-
-test('lights follow the aperture and rotate with the authored fixture', () => {
-  const flipped = item('a', undefined, [-1,0,0,0, 0,1,0,0, 0,0,-1,0, 20,2.6,-3766.9,1]);
-  const lights = planYardLights([item('b'), flipped, item('other', 'AF-HOUSE-001/house')], 'night', 0.01);
-  assert.deepEqual(lights.map(l => l.id), ['a', 'b']);
-  assert.ok(Math.abs(lights[0].position[2] - (-3766.9 + .41)) < 1e-8);
-  assert.ok(Math.abs(lights[1].position[2] - (-3766.9 - .41)) < 1e-8);
-  for (const l of lights) {
-    assert.ok(Math.abs(l.position[1] - 6.95) < 1e-8);
-    assert.deepEqual(l.target, [l.position[0], 2.6, l.position[2]]);
-    assert.equal(l.intensity, 3);
-    assert.equal(l.range, 14);
-  }
+const fixture = { id: 'beam', position: [0, 4, -.5], target: [0, 0, -.5], color: [1, .7, .5],
+  intensityCandela: 100, halfAngleDegrees: 45, penumbra: .3, rangeMetres: 10 };
+const item = (light = fixture, matrix = [1,0,0,0, 0,1,0,0, 0,0,1,0, 20,2,-30,1]) => ({
+  id: 'arbitrary-part', node: 'AF-OTHER-001/arbitrary', matrix, photographicLights: [light],
 });
 
-test('day profiles preserve original rendering and empty packages stay empty', () => {
-  for (const model of ['clear', 'overcast', 'golden']) assert.deepEqual(planYardLights([item('a')], model, 1), []);
-  assert.deepEqual(planYardLights([], 'night', 1), []);
-  assert.equal(planYardLights([item('a')], 'twilight', .02)[0].intensity, 6);
+test('generic fixtures follow their authored local transform, regardless of node name', () => {
+  const flipped = item(fixture, [-1,0,0,0, 0,1,0,0, 0,0,-1,0, 20,2,-30,1]);
+  const [l] = planPhotographicLights([flipped], 'night', .01);
+  assert.deepEqual(l.position, [20,6,-29.5]);
+  assert.deepEqual(l.target, [20,2,-29.5]);
+  assert.equal(l.intensity, 1);
+  assert.equal(l.angle, Math.PI / 4);
+  assert.deepEqual(planPhotographicLights([{...flipped, photographicLights: undefined}], 'night', 1), []);
+  for (const model of ['clear', 'overcast', 'golden']) assert.deepEqual(planPhotographicLights([flipped], model, 1), []);
 });
 
-test('invalid inputs and excessive fixture budgets fail explicitly', () => {
-  for (const value of [-1, NaN, Infinity]) assert.throws(() => planYardLights([item('a')], 'night', value), RangeError);
-  assert.throws(() => planYardLights([item('a', undefined, [])], 'night', 1), RangeError);
-  assert.throws(() => planYardLights(Array.from({ length: 9 }, (_, i) => item(String(i))), 'night', 1), RangeError);
+test('invalid inputs, duplicate ids and excessive fixture budgets fail explicitly', () => {
+  for (const value of [-1, NaN, Infinity]) assert.throws(() => planPhotographicLights([item()], 'night', value), RangeError);
+  for (const changes of [{rangeMetres: 0}, {halfAngleDegrees: 90}, {color: [1,2,0]}, {target: fixture.position}])
+    assert.throws(() => planPhotographicLights([item({...fixture, ...changes})], 'night', 1), RangeError);
+  assert.throws(() => planPhotographicLights([item(fixture, [])], 'night', 1), RangeError);
+  assert.throws(() => planPhotographicLights([item(), item()], 'night', 1), /duplicate/);
+  assert.throws(() => planPhotographicLights(Array.from({length: 9}, (_, i) => item({...fixture, id: String(i)})), 'night', 1), /eight/);
 });
 
-test('entrance spill stays outside the exact office return and reaches the paving', () => {
-  const office = item('office', 'AF-LANDMARK-001/office', [1,0,0,0, 0,1,0,0, 0,0,1,0, 35,2.6,-3710,1]);
-  const lights = planPhotographicLights([item('lamp'), office], 'night', .01);
-  assert.equal(lights.length, 3);
-  assert.deepEqual(lights.slice(1).map(l => l.id), ['office-entrance-spill-0', 'office-entrance-spill-1']);
-  for (const l of lights.slice(1)) {
-    assert.ok(l.position[0] > 36);
-    assert.ok(l.target[0] > l.position[0] && l.target[1] < l.position[1]);
-    // Even the outer ray is directed away from the return wall.
-    const downward = Math.atan2(l.position[1] - l.target[1], l.target[0] - l.position[0]);
-    assert.ok(downward + l.angle < Math.PI / 2);
-    assert.equal(l.range, 4.5);
-    assert.equal(l.intensity, .6);
-  }
-  assert.deepEqual(planPhotographicLights([office], 'clear', 1), []);
-  assert.deepEqual(planEntranceSpill([item('lamp')], 'night', 1), []);
-  assert.throws(() => planEntranceSpill([office, office], 'night', 1), RangeError);
-  assert.throws(() => planPhotographicLights([...Array.from({ length: 7 }, (_, i) => item(String(i))), office], 'night', 1), RangeError);
+test('HQ authored definitions preserve six local fixture anchors on the graded site and exposure', async () => {
+  const layout = JSON.parse(await readFile(new URL('../../scenes/AF-LANDSCAPE-006.layout.json', import.meta.url), 'utf8'));
+  const instances = layout.structures.placements.filter(p => p.photographicLights).map(p => {
+    const yaw = p.yawDegrees * Math.PI / 180, c = Math.round(Math.cos(yaw)*1e7)/1e7, s = Math.round(Math.sin(yaw)*1e7)/1e7;
+    return {...p, matrix: [c,0,-s,0, 0,1,0,0, s,0,c,0, p.x,p.y,p.z,1]};
+  });
+  const result = planPhotographicLights(instances, 'night', .01);
+  assert.deepEqual(result.map(l => l.id), ['lamp-0','lamp-1','lamp-2','lamp-3','office-entrance-spill-0','office-entrance-spill-1']);
+  // Site grading changes world heights, not the authored local optical offsets.
+  const near = (actual, expected) => actual.forEach((v, i) => assert.ok(Math.abs(v - expected[i]) < 1e-8, `${v} != ${expected[i]}`));
+  const expected = [
+    [[20,1.74+4.35,-3766.9+.41], [20,1.74,-3766.9+.41]],
+    [[50,3.24+4.35,-3766.9+.41], [50,3.24,-3766.9+.41]],
+    [[2+.41,.84+4.35,-3732], [2+.41,.84,-3732]],
+    [[68-.41,4.14+4.35,-3731], [68-.41,4.14,-3731]],
+    [[36.08,3.4+1.65,-3700.35], [38.2,3.4+.065,-3700.35]],
+    [[36.08,3.4+1.65,-3698.45], [38.2,3.4+.065,-3698.45]],
+  ];
+  result.forEach((light, i) => { near(light.position, expected[i][0]); near(light.target, expected[i][1]); });
+  assert.deepEqual(result.map(l => l.intensity), [3,3,3,3,.6,.6]);
 });
