@@ -704,6 +704,54 @@ class ChosenTest(unittest.TestCase):
                 chosen((HOUSES, PROPS), [wrong])
 
 
+class ShipWiperTest(unittest.TestCase):
+    def test_pantograph_linkage_and_clear_glass(self):
+        from af_producer.structures.ships_details import pantograph_layout
+        panes = [
+            np.array([[0, 0, -.11], [1.2, 0, -.11], [1.2, 1, -.11], [0, 1, -.11]]),
+            np.array([[0, 0, -.11], [.65, 0, -.11], [.95, 1.4, -.11], [-.2, 1.4, -.11]]),
+            np.array([[0, 0, -.11], [.36, 0, -.11], [.32, .48, -.11], [.02, .48, -.11]]),
+        ]
+        for q in panes:
+            for park in (-1, .24, .5, .76, 2):
+                with self.subTest(q=q.tolist(), park=park):
+                    pivots, ends, blade, normal, width, height = pantograph_layout(q, park)
+                    np.testing.assert_allclose(pivots[1] - pivots[0], ends[1] - ends[0], atol=1e-12)
+                    np.testing.assert_allclose(ends[1] - pivots[1], ends[0] - pivots[0], atol=1e-12)
+                    np.testing.assert_allclose((blade - q[0]) @ normal, .014, atol=1e-12)
+                    self.assertTrue(np.all((pivots - q[0]) @ normal > (ends - q[0]) @ normal))
+                    self.assertTrue(np.all((ends - q[0]) @ normal > .014))
+                    self.assertGreater(width, 0)
+                    self.assertGreater(height, 0)
+                    # In-plane projection: every blade point remains within
+                    # the convex clear pane, even when parked near its sides.
+                    for point in blade - normal * .014:
+                        edges = np.roll(q, -1, axis=0) - q
+                        self.assertTrue(np.all(np.cross(edges, point - q) @ normal > 0))
+                    self.assertLessEqual(np.linalg.norm(blade[1] - blade[0]), .8 * max(
+                        np.linalg.norm(q[3] - q[0]), np.linalg.norm(q[2] - q[1])))
+
+    def test_wiper_geometry_is_finite_deterministic_and_close_lod_only(self):
+        from af_producer.structures.ships_details import wiper, pantograph_layout
+        q = np.array([[0, 0, -.11], [.8, 0, -.11], [.95, 1, -.11], [-.1, 1, -.11]])
+        with self.assertRaises(ValueError):
+            pantograph_layout(np.zeros((4, 3)), .5)
+        a, b = Kit(3, 0, "wiper"), Kit(3, 0, "wiper")
+        for k in (a, b):
+            wiper(k, q, "bridge")
+        self.assertGreater(len(a.chunks), 0)
+        self.assertEqual(len(a.chunks), len(b.chunks))
+        for x, y in zip(a.chunks, b.chunks):
+            self.assertTrue(np.isfinite(x[0]).all())
+            self.assertTrue(np.array_equal(x[0], y[0]))
+            self.assertTrue(np.array_equal(x[6], y[6]))
+        self.assertLess(sum(len(c[6]) for c in a.chunks), 1000)
+        for detail in (1, 2):
+            k = Kit(3, detail, "wiper")
+            wiper(k, q, "bridge")
+            self.assertEqual(len(k.chunks), 0)
+
+
 class ShipWinchTest(unittest.TestCase):
     def test_winding_is_continuous_and_fits_between_flange_faces(self):
         from af_producer.structures.ships import winch_winding
