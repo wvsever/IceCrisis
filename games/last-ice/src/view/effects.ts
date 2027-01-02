@@ -31,7 +31,7 @@ export class Effects {
   constructor(ice: Material, renderer: WebGPURenderer) {
     const smoke = smokeAtlas(renderer);
     this.soft = new Pool(3600, null, false, 0.05); this.bright = new Pool(600, null, true, 0.1); this.powder = new Pool(2000, smoke, false, 0.3); this.vapour = new Pool(3600, smoke, false, 0.7);
-    this.ring = new Mesh(new RingGeometry(0.93, 1, 96), new MeshBasicNodeMaterial({ color: 0xcdeeff, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
+    this.ring = new Mesh(new RingGeometry(0.93, 1, 96), new MeshBasicNodeMaterial({ name: 'ring of a roar', color: 0xcdeeff, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, blending: AdditiveBlending }));
     this.ring.rotation.x = -Math.PI / 2;
     this.shards = new InstancedMesh(chunk(5, 0), ice, 90);
     this.shards.frustumCulled = false; this.shards.castShadow = true;
@@ -39,6 +39,7 @@ export class Effects {
     for (let n = 0; n < 90; n++) { this.pieces.push({ p: new Vector3(), v: new Vector3(), q: new Quaternion(), w: new Vector3(), s: 0, left: 0 }); this.shards.setMatrixAt(n, new Matrix4().makeScale(0, 0, 0)); }
     // A first one deep down, where nobody sees it: so its program is made together with all others, before the level is shown.
     this.water = new Bursts({ white: varying(airAt(this.splashAt).mul(0.8)), wind: { way: vec2(1, 0), speed: float(0.4) } } as unknown as ConstructorParameters<typeof Bursts>[0]); this.water.add(0, -90, 0, 1);
+    this.soft.mesh.material.name = 'grains'; this.bright.mesh.material.name = 'sparks'; this.powder.mesh.material.name = 'powder'; this.vapour.mesh.material.name = 'vapour'; this.water.soft.material.name = 'splash';
     this.group.add(this.water.soft, this.vapour.mesh, this.powder.mesh, this.soft.mesh, this.bright.mesh, this.ring, this.shards);
   }
   /** A number of things that comes to `rate` each second, whatever the speed of the pictures. */

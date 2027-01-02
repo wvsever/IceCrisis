@@ -131,7 +131,7 @@ export function tower(kit: Kit) {
   });
   drill.position.z = Z; stage.scene.add(drill);
   // Warning light.
-  const beacon = new Sprite(new SpriteMaterial({ map: glowTexture(), color: 0xff4028, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 })); beacon.scale.setScalar(2.6); beacon.position.set(0, top + 2.46, Z); stage.scene.add(beacon);
+  const beacon = new Sprite(new SpriteMaterial({ name: 'halo', map: glowTexture(), color: 0xff4028, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 })); beacon.scale.setScalar(2.6); beacon.position.set(0, top + 2.46, Z); stage.scene.add(beacon);
   const lamp = thing(kit, (p) => { p.rod(P.red.under(3), [0, 0, 0], [0, 0.2, 0], 0.09, 12); }, false); lamp.position.set(0, top + 2.38, Z); stage.scene.add(lamp);
   stage.lamp([0, 5.2, 55.2], 0xff8a4a, 13);
   stage.each(({ time, eye, effects }) => {

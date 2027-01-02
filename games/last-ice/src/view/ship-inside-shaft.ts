@@ -5,6 +5,7 @@ import { blend, cabin, corners, edge, frost, less, onWall, ramp, steel as plates
 import type { Extra, Print } from './photos';
 import type { Solid } from './solid';
 import type { Stage } from './stage';
+import { named } from './solid';
 import { abs, If, max, min, select, smoothstep, step, vec2, vec3 } from './tsl';
 
 // ---- Looks of the steel ----
@@ -43,7 +44,7 @@ export function shaft(stage: Stage, s: Shared, walls: BufferGeometry): Group {
     sides: photo('paint', { size: 2.2, tint: 0x88928f, paint: 1, metal: 0, extra: sides }), roof: photo('paint', { size: 2.2, tint: 0x6b6e68, paint: 1, metal: 0, extra: roof }),
     ledges: photo('paint', { size: 1.8, tint: 0x7d8c8c, paint: 1, metal: 0, extra: ledges }), treads: photo('diamond', { size: 0.62, tint: 0x9c9a8e, paint: 0.3, extra: treads }),
   };
-  for (const [name, g] of Object.entries(parts)) { const m = stage.add(new Mesh(g, materials[name]!)); room.watch(m, () => group); }
+  named('shaft wall:', materials); for (const [name, g] of Object.entries(parts)) { const m = stage.add(new Mesh(g, materials[name]!)); room.watch(m, () => group); }
 
   const b = new RoomBatch(), prop = props(s, b), port = new Side(b, s, 'x', 6.5, -1), star = new Side(b, s, 'x', -6.5, 1), fore = new Side(b, s, 'z', 60.5, 1), aft = new Side(b, s, 'z', 68, -1), rib = photo('paint', { size: 1.3, tint: 0x868f8a, paint: 1, metal: 0, extra: ribs });
   // Deep girders at each deck, flat enough to stay a wall, and frames with brackets between them.

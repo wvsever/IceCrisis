@@ -5,7 +5,7 @@ import { caged, drips, emergency, lagged, needles, props, RoomBatch, Side, split
 import { blend, corners, edge, frost, less, onWall, ramp, steel as plates, stripes, worn, type Coat } from './ship-inside-tsl';
 import { glowTexture } from './effects';
 import type { Extra, Print } from './photos';
-import { Solid } from './solid';
+import { Solid, named } from './solid';
 import type { Stage } from './stage';
 import { abs, attribute, cameraProjectionMatrix, cameraWorldMatrix, float, fract, fwidth, length, max, min, mix, positionGeometry, positionView, select, sign, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4, type N } from './tsl';
 
@@ -67,7 +67,7 @@ export function hold(stage: Stage, s: Shared, walls: BufferGeometry): Group {
     sides: photo('paint', { ...paint, extra: sides }), roof: photo('paint', { ...paint, tint: 0x77868a, extra: roof }), passage: photo('paint', { ...paint, tint: 0xa9ada0, extra: passage }),
     'passage-floor': photo('diamond', { size: 0.62, tint: 0x8b8a84, paint: 0.3, extra: passageFloor }, true), floor: photo('plates', { size: 2.3, tint: 0x9ba3a6, metal: 0.6, extra: floor }, true),
   };
-  for (const [name, g] of Object.entries(parts)) { const m = stage.add(new Mesh(g, materials[name]!)); room.watch(m, () => group, name.endsWith('floor') ? 1 : undefined); }
+  named('hold wall:', materials); for (const [name, g] of Object.entries(parts)) { const m = stage.add(new Mesh(g, materials[name]!)); room.watch(m, () => group, name.endsWith('floor') ? 1 : undefined); }
   const b = new RoomBatch(), prop = props(s, b), rib = photo('paint', { ...paint, size: 1.3, tint: 0x788887, extra: ribs });
   const ice = room.dress(new Solid({ color: 0xa8c4cc, roughness: 0.12, transparent: true, opacity: 0.72, emissive: 0x0c1a20 }));
   for (const dir of [-1, 1] as const) {

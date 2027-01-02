@@ -6,7 +6,7 @@ import { inFront } from './light-first';
 import { place, toPicture } from './light-screen';
 import { GameLights, normalWorldOf, SHARE, type Reflected, type Shining } from './light-shade';
 import { LITE } from './materials';
-import { photo, type Look, type Photo } from './photos';
+import { photo, photographed, type Look, type Photo } from './photos';
 import { wear } from './ship-inside-tsl';
 import { solid, type Solid } from './solid';
 import type { Stage } from './stage';
@@ -122,7 +122,7 @@ export class RoomLight {
   /** A photographed material in this room's light. The same request gives the same material. `mirror` for floors. */
   photo(name: Photo, look: Look = {}, mirror = false): Solid {
     const { extra, ...rest } = look, key = `${name}${mirror}${JSON.stringify(rest)}`; let kinds = this.made.get(extra); if (!kinds) this.made.set(extra, kinds = new Map()); let m = kinds.get(key);
-    if (!m) kinds.set(key, m = this.dress(photo(this.stage.models.photos[name], this.stage.noise, look), mirror));
+    if (!m) kinds.set(key, m = this.dress(photo(this.stage.models.photos[name], this.stage.noise, look), mirror)); if (!m.name) m.name = `${this.name} ${photographed(name, look)}`;
     return m;
   }
   /** Puts any standard material in this room's light. */
@@ -131,7 +131,7 @@ export class RoomLight {
   seen(way: N, level: N | number): N { const { uRoom, uRoomPower } = this.uniforms; return uRoom.sample(way).level(level).rgb.mul(uRoomPower); }
   /** Takes the picture of the room when this mesh is first drawn, and the mirror's picture of every frame if it is a floor. Nothing can be drawn in the middle of a picture, so both are for the next one. */
   watch(mesh: Mesh, group: () => Object3D | undefined, floor?: number) {
-    if (floor !== undefined) this.mirror.floors.push({ mesh, y: floor });
+    mesh.userData.rooms = CELLS[this.name] ?? [this.name]; if (floor !== undefined) this.mirror.floors.push({ mesh, y: floor });
     mesh.onBeforeRender = (renderer, scene, camera) => {
       if (this.mirror.busy || (scene as Scene).overrideMaterial || !(camera as PerspectiveCamera).isPerspectiveCamera) return;
       const drawn = { renderer: renderer as unknown as WebGPURenderer, scene: scene as Scene };
@@ -156,6 +156,9 @@ export class RoomLight {
     return true;
   }
 }
+
+/** Rooms that are more than one in SHIP_PLAN. */
+const CELLS: Record<string, string[]> = { hold: ['hold', 'passage'], shaft: ['shaft', 'top'] };
 
 let grain: DataTexture | undefined;
 /** Finer noise than the scene's for things seen from close by: no direction in it, more detail, but as much light and dark as the other, so both can stand in for each other. B is grain. */

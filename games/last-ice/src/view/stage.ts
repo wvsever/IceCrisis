@@ -5,7 +5,7 @@ import type { Models, PropName } from './assets';
 import { Batch } from './kit';
 import type { Effects } from './effects';
 import { Solid } from './solid';
-import { photo, type Look, type Photo } from './photos';
+import { photo, photographed, type Look, type Photo } from './photos';
 
 export interface Lamp { at: Vector3; color: Color; power: number; on: () => number }
 /** What everything that moves is told for each picture. */
@@ -19,16 +19,16 @@ export class Stage {
   readonly lamps: Lamp[] = [];
   readonly ticks: ((f: Frame) => void)[] = [];
   /** Lamp glass: goes dark with the power. */
-  readonly bulbs = new Solid({ color: 0x443a28, emissive: 0xffdca0, emissiveIntensity: 5 });
+  readonly bulbs = new Solid({ name: 'bulbs', color: 0x443a28, emissive: 0xffdca0, emissiveIntensity: 5 });
   /** Things that glow with heat until the pumps stop. */
-  readonly hot = new Solid({ color: 0x401000, emissive: 0xff5a1c, emissiveIntensity: 3 });
+  readonly hot = new Solid({ name: 'hot', color: 0x401000, emissive: 0xff5a1c, emissiveIntensity: 3 });
   private readonly made = new Map<unknown, Map<string, Solid>>();
   constructor(readonly scene: Scene, readonly game: Game, readonly models: Models, readonly noise: Texture) { this.first = game.level.id === 1; }
 
   /** A photographed material. The same request gives the same material. */
   photo(name: Photo, look: Look = {}): Solid {
     const { extra, ...rest } = look, key = `${name}${JSON.stringify(rest)}`; let kinds = this.made.get(extra); if (!kinds) this.made.set(extra, kinds = new Map()); let m = kinds.get(key);
-    if (!m) kinds.set(key, m = photo(this.models.photos[name], this.noise, look));
+    if (!m) kinds.set(key, m = photo(this.models.photos[name], this.noise, look)); if (!m.name) m.name = photographed(name, look);
     return m;
   }
   /** Puts something in the world that casts and receives shadows. */

@@ -40,9 +40,11 @@ function slopes(high: Float32Array, data: Uint8Array, steep: number) {
 
 /** The slope that RG of the snow stand for at their most, for a picture of 1 by 1, and the height between black and white in B. */
 export const SNOW_STEEP = 0.62, SNOW_HIGH = 0.06;
+/** Drifts in the length of the picture, and where in each of them its brink is. */
+const DRIFTS = 7, LEE = 0.8;
 /** Snow, with the wind along x: RG slopes, B height, A crust: 1 where a hard plate lies on top, 0 where the wind has carried it off. */
 export function snowPicture() {
-  const low = layers(SIZE, [[3, 6, 1, 1], [7, 13, 2, 0.55], [14, 27, 3, 0.32]]), fine = layers(SIZE, [[29, 41, 4, 1], [61, 83, 5, 0.6]]), bend = layers(128, [[3, 3, 7, 1], [7, 6, 8, 0.4]]), much = layers(64, [[2, 3, 12, 1], [5, 5, 13, 0.6]]), skin = layers(256, [[4, 9, 9, 1], [11, 23, 10, 0.55], [29, 47, 11, 0.3]]);
+  const low = layers(SIZE, [[2, 6, 1, 1], [6, 15, 2, 0.58], [12, 31, 3, 0.34]]), fine = layers(SIZE, [[29, 41, 4, 1], [61, 83, 5, 0.6]]), bend = layers(128, [[3, 3, 7, 1], [7, 6, 8, 0.4]]), much = layers(64, [[2, 3, 12, 1], [5, 5, 13, 0.6]]), skin = layers(256, [[4, 9, 9, 1], [11, 23, 10, 0.55], [29, 47, 11, 0.3]]), stray = layers(128, [[2, 3, 14, 1], [4, 9, 15, 0.45]]), brink = layers(128, [[5, 8, 16, 1], [11, 19, 17, 0.6]]);
   const high = new Float32Array(ALL), data = new Uint8Array(ALL * 4);
   for (let y = 0, n = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++, n++) {
     // Leaning into the wind makes each ridge steep on one side, with a tongue drawn out behind it.
@@ -51,9 +53,13 @@ export function snowPicture() {
     const wild = 0.2 + 0.8 * smooth(-0.22, 0.3, between(much, 64, x / 8, y / 8));
     // Two thin plates, one on the other, broken off at their edges.
     const c = between(skin, 256, px / 2, py / 2) + a * 0.35, p = smooth(0.02, 0.09, c), q = smooth(0.2, 0.26, c + grain * 0.08), plate = p * 0.6 + q * 0.4;
-    high[n] = (a * 0.014 - Math.abs(a) * 0.008) * wild + plate * 0.0018 + grain * (0.0013 - p * 0.0007); data[n * 4 + 3] = byte(plate);
+    // Drifts, several in the length of the picture: a long soft back to the wind, a sharp brink, and a steep short lee. Each one lasts only for a while, so they lie as loose crescents.
+    const u = (x / SIZE) * DRIFTS + between(stray, 128, x / 4, y / 4) * 1.0 + low[n]! * 0.10, f = u - Math.floor(u), back = f / LEE, drift = (f < LEE ? back * back * (3 - 2 * back) * 0.5 + back * 0.5 : 1 - smooth(LEE, 1, f)) * smooth(-0.05, 0.4, between(brink, 128, x / 4, y / 4)) * wild;
+    // What the wind carries over the brink comes to rest below it: loose grains, where the back is scoured to a hard plate.
+    const lee = Math.max(smooth(LEE, 1, f), 1 - smooth(0, 0.22, f)) * smooth(0.02, 0.3, drift + 0.2 * wild);
+    high[n] = (a * 0.019 - Math.abs(a) * 0.011) * wild + drift * 0.0066 + plate * 0.0022 * (1 - lee) + grain * (0.0013 - p * 0.0007 + lee * 0.0012); data[n * 4 + 3] = byte(plate * (1 - lee * 0.85));
   }
-  slopes(high, data, SNOW_STEEP); for (let n = 0; n < ALL; n++) data[n * 4 + 2] = byte(0.58 + high[n]! / SNOW_HIGH);
+  slopes(high, data, SNOW_STEEP); for (let n = 0; n < ALL; n++) data[n * 4 + 2] = byte(0.56 + high[n]! / SNOW_HIGH);
   return picture(data);
 }
 
