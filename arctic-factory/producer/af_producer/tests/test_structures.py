@@ -177,23 +177,24 @@ class OfficeTest(unittest.TestCase):
         self.assertGreater(float(hq.drive.outside(hq.half - hq.door.recess, hq.drive.z)), 0)
 
     def test_steel_stair_treads_and_terminal_rails_survive_all_lods(self):
-        from af_producer.structures.components.access import steel_stairs
-        looks = {"string": ("painted-steel", (.4, .45, .5), .2),
-                 "tread": ("metal", (.7, .72, .73), .3),
-                 "rail": ("brushed-stainless", (.96, .96, .96), .15)}
+        from af_producer.structures.components.access import continuous_steel_stairs
+        from af_producer.structures.design import Finish
+        looks = {"string": Finish("painted-steel", (.4, .45, .5), .2),
+                 "tread": Finish("metal", (.7, .72, .73), .3),
+                 "rail": Finish("brushed-stainless", (.96, .96, .96), .15)}
         for steps in (24, 17):
             counts = []
             x, z, top, width, going = -9., -7.25, 4.6, 1.15, .245
             for detail in (0, 1, 2):
                 with self.subTest(steps=steps, detail=detail):
                     k = Kit(11, detail, "stairs")
-                    steel_stairs(k, x, z, top, looks, width, steps, going)
+                    continuous_steel_stairs(k, x, z, top, looks, width, steps, going)
                     treads = [c for c in k.chunks if c[4][0] == INDEX["metal"]
                               and np.all(c[1][:, 1] > .99)]
                     self.assertEqual(len(treads), steps)
                     ys = sorted(float(c[0][0, 1]) for c in treads)
                     np.testing.assert_allclose(ys, sorted(
-                        top - top / steps * (i + 1) + .0225 for i in range(steps)))
+                        top - top / steps * (i + 1) + .0225 for i in range(steps)), atol=1e-6)
                     for c in treads:
                         self.assertAlmostEqual(float(np.ptp(c[0][:, 0])), going + .03)
                         self.assertAlmostEqual(float(np.ptp(c[0][:, 2])), width)

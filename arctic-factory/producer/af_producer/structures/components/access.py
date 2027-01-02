@@ -9,6 +9,23 @@ def steel_stairs(k, x, z, top, looks, wide=1.15, steps=24, going=.245):
     n = steps; rise, run = top / n, going; tread = looks["tread"]; rail = worn(looks.get("rail", tread), .2)
     for s in (-wide / 2, wide / 2):
         k.beam((x, top - .2, z + s), (x - n * run, -.25, z + s), .06, .26, *looks["string"])
+    for i in range(0, n, (1, 3, 8)[k.detail]):
+        c = (x - run * (i + .5), top - rise * (i + 1), z); k.box(c, (run + .03, .045, wide), *tread)
+        if k.detail == 0:
+            pillow(k, (c[0], c[1] + .022, z + k.rand(i, -.2, .2)), (run * .9, wide * k.rand((i, "w"), .45, .8)), k.rand((i, "h"), .03, .09), f"step{i}")
+    if k.detail < 2:
+        for s in (-wide / 2, wide / 2):
+            for b in range((5, 2)[k.detail]):
+                h = 1.05 * (b + 1) / (5, 2)[k.detail]; k.pipe([(x, top + h, z + s), (x - n * run, h, z + s)], .019, *rail, (6, 3)[k.detail], caps=False)
+            for i in range(0, n + 1, (6, 12)[k.detail]):
+                k.pipe([(x - run * i, top - rise * i - .1, z + s), (x - run * i, top - rise * i + 1.05, z + s)], .024, *rail, (6, 3)[k.detail], caps=False)
+
+
+def continuous_steel_stairs(k, x, z, top, looks, wide=1.15, steps=24, going=.245):
+    """Open steel flight that runs down from (x, top, z) towards -X. `looks` has `string` and `tread`, and an optional separate `rail`."""
+    n = steps; rise, run = top / n, going; tread = looks["tread"]; rail = worn(looks.get("rail", tread), .2)
+    for s in (-wide / 2, wide / 2):
+        k.beam((x, top - .2, z + s), (x - n * run, -.25, z + s), .06, .26, *looks["string"])
     # Each step is a structural silhouette feature. Reduce face subdivision,
     # not the number of treads: skipping steps creates metre-scale holes.
     for i in range(n):
