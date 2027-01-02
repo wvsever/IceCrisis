@@ -1,0 +1,14 @@
+# Siberian timber at the highest reach of the sea, turned along the shore, half of it buried in blown snow.
+schemaVersion: 1
+id: driftwood-line
+title: Driftwood along the shore
+generator: plant-arrangement
+part: {asset: AF-NATURE-001}
+components:
+  - {id: trunk, type: log, length: 4, radius: 0.19, snowy: true, stock: true}
+  - {id: short, type: log, length: 1.6, radius: 0.13, snowy: false, stock: true}
+  - {id: heap, type: driftwood, length: 2.8, pieces: 5, stock: true}
+  - {id: heaps, type: scatter, stock: [heap], count: 4, area: [6.5, 1], size: [0.7, 1.25], gap: 2.6, turn: 30}
+  - {id: trunks, type: scatter, stock: [trunk, short], count: 9, area: [7.5, 1.7], size: [0.6, 1.15], gap: 1.1, turn: 28, lean: 3, sink: 0.05}
+  - {id: blown-snow, type: snow-drift, position: [1, 0, 0.9], length: 6, height: 0.3}
+provenance: {source: original-design}

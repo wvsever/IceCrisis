@@ -1,0 +1,49 @@
+# Ice-going research ship on the hull of the supply ship: laboratories behind the house, a working deck aft with a stern gantry, winches and a workboat.
+schemaVersion: 1
+id: research-ship
+title: Research ship, 72 m
+extends: supply-ship
+part: {asset: AF-SHIP-002}
+parameters: {length: 72, name: {text: NANSEN, size: 0.8, at: 9.6, stern: [0, 1.62], sternSize: 0.5}}
+materials:
+  hull: {finish: ship-blue, wear: 0.07}
+  trim: ship-white
+  gear: {finish: ship-white, wear: 0.14}
+  boottop: ship-white
+changes:
+  remove: [box-a, box-b, box-c, box-d, box-e, tank-a, tank-b, tank-c, silo, drill-pipe, basket-a, basket-b, tugger-winches, stern-roller, roller-cheeks, deck-snow, deck-snow-port, deck-snow-fore]
+  set:
+    cargo-deck: {paint: ship-deck-green}
+    funnels: {band: {finish: ship-blue, tint: [0.1, 0.25, 0.4]}}
+    crane: {position: [5.3, 0, 47], rotation: {yaw: 12}, reach: 12, height: 4.6, paint: ship-orange}
+    sheathing: {position: [0, 0.09, 44.5]}
+  add:
+    - id: laboratories
+      type: house
+      host: deck
+      position: [0, 0, 43]
+      outline: {half: 5.3, start: 22.1, end: 43}
+      height: 3
+      after: lower-house
+      ice: {starboard: 0.2}
+      openings:
+        - {wall: sides, count: 7, width: 0.62, sill: 1.15, start: 3.2, end: 2.4}
+        - {wall: sides, kind: door, at: [18.9]}
+        - {wall: back, kind: door, width: 2.6, height: 2.4, glazed: false, at: [3.2]}
+        - {wall: back, count: 3, width: 0.62, sill: 1.15, start: 5.6, end: 1.8}
+        - {wall: back, kind: door, at: [9.8]}
+    - {id: laboratory-roof, type: deck-plate, host: laboratories, position: [0, 0.02, 43], margin: 0.25, rails: 3, openSides: [front], icicles: 0.35, iceCover: 0.5, after: laboratories}
+    - {id: hangar, type: house, host: laboratory-roof, position: [0, 0, 36], outline: {half: 2.9, start: 27, end: 36}, height: 3.2, openings: [{wall: back, kind: door, width: 3.6, height: 2.7, glazed: false, at: [2.9]}, {wall: sides, count: 3, width: 0.62, sill: 1.5, start: 1}], after: laboratory-roof}
+    - {id: hangar-roof, type: deck-plate, host: hangar, position: [0, 0.02, 36], margin: 0.2, icicles: 0.3, after: hangar}
+    - {id: roof-domes, type: radome, host: hangar-roof, both: true, position: [1.6, 0, 30], radius: 0.7, stand: 0.5}
+    - {id: air-mast, type: pole, host: hangar-roof, position: [0, 0, 28.2], height: 6.5, radius: 0.09}
+    - {id: air-inlet, type: bar, host: hangar-roof, position: [-0.7, 5.4, 28.2], to: [1.4, 0, 0], radius: 0.05}
+    - {id: roof-vents, type: ventilator, host: laboratory-roof, both: true, position: [4.3, 0, 30], repeat: {count: 3, step: [0, 0, 3.6]}}
+    - {id: lab-containers, type: container, host: deck, position: [-4.4, 0.1, 49.2], colours: [[0.84, 0.85, 0.83]]}
+    - {id: sample-container, type: container, host: deck, position: [-1.7, 0.1, 49.2], colours: [[0.1, 0.25, 0.4]]}
+    - {id: deep-winch, type: winch, host: deck, position: [0.9, 0, 54.8], width: 3, radius: 0.95, paint: [0.74, 0.27, 0.08]}
+    - {id: small-winch, type: winch, host: deck, position: [-3.6, 0, 55.4], width: 1.6, radius: 0.5, paint: [0.74, 0.27, 0.08]}
+    - {id: stern-gantry, type: gantry, host: deck, position: [0, 0, 67.2], half: 3.6, height: 7.4, width: 0.5, lean: 1.4, blocks: [[0, 1.6], [-1.6, 0.9]], paint: ship-orange}
+    - {id: side-gantry, type: gantry, host: deck, position: [6.5, 0, 52], rotation: {yaw: 90}, half: 1.5, height: 4.6, width: 0.3, lean: 0.9, blocks: [[0, 1.4]], paint: ship-orange}
+    - {id: workboat, type: lifeboat, host: deck, position: [-4.2, 1.4, 60.5], length: 6.4, open: true, drop: 0, colour: [0.74, 0.3, 0.1]}
+    - {id: cradle, type: block, host: deck, position: [-4.2, 0.1, 60.5], size: [1.4, 0.5, 3.4], paint: ship-deck-grey}

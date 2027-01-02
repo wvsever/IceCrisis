@@ -1,0 +1,21 @@
+# Stacks that the sea has cut off from a headland, the large one first and lower stumps in line with it.
+schemaVersion: 1
+id: sea-stacks
+title: Sea stacks
+generator: rock-arrangement
+part: {asset: AF-NATURE-001, kind: water}
+components:
+  - {id: old-man, type: sea-stack, height: 24, width: 9}
+  - {id: widow, type: sea-stack, position: [13, 0, 4], rotation: {yaw: 70}, height: 13, width: 7.5}
+  - {id: stump, type: sea-stack, position: [-11.5, 0, -3], rotation: {yaw: 200}, height: 5, width: 7}
+  - {id: reef-stone, type: sea-stack, height: 5, width: 5.6, stock: true}
+  - {id: reef, type: scatter, stock: [reef-stone], count: 7, area: [21, 9], size: [0.28, 0.64], gap: 7, hollow: 0.5, sink: 1.5}
+variations:
+  low:
+    title: Worn-down sea stacks
+    changes:
+      set:
+        old-man: {height: 11, width: 11}
+        widow: {height: 6, width: 8}
+        reef: {count: 10}
+provenance: {source: original-design}

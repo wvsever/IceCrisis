@@ -1,0 +1,107 @@
+# Passenger boat for the settlements and for visitors: a glazed saloon over most of its length, a wheelhouse forward above it and an open deck aft.
+schemaVersion: 1
+id: fjord-boat
+title: Fjord passenger boat, 20 m
+generator: ship
+part: {asset: AF-SHIP-002}
+parameters:
+  lines:
+    length: 20
+    beam: 5.6
+    stem: [[-1.3, 3.1], [-0.6, 2], [0, 1.5], [1.4, 0.6], [2.9, 0]]
+    stern: [[-1.3, 18.9], [0, 19.5], [1.9, 20]]
+    keel: [[0, -1], [6, -1.3], [15, -1.25], [20, -0.9]]
+    deck: [[0, 2.1], [5, 1.7], [12, 1.35], [20, 1.3]]
+    sheer: [[0, 2.85], [5, 2.4], [8, 1.95], [20, 1.75]]
+    bow: [0.5, 2.3, 1.75]
+    entry: [0.5, 1.9, 1.3]
+    sternDeck: [0.84, 0.93, 2.8]
+    sternWater: [0.74, 0.88, 2.2]
+    thickness: 0.07
+  bootTop: [0.1, 0.3]
+  columns: 76
+  rows: [6, 6, 3]
+  plates: [0.12, 5, 0.03]
+  name: {text: NANOQ, size: 0.42, at: 2.9, height: 1.55, stern: [0, 0.95], sternSize: 0.3}
+materials:
+  hull: {finish: ship-white, wear: 0.06}
+  trim: {finish: ship-white, wear: 0.08}
+  house: ship-white
+  boottop: ship-red
+  deck: ship-deck-grey
+  gear: ship-grey
+  door: ship-red
+components:
+  - {id: bulwark, type: bulwark, cap: ship-red, stays: 1, depth: 0.2}
+  - {id: deck-plating, type: deck, camber: 0.05, across: 0.7}
+  - {id: fender-strake, type: strake, radius: 0.09}
+  - {id: band, type: strake, follow: 0.5, offset: 0.25, radius: 0.045, paint: ship-red, start: 1.5, end: 19.5}
+  - {id: fenders-port, type: side-fenders, side: port, at: [6.2, 10.1, 14.4, 17.8]}
+  - {id: fenders-starboard, type: side-fenders, side: starboard, at: [6.4, 14.1]}
+  - {id: screws, type: propeller, both: true, position: [1.15, -0.85, 17.6], radius: 0.38, shaft: 2.5}
+  - {id: rudders, type: rudder, both: true, position: [1.15, -0.3, 18.4], height: 0.95, chord: 0.5}
+  # saloon and wheelhouse
+  - id: saloon
+    type: house
+    host: deck
+    position: [0, -0.05, 15.6]
+    outline: {half: 2.05, start: 4.6, end: 15.6, nose: 1.1, chamfer: 0.8}
+    height: 2.35
+    frames: {surface: painted-steel, tint: [0.2, 0.22, 0.24]}
+    lit: 0.5
+    ice: {front: 0.45, starboardCorner: 0.35, starboard: 0.15}
+    openings:
+      - {wall: front, count: 3, height: 0.9, sill: 1.05, start: 0.2, gap: 0.1}
+      - {wall: corners, count: 1, height: 0.9, sill: 1.05, start: 0.2}
+      - {wall: sides, count: 7, height: 0.95, sill: 1, start: 0.3, end: 1.5, gap: 0.12}
+      - {wall: sides, kind: door, at: [9.1]}
+      - {wall: back, kind: door, at: [2.05]}
+      - {wall: back, count: 1, height: 0.9, sill: 1.05, start: 0.3, end: 2.6}
+      - {wall: back, count: 1, height: 0.9, sill: 1.05, start: 2.6, end: 0.3}
+  - {id: sun-deck, type: deck-plate, host: saloon, position: [0, 0.02, 15.6], outline: {half: 2.2, start: 4.3, end: 17.9, nose: 1.1, chamfer: 0.8}, rails: 3, icicles: 0.25, iceCover: 0.5}
+  - id: wheelhouse
+    type: house
+    host: sun-deck
+    position: [0, -0.02, 8.6]
+    outline: {half: 1.45, start: 5.9, end: 8.6, nose: 0.7, chamfer: 0.6}
+    height: 2.1
+    bridge: true
+    lit: 0
+    frames: {surface: painted-steel, tint: [0.2, 0.22, 0.24]}
+    openings:
+      - {wall: front, count: 2, height: 0.9, sill: 0.95, start: 0.12}
+      - {wall: corners, count: 1, height: 0.9, sill: 0.95, start: 0.12}
+      - {wall: sides, count: 1, height: 0.9, sill: 0.95, start: 0.12, end: 0.95}
+      - {wall: back, kind: door, width: 0.7, at: [1.45]}
+  - {id: roof, type: deck-plate, host: wheelhouse, position: [0, 0.02, 8.6], margin: 0.25, thickness: 0.1, icicles: 0.18}
+  - {id: roof-mast, type: roof-mast, host: roof, position: [0, 0, 7.9], height: 2.3, yard: 0.8}
+  - {id: search-light, type: search-light, host: roof, position: [0, 0, 6.4], radius: 0.13}
+  - {id: side-lights, type: nav-light, kind: side, host: roof, both: true, position: [1.66, 0, 7.1], size: 0.8}
+  - {id: stern-posts, type: bar, host: deck, both: true, position: [2.05, 0, 17.7], to: [0, 2.3, 0], radius: 0.045}
+  - {id: sun-deck-stairs, type: stairs, host: deck, position: [-1.35, 0, 19], to: [-1.35, 0, 17.2], toHost: sun-deck, width: 0.65}
+  - {id: life-rafts, type: life-raft, host: sun-deck, both: true, position: [1.55, 0.02, 9.9], rotation: {yaw: 90}, size: 0.85}
+  - {id: benches, type: block, host: sun-deck, both: true, position: [0.75, 0, 11.6], size: [0.9, 0.45, 0.4], paint: mahogany, repeat: {count: 5, step: [0, 0, 1]}}
+  - {id: bench-backs, type: block, host: sun-deck, both: true, position: [0.75, 0.45, 11.78], size: [0.9, 0.4, 0.05], paint: mahogany, detail: 1, repeat: {count: 5, step: [0, 0, 1]}}
+  - {id: life-rings, type: life-ring, host: deck, both: true, position: [2.06, 1.3, 14.9]}
+  - {id: vents, type: ventilator, host: sun-deck, position: [1.6, 0, 16.9], height: 0.6}
+  # foredeck and after deck
+  - {id: windlass, type: winch, host: deck, position: [0, 0, 2], width: 0.6, radius: 0.18, paint: [0.3, 0.33, 0.35]}
+  - {id: anchor, type: bow-anchor, position: [0, 1.95, 1.5], size: 0.34, side: starboard, plate: false, wash: false}
+  - {id: fore-bollards, type: bollards, host: deck, both: true, position: [0.95, 0, 3], size: 0.6}
+  - {id: aft-bollards, type: bollards, host: deck, both: true, position: [2.1, 0, 18.9], size: 0.6}
+  - {id: luggage, type: locker, host: deck, position: [1.5, 0, 16.5], size: [0.7, 0.8, 1.2]}
+  - {id: rope, type: coil, host: deck, position: [0.5, 0.03, 18.6], radius: 0.28}
+  # winter
+  - {id: bow-ice, type: rail-ice, side: starboard, chance: bow, start: 0, end: 7, drop: 0.35, thick: 0.05, strength: 0.7, icicles: 0.2, lid: ship-red}
+  - {id: roof-snow, type: snow-patch, host: sun-deck, position: [0.2, 0, 16.4], size: [2.6, 0.12, 1.6]}
+  - {id: top-snow, type: snow-patch, host: roof, position: [0.3, 0, 7.6], size: [1.6, 0.1, 1.6]}
+variations:
+  red:
+    title: Fjord passenger boat, red hull
+    parameters: {name: {text: SARFAQ}}
+    materials: {hull: {finish: ship-red, wear: 0.08}, boottop: ship-white}
+    changes:
+      set: {band: {paint: ship-white}, fenders-port: {colours: [[0.1, 0.1, 0.11]]}}
+provenance:
+  source: original-design
+  notes: [Proportions of small passenger boats on the Greenlandic and Norwegian coast in general; no single boat was measured.]

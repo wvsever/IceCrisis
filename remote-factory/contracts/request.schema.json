@@ -141,7 +141,12 @@
                 "office-chargers",
                 "office-yard",
                 "offshore-platform",
-                "offshore-field"
+                "offshore-field",
+                "settlement-overview",
+                "settlement-harbour",
+                "settlement-village",
+                "harbour-quay-deck",
+                "harbour-overhead"
               ]
             },
             "lighting": {

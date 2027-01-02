@@ -94,6 +94,8 @@
     {"id": "settlement-overview", "purpose": "Village, harbour and anchored ships from above the fjord", "position": [330, 75, -3130], "target": [545, 8, -2995], "verticalFovDegrees": 42, "near": 0.5, "far": 14000},
     {"id": "settlement-harbour", "purpose": "Low boat view of the quay, the jetty and the village", "position": [448, 3.2, -3068], "target": [545, 11, -3006], "verticalFovDegrees": 44, "near": 0.2, "far": 14000},
     {"id": "settlement-village", "purpose": "Between the houses, looking out over the harbour", "position": [618, 24, -3018], "target": [500, 5, -3010], "verticalFovDegrees": 50, "near": 0.15, "far": 14000},
+    {"id": "harbour-quay-deck", "purpose": "Eye height on the concrete quay, looking along the deck", "position": [491, 3.45, -2984], "target": [512, 1.8, -2983], "verticalFovDegrees": 53, "near": 0.1, "far": 14000},
+    {"id": "harbour-overhead", "purpose": "Near-nadir view of the concrete quay, timber jetty and harbour approaches", "position": [508, 125, -3008], "target": [508, 1, -3006], "verticalFovDegrees": 55, "near": 0.5, "far": 14000},
     {"id": "settlement-church", "purpose": "Church and houses against the mountain", "position": [557, 15, -2999], "target": [589, 18, -3007], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
     {"id": "settlement-icebreaker", "purpose": "Icebreaker at anchor with the fjord wall behind", "position": [120, 4, -3440], "target": [215, 16, -3320], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
     {"id": "offshore-platform", "purpose": "Concrete platform from a boat", "position": [215, 4, -1280], "target": [25, 46, -1500], "verticalFovDegrees": 50, "near": 0.3, "far": 14000},
