@@ -213,12 +213,12 @@ class ReleaseGuard(unittest.TestCase):
         self.assertEqual(self.main(), 0, self.output)  # a local build of the game
 
     def test_a_file_that_names_a_factory_tool_is_refused(self):
-        for text in ("/** Made by game_ice.py */", "// python -m af_producer.game_front", "/** Towers from game_front.py */"):
+        for text in ("/** Made by game_ice.py */", "// python -m af_producer.game_front", "/** Towers from game_front.py */", "// game_harbour.py"):
             with self.subTest(text):
                 self.write(self.game / "src/more-ice.ts", text)
                 self.rejects(guard.check_games, "games/ice-race/src/more-ice.ts:1: names the Factory tool")
                 (self.game / "src/more-ice.ts").unlink()
-        self.write(self.game / "src/play.ts", "const game_iceberg = 1, game_frontier = 2;")
+        self.write(self.game / "src/play.ts", "const game_iceberg = 1, game_frontier = 2, game_harbours = 3;")
         self.assertEqual(self.main(), 0, self.output)
 
     def test_copied_binary_is_found_with_a_store(self):
