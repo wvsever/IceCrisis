@@ -10,6 +10,7 @@ fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: .3rem; flex-wra
 .row { display: grid; gap: .5rem; } .row label { display: flex; align-items: center; gap: .6rem; } .row input[type=range] { flex: 1; accent-color: var(--signal); } .check input { accent-color: var(--signal); width: 1.1em; height: 1.1em; }
 #menu #about { margin-top: .5rem; } #speed-words { white-space: pre-wrap; font-family: inherit; font-size: .9em; margin: .6em 0; user-select: text; } .pair { display: flex; gap: .5rem; } .pair button { border: 1.5px solid var(--ink); background: none; } .pair button:disabled { opacity: .5; cursor: default; }
 summary { cursor: pointer; font-weight: 600; } dl { display: grid; grid-template-columns: auto 1fr; gap: .4em 1em; margin: .6em 0; } dd { margin: 0; } kbd { font: 600 .85em/1 inherit; padding: .2em .4em; border: 1.5px solid currentColor; border-radius: 3px; }
+#build { font-size: .85em; opacity: .75; }
 #development { font-size: .9em; padding: .5em .7em; background: #fff; border-left: .3em solid #ffb020; } #note { font-weight: 600; color: #9c2a0c; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; } td, th { padding: .3em 0; text-align: right; border-bottom: 1px solid #b9ccd5; } td:first-child, th:first-child { text-align: left; } th { font-weight: 600; }
 #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; }
