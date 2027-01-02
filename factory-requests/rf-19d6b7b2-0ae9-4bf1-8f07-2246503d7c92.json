@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-19d6b7b2-0ae9-4bf1-8f07-2246503d7c92",
+  "sessionId": "afr18-settlement-baseline-20270102",
+  "operation": "landscape.capture",
+  "baseCommit": "3ab6135ce71083660de36b3898d5d70cd651caea",
+  "createdAt": "2027-01-02T11:43:00Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-002",
+    "camera": "settlement-overview",
+    "lighting": "neutral-overcast",
+    "backend": "webgpu"
+  }
+}
