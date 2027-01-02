@@ -56,11 +56,11 @@ finishes:
   green-sheet: {surface: corrugated, tint: [0.15, 0.24, 0.2], wear: 0.3}
   black-tar: {surface: timber, tint: [0.16, 0.13, 0.11], wear: 0.25}
   silver-wood: {surface: timber, tint: [0.58, 0.58, 0.56], wear: 0.25}
-  tile-red: {surface: corrugated, tint: [0.5, 0.2, 0.13], wear: 0.3}
+  tile-red: {surface: corrugated, tint: [0.43, 0.15, 0.09], wear: 0.3}
   tile-brown: {surface: corrugated, tint: [0.3, 0.18, 0.13], wear: 0.3}
   tile-black: {surface: corrugated, tint: [0.13, 0.13, 0.14], wear: 0.3}
   winter-turf: {surface: foliage, tint: [0.42, 0.36, 0.2], wear: 0.3}
-  red-sheet: {surface: corrugated, tint: [0.48, 0.12, 0.09], wear: 0.3}
+  red-sheet: {surface: corrugated, tint: [0.4, 0.085, 0.06], wear: 0.3}
   blue-sheet: {surface: corrugated, tint: [0.14, 0.24, 0.36], wear: 0.3}
   light-sheet: {surface: corrugated, tint: [0.55, 0.57, 0.58], wear: 0.3}
   green-felt: {surface: roofing, tint: [0.24, 0.32, 0.27], wear: 0.3}
