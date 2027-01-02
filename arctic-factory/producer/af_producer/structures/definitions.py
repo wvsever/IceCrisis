@@ -515,8 +515,9 @@ class Library:
 
     def parts(self, asset, legacy):
         """The parts of an asset: those of its module, with a definition in place of every Defined, then the other definitions by ID."""
-        designs = {x.part: x for x in (self.resolve(name) for name in sorted(self.made(asset)))}
-        if len(designs) != len(self.made(asset)):
+        names = self.made(asset)
+        designs = {x.part: x for x in (self.resolve(name) for name in sorted(names))}
+        if len(designs) != len(names):
             raise DefinitionError(f"{asset}: two definitions make a part of the same name")
         result = []
         for part in legacy:

@@ -471,9 +471,18 @@ class PartTest(Case):
 
 class RepositoryTest(unittest.TestCase):
     def test_every_definition_resolves(self):
-        for name, asset in defs.library().made().items():
+        lib = defs.library()
+        # The repository inventory is fixed during this test. Building the
+        # complete part list for each definition used to resolve every other
+        # definition of the same asset again (quadratic for large families).
+        parts_by_asset = {}
+        for name, asset in lib.made().items():
             with self.subTest(name):
-                x = defs.library().resolve(name); self.assertIn(asset, MODULES); self.assertIn(x.part, {p.name for p in parts_of(asset)})
+                x = lib.resolve(name)
+                self.assertIn(asset, MODULES)
+                if asset not in parts_by_asset:
+                    parts_by_asset[asset] = {p.name for p in parts_of(asset)}
+                self.assertIn(x.part, parts_by_asset[asset])
 
     def test_levels_of_detail(self):
         """The first and last of every series, and every design with a name of its own."""
