@@ -39,4 +39,8 @@ describe('the real Sognefjellet', () => {
     for (let u = 0; u <= 1; u += 0.01) for (const [x, z] of [[LAND.x + u * LAND.w, LAND.z], [LAND.x + u * LAND.w, LAND.z + LAND.h], [LAND.x, LAND.z + u * LAND.h], [LAND.x + LAND.w, LAND.z + u * LAND.h]] as const) expect(heightOf(x, z)).toBeCloseTo(straight(MOUNTAINS, x, z), 3);
     const w = (PEAKS.width - 1) * PEAKS.step; for (let x = 0; x <= w; x += PEAKS.step) expect(onMesh(PEAKS, PEAKS.x + x, PEAKS.z)).toBeCloseTo(onMesh(MOUNTAINS, PEAKS.x + x, PEAKS.z), 0); expect(Math.max(...PEAKS.at)).toBeGreaterThan(880);
   });
+  it('lets a car slide along a wall, without catching on its pieces', () => {
+    const r = newRun(stage), p = stage.road.pointAt(800), yaw = Math.atan2(p.tx, p.tz) + 0.25; Object.assign(r.car, { x: p.x, z: p.z, y: stage.level(800) + 0.5, yaw, vx: Math.sin(yaw) * 22, vz: Math.cos(yaw) * 22 }); r.s = 800; r.tick = 1; let hit = false;
+    for (let n = 0; n < 150; n++) { step(stage, r, { ...autopilot(stage, r), wheel: 0.2, brake: 0, gas: 0.6 }); hit ||= r.blow?.body.kind === 'snow'; } expect(hit).toBe(true); expect(Math.hypot(r.car.vx, r.car.vz)).toBeGreaterThan(15); expect(r.car.harm.body).toBeLessThan(0.4);
+  });
 });
