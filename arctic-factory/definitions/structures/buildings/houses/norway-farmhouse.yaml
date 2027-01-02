@@ -1,0 +1,74 @@
+schemaVersion: 1
+id: norway-farmhouse
+title: Norwegian farmhouse
+generator: house
+exact: true
+part: {asset: AF-HOUSE-001, name: norway_farmhouse}
+parameters:
+  ridge: left-right
+  width: 11.2
+  depth: 7.8
+  floors: 2
+  floorHeight: 2.725
+  foundation: 0.75
+  band: 2.78
+  wear: 0.17
+  weathered: [front, right]
+  roof: {pitch: 40, eaves: 0.48, verge: 0.45, thickness: 0.16, gutter: true, cover: slate}
+  snow: {depth: 0.2, cover: [0.5, 0.95], ice: [0.15, 0.55], bare: [[-0.35, -2.6, 0.52], [-0.35, 2.6, 0.52]], slides: []}
+materials:
+  facade: {tint: [0.83, 0.825, 0.785]}
+  trim: {tint: [0.87, 0.865, 0.83]}
+  roof: roof-slate
+  foundation: {surface: masonry, tint: [0.56, 0.55, 0.54]}
+components:
+  - {id: front-window, type: window, host: main.front, x: -4.1, sill: 0.8, width: 1, height: 1.6, rows: 4, curtain: 0.5}
+  - {id: front-window-2, type: window, host: main.front, x: -2.1, sill: 0.8, width: 1, height: 1.6, rows: 4, curtain: 0.5}
+  - {id: front-window-3, type: window, host: main.front, x: 2.1, sill: 0.8, width: 1, height: 1.6, rows: 4, curtain: 0.5}
+  - {id: front-window-4, type: window, host: main.front, x: 4.1, sill: 0.8, width: 1, height: 1.6, rows: 4, curtain: 0.5}
+  - {id: front-window-5, type: window, host: main.front, x: -4.1, sill: 3.45, width: 1, height: 1.45, rows: 4, curtain: 0.5}
+  - {id: front-window-6, type: window, host: main.front, x: -2.1, sill: 3.45, width: 1, height: 1.45, rows: 4}
+  - {id: front-window-7, type: window, host: main.front, x: 0, sill: 3.45, width: 1, height: 1.45, rows: 4, curtain: 0.5}
+  - {id: front-window-8, type: window, host: main.front, x: 2.1, sill: 3.45, width: 1, height: 1.45, rows: 4}
+  - {id: front-window-9, type: window, host: main.front, x: 4.1, sill: 3.45, width: 1, height: 1.45, rows: 4, curtain: 0.5}
+  - {id: front-door, type: door, host: main.front, x: 0, colour: [0.12, 0.22, 0.17], width: 1.3, height: 2.35, leaves: 2, glazing: 0.4}
+  - {id: back-window, type: window, host: main.back, x: -3.9, sill: 0.8, width: 1, height: 1.6, rows: 4}
+  - {id: back-window-2, type: window, host: main.back, x: -1.6, sill: 0.8, width: 1, height: 1.6, rows: 4, lit: 0.45}
+  - {id: back-window-3, type: window, host: main.back, x: 3.9, sill: 0.8, width: 1, height: 1.6, rows: 4, curtain: 0.5}
+  - {id: back-window-4, type: window, host: main.back, x: -3.9, sill: 3.45, width: 1, height: 1.45, rows: 4}
+  - {id: back-window-5, type: window, host: main.back, x: -1.3, sill: 3.45, width: 1, height: 1.45, rows: 4, curtain: 0.5}
+  - {id: back-window-6, type: window, host: main.back, x: 1.3, sill: 3.45, width: 1, height: 1.45, rows: 4}
+  - {id: back-window-7, type: window, host: main.back, x: 3.9, sill: 3.45, width: 1, height: 1.45, rows: 4}
+  - {id: back-door, type: door, host: main.back, x: 1.4, colour: [0.12, 0.22, 0.17]}
+  - {id: left-window, type: window, host: main.left, x: -2, sill: 0.8, width: 1, height: 1.6, rows: 4, curtain: 0.5}
+  - {id: left-window-2, type: window, host: main.left, x: 2, sill: 0.8, width: 1, height: 1.6, rows: 4}
+  - {id: left-window-3, type: window, host: main.left, x: -2, sill: 3.45, width: 1, height: 1.45, rows: 4}
+  - {id: left-window-4, type: window, host: main.left, x: 2, sill: 3.45, width: 1, height: 1.45, rows: 4, curtain: 0.5}
+  - {id: left-window-5, type: window, host: main.left, x: 0, sill: 6.2, width: 0.9, height: 1.25, rows: 3}
+  - {id: right-window, type: window, host: main.right, x: -2, sill: 0.8, width: 1, height: 1.6, rows: 4}
+  - {id: right-window-2, type: window, host: main.right, x: 2, sill: 0.8, width: 1, height: 1.6, rows: 4, curtain: 0.5}
+  - {id: right-window-3, type: window, host: main.right, x: -2, sill: 3.45, width: 1, height: 1.45, rows: 4, curtain: 0.5}
+  - {id: right-window-4, type: window, host: main.right, x: 2, sill: 3.45, width: 1, height: 1.45, rows: 4}
+  - {id: right-window-5, type: window, host: main.right, x: 0, sill: 6.2, width: 0.9, height: 1.25, rows: 3}
+  - {id: chimney, type: chimney, host: main, across: -0.35, along: -2.6, above: 0.95, below: 1.4, size: [0.62, 0.78]}
+  - {id: chimney-2, type: chimney, host: main, across: -0.35, along: 2.6, above: 0.95, below: 1.4, size: [0.62, 0.78]}
+  - {id: entrance, type: entrance, host: main.back, x: 1.4, stair: out, width: 1.6, depth: 1.2, rail: none, railing: grey-wood, flight: 1.4}
+  - {id: hood, type: hood, host: main.back, x: 1.4, y: 3.05, width: 1.35, depth: 0.85}
+  - {id: lamp, type: lamp, host: main.back, x: 0.55, y: 2.6}
+  - {id: heat-pump, type: heat-pump, host: main.back, x: 2.72, y: 1.3}
+  - {id: firewood, type: firewood, host: main.back, from: -3.4, to: -0.95, out: 0.32, y: 0.06, height: 1}
+  - {id: shovel, type: shovel, host: main.back, x: 0.35, y: 0.08}
+  - {id: scraper, type: scraper, host: main.back, x: 1.95, y: 0.73, out: 0.95}
+  - {id: meter, type: meter, host: main.right, x: -3.35, y: 2.2, top: 5.9, foot: 0.5}
+  - {id: grille, type: grille, host: main.right, x: 3.2, y: 3}
+  - {id: antlers, type: antlers, host: main.right, x: 0, y: 3.2, size: 1.05}
+  - {id: grille-2, type: grille, host: main.right, x: 0.9, y: 2.6}
+  - {id: roof-ladder, type: roof-ladder, host: main, slope: -1, along: -1.8}
+  - {id: roof-ladder-2, type: roof-ladder, host: main, slope: 1, along: 3.35}
+  - {id: portico, type: portico, host: main.front}
+  - {id: skis, type: skis, host: main.front, x: 2, y: 0.05, colour: [0.7, 0.55, 0.34]}
+  - {id: shovel-2, type: shovel, host: main.front, x: -1.75, y: 0.05, colour: [0.62, 0.26, 0.12]}
+  - {id: drifts, type: drifts, footprints: [[-5.6, -3.9, 5.6, 3.9], [-1.55, -5.8, 1.55, -3.8]], wind: [0.45, -1], height: 0.7, reach: 1.6, paths: [{line: [[0, -6.6], [0.1, -7.3], [0.5, -8.4]], half: 0.85}, {line: [[1.4, 5.6], [1.5, 6.4], [2.2, 7.4]], half: 0.6}], heaps: [], lumps: []}
+provenance:
+  source: original-design
+  notes: [Taken over from the Python function that drew this part; its geometry stays the same.]

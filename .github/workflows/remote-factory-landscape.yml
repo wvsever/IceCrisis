@@ -16,7 +16,7 @@ on:
       camera:
         description: Fixed camera of the landscape
         type: choice
-        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam, fjord-overhead, office-overview, office-front, office-gable, office-terrace, office-street, office-chargers, office-yard, offshore-platform, offshore-field]
+        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam, fjord-overhead, office-overview, office-front, office-gable, office-terrace, office-street, office-chargers, office-yard, offshore-platform, offshore-field, settlement-overview, settlement-harbour, settlement-village, harbour-quay-deck, harbour-overhead]
       lighting:
         description: Lighting profile
         type: choice
@@ -25,7 +25,7 @@ on:
         description: Filled in by the gateway (request ID and a random number); a label, no permission
         type: string
         default: ''
-  # Office changes render a bounded architectural review at the exact PR head.
+  # Office and harbour changes render a bounded review at the exact PR head.
   pull_request:
     paths:
       - '.github/workflows/remote-factory-landscape.yml'
@@ -35,6 +35,9 @@ on:
       - 'arctic-factory/producer/af_producer/structures/components/**'
       - 'arctic-factory/definitions/structures/buildings/aguilonius-headquarters.yaml'
       - 'arctic-factory/scenes/AF-LANDSCAPE-006.layout.json'
+      - 'arctic-factory/scenes/AF-LANDSCAPE-002.layout.json'
+      - 'arctic-factory/producer/af_producer/structures/harbour.py'
+      - 'arctic-factory/producer/af_producer/structures/props.py'
       - 'arctic-factory/runtime/src/shadows.js'
       - 'arctic-factory/runtime/src/shadow-detail.js'
 permissions:
@@ -112,6 +115,18 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then git merge-base --is-ancestor "$HEAD_SHA" origin/main; fi
+      - name: Select bounded harbour review for harbour-only PRs
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          if grep -Eq '^arctic-factory/(scenes/AF-LANDSCAPE-002\.layout\.json|producer/af_producer/structures/(harbour|props)\.py)$' <<< "$changed" && ! grep -Eq '^arctic-factory/(scenes/AF-LANDSCAPE-006\.layout\.json|producer/af_producer/structures/(landmark|landmark_green)\.py|runtime/src/(shadows|shadow-detail)\.js)$' <<< "$changed"; then
+            echo 'SCENE=AF-LANDSCAPE-002' >> "$GITHUB_ENV"
+            echo 'CASE=settlement-overview:clear-daylight,settlement-harbour:clear-daylight,settlement-village:clear-daylight,harbour-quay-deck:clear-daylight,harbour-overhead:clear-daylight' >> "$GITHUB_ENV"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14.0'
@@ -126,7 +141,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then [[ "${#views[@]}" == 1 ]]; fi
           for view in "${views[@]}"; do
             case "$SCENE:$view" in
-              AF-LANDSCAPE-001:fjord-*|AF-LANDSCAPE-006:office-*|AF-LANDSCAPE-002:offshore-platform:*|AF-LANDSCAPE-002:offshore-field:*) ;;
+              AF-LANDSCAPE-001:fjord-*|AF-LANDSCAPE-006:office-*|AF-LANDSCAPE-002:offshore-platform:*|AF-LANDSCAPE-002:offshore-field:*|AF-LANDSCAPE-002:settlement-overview:*|AF-LANDSCAPE-002:settlement-harbour:*|AF-LANDSCAPE-002:settlement-village:*|AF-LANDSCAPE-002:harbour-quay-deck:*|AF-LANDSCAPE-002:harbour-overhead:*) ;;
               *) exit 1 ;;
             esac
             camera="${view%%:*}"; light="${view#*:}"

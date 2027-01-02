@@ -8,6 +8,8 @@ Parts of buildings that draw with the [Kit](../kit.py) in the frame of their hos
 | `facades.py` | clad wall, brick wall over a plastered foot with clinging snow, panel joints, staggered joints of a gable |
 | `roofs.py` | solar roof with snow at its edges, fascia and verge, downpipe |
 | `access.py` | steel stairs, swept paving, sunken drive with canopy |
+| `walls.py` | walls in storeys with glazing, rows of windows, doors, glazed entrances, accents and fins; works out the openings once and keeps them clear of whatever stands against the wall |
+| `rooftop.py` | flat roof with parapet, gabled or single-slope roof, both with wind-blown snow; ventilation units, stacks, masts, domes, a lookout, solar racks |
 | `fittings.py` | cooker, work table and fish crates of a terrace |
 | `ship_gear.py` | deck gear of ships: winches, cranes, gantries, masts, funnels, boats, containers, frozen spray |
 | `fishing_gear.py` | gear of small fishing boats: derrick, line hauler, tubs, buoys, fenders along the side |
