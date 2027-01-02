@@ -654,10 +654,50 @@ class BearMotion(unittest.TestCase):
         hips, shoulders = (np.array([pose.pos[b][1] for pose in young["idle"]]) for b in ("thigh.L", "upperarm.L"))
         self.assertLess(hips[120], .5 * hips[0])
         self.assertGreater(shoulders[120], .8 * shoulders[0])
-        for a, b in (("idle", "idle"), ("walk", "walk"), ("run", "run"), ("idle", "crouch"), ("land", "idle"), ("climb", "idle")):
+        for a, b in (("idle", "idle"), ("walk", "walk"), ("run", "run"), ("airborne", "airborne"), ("swim", "swim"), ("idle", "crouch"), ("crouch", "launch"), ("launch", "airborne"),
+                     ("airborne", "catch"), ("catch", "airborne"), ("airborne", "land"), ("land", "idle"), ("swim", "climb"), ("climb", "idle")):
             for bone in bones:
                 np.testing.assert_allclose(young[a][-1].rot[bone], young[b][0].rot[bone], atol=1e-9, err_msg=f"{a} -> {b}: {bone}")
                 np.testing.assert_allclose(young[a][-1].pos[bone], young[b][0].pos[bone], atol=1e-9, err_msg=f"{a} -> {b}: {bone}")
+
+    def test_a_cub_hops_paddles_and_scrambles_without_slips_pops_or_legs_that_are_too_long(self):
+        bones, real, longest = bear_rig.export_skeleton(reach=bear_rig.reach_young), bear_motion.two_bone, []
+
+        def reach(root, target, la, lb, pole):
+            longest.append(np.linalg.norm(np.asarray(target) - root) / (la + lb))
+            return real(root, target, la, lb, pole)
+        with mock.patch.object(bear_motion, "two_bone", reach):
+            young = bear_motion.clips(bones, True)
+        self.assertLess(max(longest), 1.0)
+        tips = ("fingers.L", "fingers.R", "toes.L", "toes.R")
+        path = lambda clip, tip: np.array([pose.pos[tip] for pose in young[clip]])
+        for clip in ("launch", "land"):
+            for tip in tips:
+                p = path(clip, tip)
+                down = p[:, 1] < bones[tip][0][1] + 1e-6
+                self.assertLess(np.abs(np.diff(p, axis=0)[down[:-1] & down[1:]]).max(initial=0), 1e-3, (clip, tip))
+                self.assertGreater(p[:, 1].min(), bones[tip][0][1] - 1e-6, (clip, tip))
+        # It lands on its fore paws with the rump still in the air, and its nose stays out of the snow.
+        ground = {tip: path("land", tip)[:, 1] - bones[tip][0][1] for tip in tips}
+        self.assertTrue(all(ground[t][5] < 1e-6 for t in tips[:2])); self.assertTrue(all(ground[t][7] > .1 for t in tips[2:])); self.assertTrue(all(ground[t][11] < 1e-6 for t in tips[2:]))
+        self.assertGreater(min(pose.point("jaw", bones["jaw"][1])[1] for pose in young["land"]), .10)
+        # Two strokes in the time of the adult's one, and the head stays up out of the water.
+        fore = path("swim", "fingers.L")[:-1, 2]
+        np.testing.assert_allclose(fore[:16], fore[16:], atol=.02)
+        self.assertGreater(min(pose.point("jaw", bones["jaw"][1])[1] for pose in young["swim"]), -bear_motion.SWIM_HEIGHT + .03)
+        self.assertLess(np.ptp([pose.pos["head"][1] for pose in young["swim"]]), .06)
+        # Its fore paws hold the edge while it slips and kicks.
+        for tip in tips[:2]:
+            held = np.array([pose.pos[tip] + [0, above, ahead] for pose, (ahead, above) in ((young["climb"][f], bear_motion.climb_path(f)) for f in range(10, 19))])
+            self.assertLess(np.ptp(held[:, 2]), .02, tip)
+        most = {"launch": .85, "airborne": .5, "land": .85, "swim": .75, "climb": .85}
+        for clip, limit in most.items():
+            for bone, (_, _, parent) in bones.items():
+                if parent is None or bone.startswith(("lid", "ear")):
+                    continue
+                local = np.array([pose.rot[parent].T @ pose.rot[bone] for pose in young[clip]])
+                turn = np.arccos(np.clip((np.einsum("nij,nij->n", local[:-1], local[1:]) - 1) / 2, -1, 1))
+                self.assertLess(turn.max(), limit, (clip, bone, int(turn.argmax())))
 
     def test_a_cubs_lips_leave_its_nose_and_chin_alone(self):
         z = np.linspace(.44, .62, 40)

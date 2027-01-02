@@ -1069,6 +1069,39 @@
             }
           ],
           "needs": [],
+          "consumers": []
+        },
+        {
+          "revision": "2a93754d4b6b9c3fcece2b3137d3177feaef31076bc872d58af8a59c53c21c28",
+          "stage": "DEV",
+          "ownerApproved": false,
+          "licence": "Proprietary - IceCrisis project",
+          "source": "3d-factory/development/assets/polar-bear-young/2a93754d4b6b9c3fcece2b3137d3177feaef31076bc872d58af8a59c53c21c28/descriptor.json",
+          "levels": "index-lists",
+          "files": [
+            {
+              "role": "manifest",
+              "path": "3d-factory/development/assets/polar-bear-young/8a52aadc38610dbd732c949d3b148841efeff48d98c6f2aa8e1c879c71d5ef86/master.json",
+              "bytes": 732,
+              "sha256": "cab35151e2359c66b15fbfd3b4ce1e5e5f02800889373ede22d6fc3cd19307a8",
+              "commit": "04a9c4099b72694a40b74543ea658aa71a3e3a9f"
+            },
+            {
+              "role": "runtime-glb",
+              "path": "3d-factory/development/assets/polar-bear-young/8a52aadc38610dbd732c949d3b148841efeff48d98c6f2aa8e1c879c71d5ef86/polar-bear-young.glb",
+              "bytes": 6127664,
+              "sha256": "8a52aadc38610dbd732c949d3b148841efeff48d98c6f2aa8e1c879c71d5ef86",
+              "commit": "04a9c4099b72694a40b74543ea658aa71a3e3a9f"
+            },
+            {
+              "role": "levels",
+              "path": "3d-factory/development/assets/polar-bear-young/8a52aadc38610dbd732c949d3b148841efeff48d98c6f2aa8e1c879c71d5ef86/polar-bear-young.levels",
+              "bytes": 651632,
+              "sha256": "355d2777c01e913f72dc13bed4e450d53d0e11174f6dde7b3d882761304c790c",
+              "commit": "04a9c4099b72694a40b74543ea658aa71a3e3a9f"
+            }
+          ],
+          "needs": [],
           "consumers": [
             {
               "game": "arctic-rescue",
@@ -1078,7 +1111,7 @@
         }
       ],
       "stages": {
-        "DEV": "73e67d9255807b9afb5449a6cdf3247bed9b0eb889d9062d4c3934dab73a695a",
+        "DEV": "2a93754d4b6b9c3fcece2b3137d3177feaef31076bc872d58af8a59c53c21c28",
         "TST": null,
         "PRD": null
       }
