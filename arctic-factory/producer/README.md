@@ -80,6 +80,18 @@ Cycles on the CPU draws the same package as [the viewer](../runtime/README.md), 
 - **Not in it:** caustics, snow sparkle, and light scattered inside a volume. Haze is a tint by distance.
 - **Measured** on 4 CPUs with other work running: the fjord loads in 6 s and takes 60 to 105 s a picture at 640x360 and 24 samples; the office 25 to 33 s. The `full` profile has not been timed.
 
+### AFR-23: imported shading normals
+
+The Cycles scene and single-part importers share `blender_mesh`. Enable smooth face shading before applying the transformed GLB vertex normals. Hard edges remain controlled by the producer's explicitly split vertices; there is no vertex welding, geometry modification or runtime material change.
+
+Run the small CPU-only import regression from `producer/`:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blender_scene_import.py
+```
+
+For visual validation, use the existing `scenes/review_landscape.py` before/after loop on the same package and camera/light cases, including the fjord and office. Inspect curved surfaces, terrain tile borders, sharp architectural edges and glazing frames in the original PNGs; compare with the unchanged software WebGPU image. This regression checks mesh import, not photographic quality. Keep all full capture sets outside Git and record their hashes. No new visual baseline is claimed by this change until that comparison is executed.
+
 ## Structures
 
 ```
