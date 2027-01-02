@@ -19,7 +19,7 @@ TOP = 5.2                          # metres above the sea where the steps end, m
 def covered(p):
     """1 where ground at the points p lies under the steps and nobody sees it, 0 where it shows."""
     x, y = p[:, 0], p[:, 1]
-    return smoothstep(ALONG[0] + 8, ALONG[0] + 24, x) * smoothstep(ALONG[1] - 8, ALONG[1] - 24, x) * smoothstep(3.2, 2.0, y) * smoothstep(250, 270, p[:, 2])
+    return smoothstep(ALONG[0] + 8, ALONG[0] + 24, x) * smoothstep(ALONG[1] - 8, ALONG[1] - 24, x) * smoothstep(3.6, 2.4, y) * smoothstep(250, 270, p[:, 2])
 
 
 class Ground:
@@ -61,9 +61,34 @@ def waterline(ground):
     return s, p, np.stack([d[:, 1], -d[:, 0]], 1)
 
 
+def wear(rings, dark, beds, inland, near, rng):
+    """Break the edges of one block: more columns beside the landing, a worn rim along the top of each bed and bites out of it.
+
+    rings: (columns, points, 3) of corners, foot and top of each of `beds` beds and two points in the ground.  Returns rings with three points a bed.
+    """
+    n, m = rings.shape[:2]; want = max(n, int(np.ceil((near * 4 + 2)))) if near else n
+    at = np.linspace(0, n - 1, want); at[1:-1] += rng.uniform(-.3, .3, want - 2) * (n - 1) / (want - 1)
+    i = np.minimum(at.astype(int), n - 2); f = (at - i)[:, None, None]; v = rings[i] * (1 - f) + rings[i + 1] * f; dark = dark[i]
+    out, deep = [], []; side = v[-1, 0] - v[0, 0]; side = side * [1, 0, 1]; wide = np.sqrt((side * side).sum()); side = side / max(wide, 1e-6)
+    for b in range((m - 2) // 2):
+        foot, top = v[:, 2 * b].copy(), v[:, 2 * b + 1].copy()
+        if b < beds and near:
+            high = np.maximum(top[:, 1] - foot[:, 1], .1); room = ((v[:, 2 * b + 2] - top) @ inland if b + 1 < beds else np.full(want, 1.0)).clip(.08, .8)
+            bite = (rng.random(want) < .42) * rng.uniform(.35, 1, want); rough = rng.uniform(-.12, .12, (2, want))
+            for end, sign in ((0, 1), (-1, -1)):                                                                     # the upright corners are no rulers either: each bed ends where it broke
+                shift = sign * side * min(wide * .22, .45); foot[end] += shift * rng.random() * .6; top[end] += shift * rng.random(); bite[end] = max(bite[end], .9 * (rng.random() < .6))
+            foot += rough[0, :, None] * inland; top += rough[1, :, None] * inland
+            lip = top + (foot - top) * (np.clip(rng.uniform(.05, .2, want) + .55 * bite * rng.uniform(.4, 1, want), 0, .8))[:, None] - inland * (.1 * rng.random(want))[:, None]
+            top += inland * (np.minimum(.05 + .25 * rng.random(want) ** 2 + .9 * bite, room))[:, None]; top[:, 1] -= (.1 * rng.random(want) + .3 * bite * rng.random(want)) * high
+        else:
+            lip = top.copy()                                                                                         # falls together with the top, so it costs nothing
+        out += [foot, lip, top]; deep += [dark[:, 2 * b], dark[:, 2 * b + 1], dark[:, 2 * b + 1]]
+    return np.stack(out + [v[:, -2], v[:, -1]], 1), np.stack(deep + [dark[:, -2], dark[:, -1]], 1)
+
+
 def steps(ground, seed):
     """Closed runs of steps: list of (positions, triangles, how deep each point lies in a corner, 0 to 1)."""
-    rng = np.random.Generator(np.random.PCG64(seed + 960)); s, line, inland = waterline(ground)
+    rng = np.random.Generator(np.random.PCG64(seed + 960)); frost = np.random.Generator(np.random.PCG64(seed + 963)); s, line, inland = waterline(ground)
     u = np.arange(-SEA, LAND, STEP)
 
     def place(at, off):
@@ -106,6 +131,7 @@ def steps(ground, seed):
     for run in runs:
         deep = max(len(r[2]) for r in run); P, D = [], []
         for at, wide, rows, back in run:
+            block, depth = [], []
             broken = rng.integers(0, 3, deep) * (rng.random(deep) < .55)                                            # the corner of a block that frost took: 1 left, 2 right
             for f in ((.04, .5, .96) if wide > 1.9 else (.05, .95)):
                 ring, dark = [], []
@@ -118,9 +144,12 @@ def steps(ground, seed):
                         y = (low + .06 + np.clip(tread * (face - rows[b - 1][2]), -.1, .5) if part == 0 else high - .05) + (tip * off if b or part else 0)
                         q = place(at + f * wide + rng.uniform(-.09, .09), face + turn * off + lean * part + chip * (.5 + part) + rng.uniform(-.16, .16))
                         ring.append((q[0], y + rng.uniform(-.1, .1) - chip * part * .6 * (high - low), q[1])); dark.append(.75 if part == 0 and b else 0)
-                low, high, face, *_ = rows[-1]; q = place(at + f * wide, max(back + 1.2, face + 1.4)); ring.append((q[0], high - .7, q[1])); dark.append(.5)     # into the ground
+                low, high, face, *_ = rows[-1]; q = place(at + f * wide, max(back + 1.2, face + 1.4)); ring.append((q[0], high - .3, q[1])); dark.append(.5)     # into the ground
                 q = place(at + f * wide, max(back, 0) + 2.5); ring.append((q[0], -1.6, q[1])); dark.append(1)
-                P.append(ring); D.append(dark)
+                block.append(ring); depth.append(dark)
+            way = place(at + wide / 2, 1.0) - place(at + wide / 2, 0.0); x = place(at + wide / 2, 0)[0]
+            block, depth = wear(np.array(block), np.array(depth), len(rows), np.array([way[0], 0, way[1]]), float(smoothstep(48, 20, abs(x - FINE))), frost)
+            far = abs(x - FINE) > 90 and len(block) == 3; P += list(block[::2] if far else block); D += list(depth[::2] if far else depth)     # its middle does not show from the landing
         P, D = np.array(P), np.array(D); n, m = P.shape[:2]; i, j = np.mgrid[0:n - 1, 0:m]; a, b = i * m + j, i * m + (j + 1) % m
         tri = [np.stack([a, b, a + m], -1).reshape(-1, 3), np.stack([b, b + m, a + m], -1).reshape(-1, 3)]
         for ring, flip in ((0, False), (n - 1, True)):                                                               # both ends are shut
