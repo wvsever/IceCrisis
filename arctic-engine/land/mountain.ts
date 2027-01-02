@@ -282,12 +282,9 @@ class Lit extends PhysicalLightingModel {
 }
 class Rock extends MeshStandardNodeMaterial { override setupLightingModel() { return new Lit(); } }
 
-/** Rock and snow as the picture of this land has them, with breaks in the rock and a torn edge of the snow that are finer than it, and the air in between. The shape needs `light`: sun, sky, and two more that it does not read. `size`: how much larger than those of this file the mountains are drawn; `pale`: the lighter of the two kinds of rock. Five samples; anything finer shows as a pattern from afar. */
-export function mountainSurface(land: DataTexture, from?: Vector3, air = 1, size = 1, pale = vec3(0.135, 0.11, 0.09), heath: { /** Where it ends, in metres. */ readonly top: number } | null = null) {
-  // Another game has a sun of its own; here it is that of the course.
-  const sun = from ? vec3(from.x, from.y, from.z) : NOW.sun;
-  const m = new Rock({ metalness: 0 }); m.name = 'mountain'; m.fog = false;
-  const spot = positionLocal.div(size), wide = normalize(normalWorldGeometry).toVar(), light = varying(attribute<'vec4'>('light', 'vec4')).toVar(), map = clouds(), here = texture(land, uv()).toVar();
+/** What lies on the land of such a picture at a place `at` of it: colour, which way it faces, and how much of the light of the sky it gets. `wide`: which way the land faces in the large. `light`: how much of the sun and the sky it sees. `size`, `pale`, `heath`: as for `mountainSurface`. */
+export function mountainLook(land: DataTexture, at: Node<'vec2'>, wide: Node<'vec3'>, light: Node<'vec4'>, sun: Node<'vec3'>, size = 1, pale = vec3(0.135, 0.11, 0.09), heath: { readonly top: number } | null = null) {
+  const spot = positionLocal.div(size), map = clouds(), here = texture(land, at).toVar();
   const nx = here.r.mul(2).sub(1.004), nz = here.g.mul(2).sub(1.004), faces = vec3(nx, max(nx.mul(nx).add(nz.mul(nz)).oneMinus(), 0.01).sqrt(), nz).toVar();
   // Seen from the side: x or z runs along the face, whichever it faces less.
   const side = smoothstep(0.35, 0.65, abs(wide.x).div(abs(wide.x).add(abs(wide.z)).add(1e-4))).toVar();
@@ -304,12 +301,18 @@ export function mountainSurface(land: DataTexture, from?: Vector3, air = 1, size
   // The picture knows where the snow lies; its edge is torn where the rock is.
   const lies = here.b.sub(0.5).add(broken.b.sub(0.5).mul(0.3)).add(patch.b.sub(0.5).mul(0.22)).toVar(), cover = max(smoothstep(-0.02, 0.05, lies), smoothstep(-0.25, 0, lies).mul(0.14)).toVar();
   // In the shade snow has the colour of the sky.
-  m.colorNode = mix(rock, mix(vec3(0.62, 0.73, 0.87), vec3(0.83, 0.86, 0.89), light.x.mul(smoothstep(-0.1, 0.4, dot(wide, sun)))), cover);
-  m.roughnessNode = float(0.92);
-  m.aoNode = light.y.mul(light.y).mul(0.45).add(light.y.mul(0.55));
+  const colour = mix(rock, mix(vec3(0.62, 0.73, 0.87), vec3(0.83, 0.86, 0.89), light.x.mul(smoothstep(-0.1, 0.4, dot(wide, sun)))), cover);
   // Relief finer than the picture; on a face it is along and up.
-  const lean = (at: Node<'vec4'>) => at.rg.mul(2).sub(1.004), rough = lean(broken), dune = lean(patch);
-  m.normalNode = transformNormalToView(normalize(faces.sub(mix(vec3(rough.x.mul(side.oneMinus()), rough.y.mul(0.8), rough.x.mul(side)).mul(0.6), vec3(dune.x, 0, dune.y).mul(0.14), cover))));
+  const lean = (t: Node<'vec4'>) => t.rg.mul(2).sub(1.004), rough = lean(broken), dune = lean(patch);
+  return { colour, ao: light.y.mul(light.y).mul(0.45).add(light.y.mul(0.55)), normal: normalize(faces.sub(mix(vec3(rough.x.mul(side.oneMinus()), rough.y.mul(0.8), rough.x.mul(side)).mul(0.6), vec3(dune.x, 0, dune.y).mul(0.14), cover))) };
+}
+/** Rock and snow as the picture of this land has them, with breaks in the rock and a torn edge of the snow that are finer than it, and the air in between. The shape needs `light`: sun, sky, and two more that it does not read. `size`: how much larger than those of this file the mountains are drawn; `pale`: the lighter of the two kinds of rock. Five samples; anything finer shows as a pattern from afar. */
+export function mountainSurface(land: DataTexture, from?: Vector3, air = 1, size = 1, pale = vec3(0.135, 0.11, 0.09), heath: { /** Where it ends, in metres. */ readonly top: number } | null = null) {
+  // Another game has a sun of its own; here it is that of the course.
+  const sun = from ? vec3(from.x, from.y, from.z) : NOW.sun;
+  const m = new Rock({ metalness: 0 }); m.name = 'mountain'; m.fog = false;
+  const light = varying(attribute<'vec4'>('light', 'vec4')).toVar(), look = mountainLook(land, uv(), normalize(normalWorldGeometry).toVar(), light, sun as Node<'vec3'>, size, pale, heath);
+  m.colorNode = look.colour; m.roughnessNode = float(0.92); m.aoNode = look.ao; m.normalNode = transformNormalToView(look.normal);
   m.outputNode = vec4(inMountainAir(sun as Node<'vec3'>, air), 1);
   return m;
 }

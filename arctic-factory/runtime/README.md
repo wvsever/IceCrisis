@@ -83,7 +83,8 @@ An ordinary build ignores the variable and holds none of it. Make CONTENT anew w
 
 The existing verified package loader already consumes the structure table and the
 authored `_afmask`, `_aftint` and UVs. The game adapter now accepts
-`structures: { lampExposure, castShadows }`. The first converts the authored
+`structures: { lampExposure, castShadows, glazingCondensation }`.
+The optional condensation value is a normalized artistic moisture-film control (0–1, default 0), applied to eligible land windows. It is not a humidity or dew-point simulation. The detailed path favours lower panes; the simple path uses an average film. The receipt includes the value only when supplied. The first converts the authored
 window luminance in cd/m² to the host game's light units; the second enables
 shadow casting only on the verified full and simplified structure materials, including instanced
 meshes. By default window emission is disabled; the existing distance-based

@@ -1,5 +1,5 @@
 /** What stands on the hills of a Norwegian stage, drawn from the list of the rules: red cabins with a flag, cairns with a red T, racks of drying cod, and rocks. All of it is made in code. The trees are in `trees.ts`. */
-import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from 'three';
 import { float, vec3 } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -60,7 +60,12 @@ export function norway({ road, ground, solid, hills }: Stage, wind: { readonly x
   // Rocks: old grey gneiss with snow on top.
   const stone = new MeshStandardNodeMaterial({ metalness: 0 }); Object.assign(stone, rockSurface(hills?.thawed ? { snow: float(0), rough: float(0.85), bands: float(0.45), deep: vec3(0.07, 0.07, 0.068), light: vec3(0.33, 0.326, 0.31) } : { snow: float(1), rough: float(0.75), bands: float(0.35), deep: vec3(0.05, 0.052, 0.055), light: vec3(0.22, 0.22, 0.215) }));
   const rocks = [3, 8, 15, 21].map((seed) => { const lie = (n: number, x: number, y: number, z: number, w: number, h: number) => ({ shape: boulder(seed * 5 + n, 0.11), at: new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromAxisAngle(UP, seed + n * 2), new Vector3(w, h, w * 0.9)) }), g = heap([lie(0, 0, 0.25, 0, 1, 1.05), lie(1, 0.75, 0.05, 0.3, 0.55, 0.6), lie(2, -0.45, 0, -0.7, 0.5, 0.5), lie(3, -0.3, -0.05, 0.8, 0.38, 0.4)]); g.computeBoundingBox(); const b = g.boundingBox!; return { g, wide: 1 / Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z), tall: 1 / b.max.y }; });
-  for (const b of of('rock')) { const { g, wide, tall } = rocks[b.n % rocks.length]!, m = still(new Mesh(g, stone)); m.position.set(b.x, lowest(b, b.r), b.z); m.scale.set(b.r * wide * 1.08, ROCK * b.r * tall, b.r * wide * 1.08); m.rotation.y = b.n * 2.4; root.add(m); }
+  // In lengths along the road, so that hundreds of them are a few objects, and those out of sight cost nothing.
+  const lengths = new Map<string, Body[]>(); for (const b of of('rock')) { const k = `${Math.floor(b.s / 160)} ${b.n % rocks.length}`, had = lengths.get(k); if (had) had.push(b); else lengths.set(k, [b]); }
+  for (const all of lengths.values()) {
+    const { g, wide, tall } = rocks[all[0]!.n % rocks.length]!, m = new InstancedMesh(g, stone, all.length); still(m);
+    all.forEach((b, n) => m.setMatrixAt(n, new Matrix4().compose(new Vector3(b.x, lowest(b, b.r), b.z), new Quaternion().setFromAxisAngle(UP, b.n * 2.4), new Vector3(b.r * wide * 1.08, ROCK * b.r * tall, b.r * wide * 1.08)))); m.computeBoundingSphere(); root.add(m);
+  }
 
   // Cairns as hikers build them, with the red T of the marked trails on the side of the road.
   const pile = mergeGeometries(Array.from({ length: 15 }, (_, n) => { const row = n < 6 ? 0 : n < 11 ? 1 : n < 14 ? 2 : 3, in2 = [6, 5, 3, 1][row]!, a = ((n * 6.2832) / in2) + row, r = [0.4, 0.27, 0.14, 0][row]!, size = [0.34, 0.3, 0.27, 0.25][row]!; return boulder(n + 2).scale(size, size * 0.8, size).rotateY(n).translate(Math.cos(a) * r, 0.12 + row * 0.36, Math.sin(a) * r); }))!, red = new MeshStandardMaterial({ color: 0xc01f16, roughness: 0.7 }), sign = mergeGeometries([new BoxGeometry(0.34, 0.09, 0.02).translate(0, 0.14, 0), new BoxGeometry(0.1, 0.34, 0.02)])!.translate(0, 0.72, 0.5);

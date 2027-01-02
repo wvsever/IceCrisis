@@ -1,5 +1,5 @@
 /** The stage as it is seen: light, sky, snow, the fjord around it, and what the car does to the snow. */
-import { DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, PointLight, Scene, SphereGeometry, Vector3, type PerspectiveCamera } from 'three';
+import { DirectionalLight, Group, HemisphereLight, MathUtils, type InstancedMesh, Mesh, PointLight, Scene, SphereGeometry, Vector3, type PerspectiveCamera } from 'three';
 import { length, mix, positionWorld, smoothstep, uniform } from 'three/tsl';
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import { finished, hazed } from '../../../../arctic-engine/client/finish.ts';
@@ -30,17 +30,18 @@ import { treeOf, Woods } from './trees.ts';
 import { bridges } from './bridges.ts';
 import { CarView, sticks } from './car.ts';
 import { SOFT } from '../sim/solid.ts';
-import { Geiranger } from './geiranger.ts';
+import { Geiranger, spray } from './geiranger.ts';
 import { landOf } from './land.ts';
 import type { Grid } from '../sim/survey.ts';
 import { norway } from './norway.ts';
-import { peaks } from './peaks.ts';
+import { ownAfar, peaks } from './peaks.ts';
 import { DUST, gravelRoad, Lakes, scrub } from './strynefjell.ts';
 import { Roadside } from './roadside.ts';
 import { lodge } from './lodge.ts';
 import { Sea } from './sea.ts';
 import { snowWalls } from './snow-walls.ts';
 import { village } from './village.ts';
+import { quays } from './quays.ts';
 import { TunnelView } from './tunnel.ts';
 import { Windsocks } from './windsock.ts';
 
@@ -92,7 +93,7 @@ export class World {
     this.sphere = new SkyAround(renderer, light, { night }); scene.environment = this.sphere.texture; scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;
     sun.castShadow = true; sun.shadow.mapSize.set(webgpu ? 4096 : 2048, webgpu ? 4096 : 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04; // The low sun sees the land from the side, so the map is as flat as that: then its points are not drawn out to steps on the ground. Hills need some more.
     const flat = Math.min(NEAR, NEAR * light.sun.y + 13); Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: flat, bottom: -flat, near: 1, far: 260 }); sun.shadow.camera.layers.enable(SHADE); /* With a layer of its own it does not take over those of the eye, and so it sees the plain shape of the car. */ scene.add(sun, sun.target, this.fill);
-    note('Ploughing the road…'); await breathe(); const land = landOf(stage, !!openLand || islands, !!openLand && islands); void land.ground.grid; await breathe();
+    note('Ploughing the road…'); await breathe(); const { around: all, own, line } = stage.hills ?? {}, plain = landOf(stage, !!openLand || islands, !!openLand && islands), land = all && own ? { ...plain, afar: ownAfar(own, all, light.sun, line) } : plain; void land.ground.grid; await breathe();
     const where = { still: light.sun, now: NOW.sun }; this.ground = new SnowGround(land, where); scene.add(this.ground.root); await breathe();
     const over = pictureOf(renderer); this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never, ...(stage.gravel ? { dust: DUST } : stage.hills?.thawed ? { dust: EARTH } : {}) }), over?.over ? (ahead) => over.reveals(ahead) : null); scene.add(this.powder.root); this.beside = new Roadside(stage); this.ghost.clear = 0; scene.add(this.beside.root, this.car.root, this.ghost.root); seeFar(camera);
     if (openLand) {
@@ -104,7 +105,7 @@ export class World {
       // Rock is dear, and the road runs for kilometres along its foot: only what is close by is drawn in full.
       note('Painting the mountains…'); await breathe(); this.weather(); this.shadow.follow(new Vector3(), light.sun, 130); const pieces = landIn(l.root), p = road.pointAt(stage.start); this.passing = new PassingPicture(renderer, pieces, scene, sun, this.fill, { size: debugged('far'), patient: new URLSearchParams(location.search).has('still') }); this.passing.whole(renderer, new Vector3(p.x, ground.height(p.x, p.z) + 2.5, p.z)); this.close = new NearLand(pieces, this.passing.worn); }
     }
-    if (stage.hills?.around) { note('Raising the mountains…'); await breathe(); { const { around: all, finer, islands: near, afar, line, thawed } = stage.hills, rim = ({ x, z, width, height, step }: Grid) => ({ x, z, w: (width - 1) * step, h: (height - 1) * step }); if (near) { const as = { air: 0.095, thawed: { top: COAST, at: thawed! } }; scene.add(peaks(all, [rim(near)], light.sun, as), peaks(near, [stage.land], light.sun, as)); } else { const thin = finer ? { air: 0.045, bare: 0.62 } : {}; scene.add(peaks(all, [stage.land, ...(finer ? [{ x: finer.x, z: finer.z, w: (finer.width - 1) * finer.step, h: (finer.height - 1) * finer.step }] : [])], light.sun, { line: afar && line, thawed: thawed && { top: 540, at: thawed }, ...thin })); if (finer) scene.add(peaks(finer, [], light.sun, { ...thin, bare: 0.95 })); } } if (stage.hills.afar) { this.afar = new Geiranger(stage, light.sun, this.lamps); scene.add(this.afar.root); } if (stage.hills.river) { this.fall = new Waterfall(stage); scene.add(this.fall.root); } }
+    if (stage.hills?.around) { note('Raising the mountains…'); await breathe(); { const { around: all, finer, islands: near, beyond, own, afar, line, thawed } = stage.hills, rim = ({ x, z, width, height, step }: Grid) => ({ x, z, w: (width - 1) * step, h: (height - 1) * step }); if (near) { const as = { air: 0.095, thawed: { top: COAST, at: thawed! } }; scene.add(peaks(all, [rim(near)], light.sun, as), peaks(near, [stage.land], light.sun, as)); } else { const thin = finer && !beyond ? { air: 0.045, bare: 0.62 } : {}, edge = own && ([900, 3000] as const); scene.add(peaks(all, [stage.land, ...(finer ? [{ x: finer.x, z: finer.z, w: (finer.width - 1) * finer.step, h: (finer.height - 1) * finer.step }] : [])], light.sun, { line: afar && line, joint: stage.hills.joint, thawed: thawed && { top: 540, at: thawed }, near: edge, ...thin })); if (finer) scene.add(peaks(finer, [], light.sun, beyond ? { line: afar && line, among: all, near: edge, ...(afar ? { wet: spray(afar.falls) } : {}) } : { ...thin, bare: 0.95 })); /* They go in under the edge of those around, so no gap shows. */ if (beyond) scene.add(peaks(beyond, [{ x: all.x + beyond.step, z: all.z + beyond.step, w: (all.width - 1) * all.step - 2 * beyond.step, h: (all.height - 1) * all.step - 2 * beyond.step }], light.sun, { line: afar && line, air: 0.065, reach: 13_000 })); } } if (stage.hills.afar) { this.afar = new Geiranger(stage, light.sun, this.lamps); scene.add(this.afar.root); } if (stage.hills.river) { this.fall = new Waterfall(stage); scene.add(this.fall.root); } }
     else if (!openLand || islands) { const all = new Group(), wide = islands ? 6.4 : 3.4; /* Drawn larger they stand as much further off, and the haze of their own size would hide them. */ all.add(mountains({ sun: light.sun, air: 1.6 / wide, ...(islands ? { open: Math.PI, ends: [1.15, 1.9] as const } : {}) })); all.scale.set(wide, 3.4 * (stage.hills?.peaks ?? 1), wide); scene.add(all); }
     if (stage.gravel) { scene.add(gravelRoad(stage)); } else if (stage.paved) scene.add(bridges(stage, openLand ? SHADE : null, this.lamps));
     if (stage.hills?.thawed) { this.low = scrub(stage); scene.add(this.low); }
@@ -118,7 +119,7 @@ export class World {
     if (stage.sea) { note('Letting the sea in…'); await breathe(); this.sea = new Sea(renderer, stage, !!openLand || !!stage.hills?.islands, this.lamps); scene.add(this.sea.root); }
     if (stage.wind) { this.socks = new Windsocks(stage, stage.wind); scene.add(this.socks.root); }
     if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, stage.wind ?? WIND, this.lamps)); const trees = stage.solid.all.filter((b) => b.kind === 'tree').map((b) => treeOf(stage.id, b, stage.ground.height(b.x, b.z))); if (trees.length) { this.woods = new Woods(trees, stage.wind ?? WIND, light.colour.map((v) => v * light.strength) as unknown as Rgb, { sun: light.sun, sky: light.high, across: NEAR, along: flat / light.sun.y, height: (x, z) => stage.ground.height(x, z) }, stage.hills.thawed ? 0.12 : undefined); scene.add(this.woods.root); } }
-    if (stage.hills?.found) { note('Building the houses…'); await breathe(); scene.add(village(stage, this.lamps)); }
+    if (stage.hills?.found) { note('Building the houses…'); await breathe(); scene.add(village(stage, this.lamps)); if (stage.hills.found.quays.length) scene.add(quays(stage, this.lamps)); }
     this.weather();
   }
   private weather() {
@@ -179,9 +180,9 @@ export class World {
   }
   /** `tall`: points of the picture from top to bottom. */
   update(time: number, seconds: number, camera: PerspectiveCamera, focus: Vector3, tall: number) {
-    this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.fall?.update(time, seconds, camera.position, this.powder); this.afar?.update(time); this.lakes?.update(time); this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position, this.run); this.socks?.update(this.run, time, camera.position); const { wind } = this.stage; this.woods?.update(time, camera.position, wind ? Math.min(1, windAt(wind, focus.x, focus.z, this.stage.road.locate(focus.x, focus.z).s, this.run) / 20) : BREEZE, focus); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
+    this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.fall?.update(time, seconds, camera.position, this.powder); this.afar?.update(time); this.lakes?.update(time); /* A bush half a metre high is no point of the picture any more. */ for (const o of this.low?.children ?? []) { const { center, radius } = (o as InstancedMesh).boundingSphere!; o.visible = center.distanceTo(camera.position) - radius < 700; } this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position, this.run); this.socks?.update(this.run, time, camera.position); const { wind } = this.stage; this.woods?.update(time, camera.position, wind ? Math.min(1, windAt(wind, focus.x, focus.z, this.stage.road.locate(focus.x, focus.z).s, this.run) / 20) : BREEZE, focus); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
   }
   /** How much the lamps are needed. */ get dark() { return Math.max(this.lamps, 0.4 * (this.tunnel?.car.roofed ?? 0)); }
   /** `shown` false: the snow goes on, without a picture. */
-  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.lakes?.reflect(renderer, this.scene, camera, this.sun, [this.powder.root, this.ghost.root, ...(this.low ? [this.low] : [])]); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.lakes?.reflect(renderer, this.scene, camera, this.sun, [this.powder.root, this.ghost.root, ...(this.low ? [this.low] : [])]); this.sea?.reflect(renderer, this.scene, camera, this.sun, [this.powder.root, this.ghost.root]); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
 }

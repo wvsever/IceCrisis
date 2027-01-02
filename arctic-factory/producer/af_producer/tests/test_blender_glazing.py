@@ -14,7 +14,7 @@ except ImportError:
 
 if bpy is not None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from af_producer.blender_scene_materials import Nodes, backed_glazing, glazing_edge_coverage, lamp_group, LAMPS, srgb_to_linear
+    from af_producer.blender_scene_materials import Nodes, backed_glazing, glazing_edge_coverage, glazing_condensation_coverage, lamp_group, LAMPS, srgb_to_linear
 
 
 @unittest.skipIf(bpy is None, "requires Blender's embedded Python")
@@ -42,6 +42,21 @@ class BackedGlazing(unittest.TestCase):
         values = [coverage(i / 1000, 1) for i in range(100)]
         self.assertTrue(all(0 <= b <= a <= 0.45 for a, b in zip(values, values[1:])))
 
+    def test_condensation_numeric_contract(self):
+        class ScalarNodes:
+            def math(self, operation, a, b):
+                return {"MAXIMUM": max, "MINIMUM": min, "SUBTRACT": lambda x, y: x - y}[operation](a, b)
+
+            def add(self, a, b): return a + b
+            def mul(self, a, b): return a * b
+
+        n = ScalarNodes()
+        self.assertEqual(glazing_condensation_coverage(n, 0, 1, 1, 1, 0), 0)
+        self.assertEqual(glazing_condensation_coverage(n, 1, 0, 1, 1, 0), 0)
+        self.assertEqual(glazing_condensation_coverage(n, 1, 1, 1, 1, 1), 0)
+        self.assertAlmostEqual(glazing_condensation_coverage(n, 1, 1, 1, 1, 0), 0.18)
+        self.assertLess(glazing_condensation_coverage(n, 1, 1, 0, 1, 0), 0.18)
+
     def test_shader_links_optics_backing_and_emission(self):
         material = bpy.data.materials.new("test-backed-glazing")
         material.use_nodes = True
@@ -51,7 +66,7 @@ class BackedGlazing(unittest.TestCase):
             mask = n.attribute("AFMASK")[0]
             encoded, wear = n.attribute("AFTINT")
             paint = srgb_to_linear(n, encoded)
-            bsdf = backed_glazing(n, mask, encoded, paint, wear).node
+            bsdf = backed_glazing(n, mask, encoded, paint, wear, condensation=0.6).node
             self.assertEqual(bsdf.type, "BSDF_PRINCIPLED")
             for name in ("Base Color", "Roughness", "IOR", "Emission Color", "Emission Strength"):
                 self.assertTrue(bsdf.inputs[name].is_linked, name)
