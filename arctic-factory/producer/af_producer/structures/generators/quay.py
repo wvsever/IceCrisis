@@ -196,14 +196,13 @@ def _keep_on(k, first, X, Z):
 
 
 def _goods(k, p, yaw, what="crates"):
-    """A part of AF-PROP-001 that stands on the deck."""
+    """A part of AF-PROP-001 made in Python that stands on the deck."""
     from .. import props                                                # late, because the quay is a part of the same asset
     with k.at(p, yaw):
-        {"container-red": props.container_red, "container-blue": props.container_blue, "container-white": props.container_white, "container-stack": props.container_stack,
-         "crates": props.crates_pile, "boat": props.boat_ashore, "drying-rack": props.drying_rack, "fuel-tanks": props.fuel_tanks_small, "flagpole": props.flagpole}[what](k)
+        {"crates": props.crates_pile, "boat": props.boat_ashore, "drying-rack": props.drying_rack, "flagpole": props.flagpole}[what](k)
 
 
-GOODS = ("container-red", "container-blue", "container-white", "container-stack", "crates", "boat", "drying-rack", "fuel-tanks", "flagpole")
+GOODS = ("crates", "boat", "drying-rack", "flagpole")                   # what is a definition itself goes on a quay as `type: structure`
 FLUSH = {"hatch": fit.hatch, "channel": fit.channel}
 # type: (drawn with a key of its chance, drawing, levels of detail at which it is drawn, what is drawn last, close by only)
 STANDING = {

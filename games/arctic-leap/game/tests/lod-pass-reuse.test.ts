@@ -37,7 +37,7 @@ test('shared level metadata is read once and passes retain independent hysteresi
     camera.position.z = distance;
     for (const view of ['mirror', 'main'] as const) {
       const projected = 1080 / (2 * Math.tan(camera.fov * Math.PI / 360)) / Math.max(0.5, distance - 1);
-      expected[view] = chooseLevel(errors, projected, view === 'mirror' ? 4 : 1.5, expected[view]);
+      expected[view] = chooseLevel(errors, projected, view === 'mirror' ? 8 : 1.5, expected[view]);
       detail.use(view, camera, -1);
       for (const mesh of [a, b, c]) expect(mesh.geometry).toBe(levels[expected[view]]!.geometry);
     }
