@@ -251,6 +251,22 @@ def _in_channel(item: dict[str, Any], table: list[list[float]], half: float) -> 
     return [f"{item['id']}: reaches {half - gap:.1f} m into the clear channel"] if gap < half else []
 
 
+# These fixed DEV photography poses intentionally sit below normal eye height.
+# Only the named cameras in their own scene receive the reduced limits.
+LOW_REVIEW_CAMERAS = {
+    ("AF-LANDSCAPE-006", "office-parking-driver"): (1.0, 1.0),
+    ("AF-LANDSCAPE-006", "office-parking-detail"): (0.45, 0.45),
+    ("AF-LANDSCAPE-007", "road-driver"): (1.0, 1.0),
+    ("AF-LANDSCAPE-007", "road-detail"): (0.45, 0.45),
+}
+
+
+def camera_clearance_limits(scene_id: str, camera: dict[str, Any]) -> tuple[float, float]:
+    above, nearest = LOW_REVIEW_CAMERAS.get(
+        (scene_id, camera["id"]), (CAMERA_ABOVE_GROUND, CAMERA_CLEARANCE))
+    return above, max(nearest, 2 * camera["near"])
+
+
 def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) -> dict[str, Any]:
     """Raise ContractError listing every violation, or return the measured clearances."""
     surfaces, problems, report = scene_surfaces(scene, built), [], {"cameras": {}}
@@ -261,9 +277,10 @@ def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) 
         nearest = min(surface.distance(p, 50.0) for surface in surfaces.values())
         report["cameras"][camera["id"]] = {"aboveWaterMetres": round(p[1], 2), "aboveGroundMetres": round(p[1] - ground, 2),
                                            "nearestSurfaceMetres": round(nearest, 2)}
-        if p[1] - ground < CAMERA_ABOVE_GROUND:
+        above_limit, nearest_limit = camera_clearance_limits(layout["sceneId"], camera)
+        if p[1] - ground < above_limit:
             problems.append(f"{camera['id']}: is {p[1] - ground:.2f} m above the surface at its position")
-        if nearest < max(CAMERA_CLEARANCE, 2 * camera["near"]):
+        if nearest < nearest_limit:
             problems.append(f"{camera['id']}: a surface is only {nearest:.2f} m away")
     structures = _structures(scene, built)
     fill = [item["world"].reshape(-1, 3, 3) for item in structures if item["part"].startswith("ground_")]
