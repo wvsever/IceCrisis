@@ -59,6 +59,8 @@ export interface GameState {
   outcome: Outcome | null;
   bear: Bear;
   energy: number;
+  /** How much faster than usual the water takes energy; left out when it does not. */
+  cold?: number;
   caught: boolean[];
   score: Score;
   /** Events of the latest tick only. */
@@ -67,7 +69,10 @@ export interface GameState {
 
 export const timeOf = (state: GameState) => state.tick * DT;
 
-export function createGame(course: Course): GameState {
+/** What a later crossing of a journey begins with. */
+export interface Beginning { readonly streak?: number; readonly cold?: number }
+
+export function createGame(course: Course, { streak = 0, cold }: Beginning = {}): GameState {
   const first = course.floes[0]!, pose = floePose(first, 0);
   const position = { x: pose.x, y: floeTop(first), z: pose.z };
   return {
@@ -78,8 +83,9 @@ export function createGame(course: Course): GameState {
       charge: -1, chargeLocked: false, catchTime: 0, catchCooldown: 0, climb: { time: 0, from: { x: 0, z: 0 }, to: { x: 0, z: 0 } },
     },
     energy: RECOVERY.energy,
+    ...(cold === undefined ? {} : { cold }),
     caught: course.fish.map(() => false),
-    score: createScore(position.z),
+    score: { ...createScore(position.z), streak },
     events: [],
   };
 }
@@ -205,7 +211,7 @@ export function stepGame(course: Course, state: GameState, controls: Controls): 
   }
   updateCatch(course, state, controls, before, yawBefore, t);
 
-  if (bear.mode === 'swim') state.energy = Math.max(0, state.energy - DT);
+  if (bear.mode === 'swim') state.energy = Math.max(0, state.energy - DT * (state.cold ?? 1));
   else if (bear.mode === 'ice') state.energy = Math.min(RECOVERY.energy, state.energy + RECOVERY.regain * DT);
   state.tick++;
 
