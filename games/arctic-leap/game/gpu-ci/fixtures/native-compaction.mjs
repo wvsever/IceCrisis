@@ -1,6 +1,6 @@
 import { Frustum, Matrix4, PerspectiveCamera, Sphere, Vector3 } from 'three';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
-import { NativeCompaction } from '../../src/rendering/native-compaction.ts';
+import { NativeCompaction } from '../../../../../arctic-engine/gpu/compute/native-compaction.ts';
 import { NativeParticleDraw } from '../../../../../arctic-engine/effects/native-particle-draw.ts';
 import { NativePackLod } from '../../src/rendering/native-pack-lod.ts';
 import { PACK_FAR, PACK_FAR_EXIT, packGeometry } from '../../src/rendering/pack-ice.ts';

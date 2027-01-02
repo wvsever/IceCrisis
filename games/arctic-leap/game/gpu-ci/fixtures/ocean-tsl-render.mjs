@@ -1,9 +1,9 @@
 import { Mesh, PerspectiveCamera, PlaneGeometry, Scene } from 'three';
 import { RenderTarget } from 'three/webgpu';
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
-import { createTslSpectralOcean, SPECTRAL_TSL_RESERVED_BYTES } from '../../src/rendering/ocean-tsl-fft.ts';
+import { createTslSpectralOcean, SPECTRAL_TSL_RESERVED_BYTES } from '../../../../../arctic-engine/water/ocean-tsl-fft.ts';
 import { createOceanWaveMaterial } from '../../src/rendering/ocean-wave-material.ts';
-import { createOceanSpectrum, referenceOceanSample, SEA_STATES, SPECTRAL_GRID as N, SPECTRAL_PATCH_METRES } from '../../src/rendering/ocean-spectrum.ts';
+import { createOceanSpectrum, referenceOceanSample, SEA_STATES, SPECTRAL_GRID as N, SPECTRAL_PATCH_METRES } from '../../../../../arctic-engine/water/ocean-spectrum.ts';
 import { referenceSurfaceTexel } from '../../src/rendering/ocean-surface-map.ts';
 import { DAYLIGHT, AURORA } from '../../src/rendering/light.ts';
 

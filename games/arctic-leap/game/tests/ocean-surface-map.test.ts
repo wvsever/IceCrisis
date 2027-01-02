@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { SPECTRAL_GRID as N, SPECTRAL_PATCH_METRES } from '../src/rendering/ocean-spectrum';
+import { SPECTRAL_GRID as N, SPECTRAL_PATCH_METRES } from '../../../../arctic-engine/water/ocean-spectrum.ts';
 import { referenceSurfaceTexel } from '../src/rendering/ocean-surface-map';
 
 test('a constant height produces an upright normal and preserves signed displacement', () => {
