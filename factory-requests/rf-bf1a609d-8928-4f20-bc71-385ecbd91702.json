@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-bf1a609d-8928-4f20-bc71-385ecbd91702",
+  "sessionId": "afr08-wind-matched-20270102",
+  "operation": "landscape.capture",
+  "baseCommit": "ef01bab768e6a75b3675944d8c77b4df9be9009f",
+  "createdAt": "2027-01-02T07:54:00Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-001",
+    "camera": "fjord-waterline",
+    "lighting": "clear-daylight",
+    "backend": "webgpu"
+  }
+}
