@@ -54,9 +54,9 @@ export function lump(seed: number, tall = false) {
   }
   g.translate(-(low.x + high.x) / 2, -(low.y + high.y) / 2, -(low.z + high.z) / 2); g.scale(1 / (high.x - low.x), 1 / (high.y - low.y), 1 / (high.z - low.z)); return creased(g, 0.4);
 }
-/** Made once: the pieces of all hummocks are these, turned and stretched. */
+/** Made once: the pieces of all hummocks are these, turned and stretched. Slabs with four or six corners: those with five look like stars from above. */
 let kinds: { sails: Shape[]; slabs: Shape[]; lumps: Shape[] } | null = null;
-const shapes = () => kinds ??= { sails: [31, 32, 33].map((n) => shape(lump(n, true))), slabs: [1, 2, 3, 4, 5, 6].map((n) => shape(lump(n))), lumps: [3, 8, 14].map((n) => shape(chunk(n, 1))) };
+const shapes = () => kinds ??= { sails: [32, 30, 35].map((n) => shape(slab(n))), slabs: [1, 2, 12, 4, 14, 16].map((n) => shape(slab(n))), lumps: [3, 8, 14].map((n) => shape(chunk(n, 1))) };
 
 /** The way the wind blows, as in the ripples of the snow. */
 const WIND = Math.atan2(0.558, 0.83);
@@ -95,7 +95,8 @@ export function hummockGeometry({ x: px, z: pz, r }: Rock): BufferGeometry {
     }
     pieces.push({ shape, at, back: at.clone().invert(), reach: Math.hypot(size.x, size.y, size.z) * 0.5, mid, box });
   };
-  const thick = (n: number) => 0.37 + 0.38 * own(n, 7), pick = <T,>(list: readonly T[], n: number) => list[Math.floor(own(n, 8) * list.length)]!;
+  // The pieces come from one floe, so they are about as thick as each other.
+  const floe = 0.24 + 0.1 * own(0, 7), thick = (n: number) => floe * (0.85 + 0.35 * own(n, 7)), pick = <T,>(list: readonly T[], n: number) => list[Math.floor(own(n, 8) * list.length)]!;
   // The slabs that were pushed up highest stand on edge, one behind the other and all much the same way, as the pressure came from one side.
   const sails = 2 + Math.floor(own(0, 9) * 2);
   for (let n = 0; n < sails; n++) {
@@ -105,7 +106,7 @@ export function hummockGeometry({ x: px, z: pz, r }: Rock): BufferGeometry {
     lay(pick(edges, n), Math.cos(ridge) * along - Math.sin(ridge) * across + Math.cos(way) * foot, Math.sin(ridge) * along + Math.cos(ridge) * across + Math.sin(way) * foot, tall * 0.26, way, tilt, spin, new Vector3(tall, thick(n) * 1.4, (first ? 1.5 : 1.1) + 0.6 * own(n, 16)), true);
   }
   // Others slid up and lie against them, in two storeys all around: the lower ones flatter and wider.
-  for (const [many, from, out, up, steep, size] of [[8, 20, 0.6, 0.12, 0.15, 1.7], [5, 30, 0.42, 0.16, 0.5, 1.5]] as const) for (let n = 0; n < many; n++) {
+  for (const [many, from, out, up, steep, size] of [[9, 20, 0.62, 0.14, 0.3, 1.5], [7, 30, 0.42, 0.34, 0.55, 1.35], [4, 120, 0.22, 0.62, 0.7, 1.15]] as const) for (let n = 0; n < many; n++) {
     const k = n + from, a = ridge + ((n + (own(k, 18) - 0.5) * 0.8) / many) * Math.PI * 2, d = r * (out + 0.16 * (own(k, 19) - 0.5));
     lay(pick(slabs, k), Math.cos(a) * d, Math.sin(a) * d, up * (0.4 + own(k, 20)), a + (own(k, 21) - 0.5) * 1.2, steep + 0.6 * own(k, 22) ** 1.4, own(k, 23) * 6.3, new Vector3(size * (0.45 + 0.85 * own(k, 24) ** 1.5), thick(k) * (0.9 + 0.8 * own(k, 24)), size * (0.45 + 0.5 * own(k, 25))), true);
   }
