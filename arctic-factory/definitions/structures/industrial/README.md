@@ -54,7 +54,27 @@ Harbour quays are made by the generator [`quay`](../../../producer/af_producer/s
 | `fishing-quay.yaml` | A low quay of sheet piles for fishing boats; `days-catch.yaml` is its group of fish tubs |
 | `supply-quay.yaml` | 60 m with two cranes, containers and heavy fenders |
 | `settlement-quay.yaml`, `settlement-quays.yaml` | A short quay of a settlement, and six drawn by chance |
+| `village-wharf.yaml`, `village-wharves.yaml` | Timber wharves with boathouses, two named and eight drawn by chance |
+| `old-stone-quay.yaml`, `marina-pier.yaml`, `fuel-quay.yaml`, `timber-port.yaml` | Quays with a T- or L-shaped head, of stone, on open piles, of sheet piles and with a timber front |
+| `container-terminal.yaml`, `cargo-quays.yaml` | Gantry cranes, containers and a warehouse, two named and six drawn by chance |
 | `harbour-collection.yaml` | All quays and bridges of AF-HARBOUR-001 |
+
+**Shape.** `face` is concrete, sheet-pile, stone, timber or piled (an open deck on piles). `head: {width, length, offset}` adds a piece across the sea end, for a T or an L; its long sides are the hosts `head-port` and `head-starboard`, and what stands on it takes its place from the middle of the quay like everything else. `kerbs: none` leaves the kerbs out.
+
+**Colour.** Slots `walls`, `piles`, `deck`, `cope` and `kerb`, each with any surface: a deck of planks, stone or asphalt. `stripes` has the two colours beside a ladder, `markings: {edge, bays, paint}` the lines on the deck.
+
+**What stands on it**, from [`components/shoreside.py`](../../../producer/af_producer/structures/components/shoreside.py), each with its own colours:
+
+| Component | Shape |
+| --- | --- |
+| `shed` | width, length, height; `cladding` boards, sheet, brick, stone, plaster or timber; `roof: {form, pitch, cover, paint, overhang}` with form flat, mono, gable, gambrel or barrel; `door: {kind, side, count, width, paint}`; windows, trim, gable_paint, sign |
+| `gantry-crane`, `derrick` | span, height, reach, raised boom; lattice or round mast, slew, luff |
+| `beacon` | round, square, octagon or lattice, in `bands` of any colours |
+| `containers` | rows, tiers, feet, and a list of colours that they take in turn |
+| `lamp`, `flag` | six styles of lamp; flags and banners in bands |
+| `tank`, `cable-reel`, `lumber` | lying or standing, sawn or logs, wrapped or not |
+
+A new one is a function with `@item` in that file, and nothing else.
 
 What hangs on a wall has a `host` (port, starboard, or sea for the end) and takes only the place along it: z, or x at the sea end. What stands on the deck has no host and takes x and z from the middle; the generator puts it on the deck and clears the snow round it. `goods` puts a Python object of AF-PROP-001 on the quay (crates, boat, drying rack, flagpole); containers, tanks and whatever else is a definition go there as `type: structure`, with y at the height of the deck, and you place them clear of the kerbs yourself. A definition is refused when fittings overlap, block a ladder or stand off the deck, and a drawn variant that does not fit is drawn again.
 

@@ -1,0 +1,46 @@
+# Cargo quays with other cranes, containers and sheds each time.
+schemaVersion: 1
+id: cargo-quays
+extends: container-terminal
+title: Cargo quay
+changes:
+  remove: [stack-b, ladders]
+  set:
+    warehouse: {position: [-5, 0, 15]}
+    stack-a: {position: [-5, 0, -20]}
+    stack-c: {position: [-5, 0, -10]}
+    lights: {position: [8.5, 0, -24], repeat: {count: 2, step: [0, 0, 46]}}
+    fenders: {position: [0, 0, -24], repeat: {count: 7, step: [0, 0, 8]}}
+    bollards: {position: [0, 0, -25], repeat: {count: 5, step: [0, 0, 12.5]}}
+parameters: {length: 56, width: 20}
+variants:
+  count: 6
+  seed: 5
+  fields:
+    parameters.width: {min: 19, max: 25, step: 1}
+    parameters.deck: {min: 2.4, max: 3.6, step: 0.2}
+    parameters.face: {choices: [concrete, sheet-pile, piled]}
+    parameters.stripes: {choices: [[yellow, black], [red, white], [blue, white]]}
+    parameters.snow.depth: {min: 0.2, max: 1, step: 0.2}
+    look: {palette: weathered-looks}
+    materials.deck.tint: {choices: [[0.6, 0.6, 0.61], [0.78, 0.76, 0.72], [0.45, 0.45, 0.47]]}
+    components.crane.position.2: {choices: [-12, -4, 4]}
+    components.crane.span: {min: 7, max: 10, step: 1}
+    components.crane.height: {min: 10, max: 19, step: 1}
+    components.crane.reach: {min: 8, max: 18, step: 1}
+    components.crane.boom: {choices: [0, 0, 45, 70]}
+    components.crane.paint: {choices: [blue, red, yellow, green, orange, white]}
+    components.stack-a.rows: {min: 2, max: 3, step: 1}
+    components.stack-a.tiers: {min: 1, max: 3, step: 1}
+    components.stack-a.colours: {choices: [[red, blue, white], [orange, navy, grey, teal], [green, yellow, red], [white, grey]]}
+    components.stack-c.feet: {choices: [20, 10]}
+    components.stack-c.tiers: {min: 1, max: 3, step: 1}
+    components.stack-c.colours: {choices: [[red, orange, white], [navy, teal], [yellow, blue, green], [grey, red]]}
+    components.warehouse.length: {min: 12, max: 24, step: 2}
+    components.warehouse.height: {min: 4.5, max: 7.5, step: 0.5}
+    components.warehouse.width: {min: 8, max: 9.6, step: 0.4}
+    components.warehouse.cladding: {choices: [sheet, brick, plaster, boards]}
+    components.warehouse.paint: {choices: [[0.55, 0.6, 0.64], [0.86, 0.72, 0.64], sand, red, teal]}
+    components.warehouse.roof.form: {choices: [gable, flat, barrel, mono]}
+    components.warehouse.roof.pitch: {choices: [6, 12, 20]}
+    components.warehouse.door.paint: {choices: [orange, blue, white, green]}
