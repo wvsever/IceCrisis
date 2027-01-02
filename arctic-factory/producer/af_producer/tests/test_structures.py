@@ -175,6 +175,44 @@ class OfficeTest(unittest.TestCase):
         self.assertGreater(float(hq.drive.snow_distance(0, -15)), 0)
         self.assertGreater(float(hq.drive.outside(hq.half - hq.door.recess, hq.drive.z)), 0)
 
+    def test_retaining_snow_cap_has_supported_continuous_crown(self):
+        from af_producer.structures.components.access import retaining_snow_profile, RETAINING_WALL_WIDTH
+        drive = landmark.headquarters().drive
+        top = .10
+        for detail in (0, 1):
+            for way in (-1, 1):
+                with self.subTest(detail=detail, side=way):
+                    k = Kit(11, detail, "retaining-snow")
+                    s = np.unique(np.r_[np.linspace(0, drive.long, (44, 14)[detail]), drive.straight])
+                    if way > 0:
+                        s = s[s > drive.bay[2] - drive.bay[0] - .2]
+                    g = retaining_snow_profile(k, drive, s, way * drive.half, way, top)
+                    profile = g[::-way]  # inner lip -> crown -> outer lip
+                    self.assertTrue(np.all(np.isfinite(g)))
+                    np.testing.assert_allclose(profile[0, :, 1], top - .025)
+                    np.testing.assert_allclose(profile[-1, :, 1], top - .11)
+                    # Verify every transverse row on the wall's nominal width.
+                    # At both ends it still covers the coping, not a zero-height
+                    # taper buried in it.
+                    for row in profile[1:-1]:
+                        ix = int(np.argmin(np.abs(s - drive.straight)))
+                        x, z = drive.at(s[ix], way * drive.half)
+                        offset = np.hypot(row[ix, 0] - x, row[ix, 2] - z)
+                        if offset <= RETAINING_WALL_WIDTH + 1e-6:
+                            self.assertTrue(np.all(row[:, 1] > top))
+                    x, z = drive.at(s, way * drive.half)
+                    np.testing.assert_allclose(profile[1, :, 0], x)
+                    np.testing.assert_allclose(profile[1, :, 2], z)
+                    x, z = drive.at(s, way * (drive.half + .38))
+                    np.testing.assert_allclose(profile[-2, :, 0], x)
+                    np.testing.assert_allclose(profile[-2, :, 2], z)
+                    # Exercise actual triangulation and upward top winding.
+                    k.grid(g[1:-1], "snow", (1, 1, 1), .1, crease=80)
+                    self.assertTrue(k.chunks)
+                    tri = k.chunks[0][0][k.chunks[0][6]]
+                    normals = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+                    self.assertTrue(np.all(normals[:, 1] > 0))
+
     def test_garage_plinth_snow_distance_covers_contiguous_excavation(self):
         hq = landmark.headquarters()
         drive = hq.drive
