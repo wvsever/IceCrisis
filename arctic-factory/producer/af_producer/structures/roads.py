@@ -80,12 +80,12 @@ def _railing(k, line, height=1.15):
         k.beam(p - (0, .1, 0), p + (0, height, 0), .07, .11, "painted-steel", RAIL, .45)
 
 
-def _deck(k, line, half):
-    """What both bridges carry: kerbs, railings and the road."""
+def _deck(k, line, half, railing=_railing, road=None, tint=CONCRETE):
+    """What the bridges carry: kerbs, railings and the road. `railing` and `road` draw other ones."""
     for s in (-1, 1):
-        _sweep(k, line, np.array([(-.2, .2), (.2, .2), (.2, -.02), (-.2, -.02)]) + (s * (half - .2), 0), "concrete", CONCRETE, .35)
-        _railing(k, _offset(line, s * (half - .2), .2))
-    _carriageway(k, line, half - .42)
+        _sweep(k, line, np.array([(-.2, .2), (.2, .2), (.2, -.02), (-.2, -.02)]) + (s * (half - .2), 0), "concrete", tint, .35)
+        railing(k, _offset(line, s * (half - .2), .2))
+    (road or _carriageway)(k, line, half - .42)
 
 
 def _high(k, line, half):
@@ -115,25 +115,30 @@ def high_bridge(k, length=258.2, crest=28.6, width=7.6):
     _high(k, line, half)
 
 
-def _low(k, line, half):
-    """Concrete beams along a line on pairs of round columns, about 22 m apart."""
-    width = 2 * half; s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]); n = max(1, int(round(s[-1] / 22))); bay = s[-1] / n
-    near = np.abs(s / bay - np.round(s / bay)) * 2; deep = bay * (.045 + .022 * (1 - np.clip(near * 2, 0, 1)))
+def _columns(k, top, sea, width, tint=CONCRETE):
+    """Pair of round columns under a cross beam. Y = 0 is the road, `top` the soffit of the beams and `sea` the level of the water."""
+    k.box((0, top - .55, 0), (.9, 1.1, width * .62), "concrete", tint, .55)
+    for z in (-1, 1):
+        k.cylinder((0, sea - 9, z * width * .31), (0, top, z * width * .31), .55, "concrete", tint, .6, _lod(k, 20, 10, 6))
+
+
+def _low(k, line, half, span=22, girder=1.0, pier=_columns, foot=None, tint=CONCRETE, **deck):
+    """Concrete beams along a line on piers about `span` apart. `girder` scales the depth of the beams, and the end walls reach down to `foot`."""
+    width = 2 * half; s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]); n = max(1, int(round(s[-1] / span))); bay = s[-1] / n
+    near = np.abs(s / bay - np.round(s / bay)) * 2; deep = bay * (.045 + .022 * (1 - np.clip(near * 2, 0, 1))) * girder
     one = np.ones_like(deep); col = lambda a, y: np.stack([a * one, y * one], -1)
-    _sweep(k, line, [(-half, 0), (half, 0), (half, -.3), (-half, -.3)], "concrete", CONCRETE, .45)
+    _sweep(k, line, [(-half, 0), (half, 0), (half, -.3), (-half, -.3)], "concrete", tint, .45)
     for z in (-.55, .55):
-        b = half * .24; _sweep(k, line, np.stack([col(z * half * 1.1 - b, -.28), col(z * half * 1.1 + b, -.28), col(z * half * 1.1 + b * .85, -.28 - deep), col(z * half * 1.1 - b * .85, -.28 - deep)], 1), "concrete", CONCRETE, .5)
+        b = half * .24; _sweep(k, line, np.stack([col(z * half * 1.1 - b, -.28), col(z * half * 1.1 + b, -.28), col(z * half * 1.1 + b * .85, -.28 - deep), col(z * half * 1.1 - b * .85, -.28 - deep)], 1), "concrete", tint, .5)
     side = _across(line)
     for i in range(n + 1):
-        j = i * (len(line) - 1) // n; x, y, z0 = line[j]; top = -.28 - bay * .067 + .02
+        j = i * (len(line) - 1) // n; x, y, z0 = line[j]; top = -.28 - bay * .067 * girder + .02
         with k.at((x, y, z0), yaw=np.degrees(np.arctan2(side[j][0], side[j][2]))):
             if 0 < i < n:
-                k.box((0, top - .55, 0), (.9, 1.1, width * .62), "concrete", CONCRETE, .55)
-                for z in (-1, 1):
-                    k.cylinder((0, -9 - y, z * width * .31), (0, top, z * width * .31), .55, "concrete", CONCRETE, .6, _lod(k, 20, 10, 6))
+                pier(k, top, -y, width, tint)
             else:
-                k.box((.9 if i == 0 else -.9, -2.4, 0), (1.9, 4.4, width * .97), "concrete", CONCRETE, .55)
-    _deck(k, line, half)
+                low = -4.6 if foot is None else foot - y; k.box((.9 if i == 0 else -.9, round((low - .2) / 2, 9), 0), (1.9, round(-.2 - low, 9), width * .97), "concrete", tint, .55)
+    _deck(k, line, half, tint=tint, **deck)
 
 
 @family("Low sea bridge", (*ROAD, "boating"), kind="water", snow=.35, length=(20.0, 160.0), height=(3.0, 15.0), width=(5.0, 12.0))
