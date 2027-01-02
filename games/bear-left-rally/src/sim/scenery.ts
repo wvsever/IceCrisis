@@ -13,13 +13,14 @@ export const RACK = { half: 4, deep: 1.3, high: 3.2 } as const;
 const some = (i: number, j: number, salt: number) => { let h = Math.imul(i + 4001, 374761393) ^ Math.imul(j + 9001, 668265263) ^ Math.imul(salt + 1, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 /** `clear`: nothing of the road itself stands within so many metres. */
-export function sceneryOf({ road, ground, edge, start, finish }: Places, land: Area, hills: Hills, clear: (x: number, z: number, far: number) => boolean): Extra[] {
+export function sceneryOf({ road, ground, edge, start, finish, tunnel }: Places, land: Area, hills: Hills, clear: (x: number, z: number, far: number) => boolean): Extra[] {
+  /** Over a tunnel and close to where it begins: there the land is a roof. */ const roof = (s: number, far: number) => !!tunnel && s > tunnel.from - 14 && s < tunnel.to + 14 && far < 34;
   const all: Extra[] = [], cabins: { x: number; z: number; s: number; side: number }[] = [];
   // Cabins: spread over the stage, each at the most level place around.
   for (let n = 0; n < hills.cabins; n++) {
     const from = start + 60 + ((finish - start - 160) * n) / hills.cabins, long = (finish - start - 160) / hills.cabins; let best: { s: number; side: number; x: number; z: number } | null = null, least = 2.6;
     for (let s = from; s < from + long * 0.8; s += 9) for (const side of hills.lake ? [-46, -38, -31, -24, 24, 31, 38, 46] : [-24, -19, 19, 24]) {
-      const p = road.pointAt(s, side); if (road.locate(p.x, p.z).far < Math.abs(side) - 0.5 || !clear(p.x, p.z, CABIN.clear)) continue;
+      const p = road.pointAt(s, side); if (road.locate(p.x, p.z).far < Math.abs(side) - 0.5 || !clear(p.x, p.z, CABIN.clear) || (tunnel && s > tunnel.from - 30 && s < tunnel.to + 30)) continue;
       // Not out on the ice: on a lake they stand farther back, on the shore.
       if ((hills.lake || hills.ocean) && hills.height(p.x, p.z) < 1.5) continue;
       const at = [-4, 0, 4].flatMap((a) => [-3, 3].map((b) => ground.height(p.x + p.tx * a - p.tz * b, p.z + p.tz * a + p.tx * b))), uneven = Math.max(...at) - Math.min(...at); if (uneven < least) { least = uneven; best = { s, side, x: p.x, z: p.z }; }
@@ -32,7 +33,7 @@ export function sceneryOf({ road, ground, edge, start, finish }: Places, land: A
   if (hills.woods) for (let j = 1; j * STEP < land.h; j++) for (let i = 1; i * STEP < land.w; i++) {
     const x = land.x + (i + 0.8 * some(i, j, 1)) * STEP, z = land.z + (j + 0.8 * some(i, j, 2)) * STEP, high = hills.height(x, z); if (high < 2.5 || high > hills.line) continue;
     // Woods with clearings, thinner towards the height where none grow, and fewer far from the road.
-    const { s, side, far } = road.locate(x, z); if (far > FAR || far < edge + 4.5 || s < 2 || s > road.length - 2) continue;
+    const { s, side, far } = road.locate(x, z); if (far > FAR || far < edge + 4.5 || s < 2 || s > road.length - 2 || roof(s, far)) continue;
     const thick = hills.woods * Math.min(1, (hills.line - high) / 14) * (rolling(x * 0.016, z * 0.016, 71) > 0.36 ? 0.85 : 0.12) * (far < 45 ? 1 : 0.5); if (some(i, j, 3) > thick) continue;
     // Nobody plants a tree before the windows.
     if (cabins.some((c) => Math.abs(c.s - s) < 11 && c.side * side > 0 && far < Math.abs(c.side)) || !free(x, z) || (far < edge + 16 && !clear(x, z, 1.2))) continue;

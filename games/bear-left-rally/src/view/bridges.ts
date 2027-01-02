@@ -38,8 +38,10 @@ export function bridges(stage: Stage, shade: number | null): Group {
 
   // The asphalt, in lengths of which those out of sight cost nothing. On a bridge it ends at the kerbs.
   if (shade === null && stage.paved) {
-    const ends = [0, ...stage.bridges.flat(), road.length];
+    // In a tunnel the floor is drawn with it.
+    const { tunnel } = stage, ends = [0, ...(tunnel ? [tunnel.from, tunnel.to] : stage.bridges.flat()), road.length];
     for (let k = 0; k + 1 < ends.length; k++) {
+      if (tunnel && k % 2) continue;
       const a = ends[k]!, b = ends[k + 1]!, many = Math.ceil((b - a) / 90), w = k % 2 ? RAIL - 0.2 : TAR, foot = k % 2 ? 0 : -0.5;
       for (let n = 0; n < many; n++) show(along(stage, a + ((b - a) * n) / many, a + ((b - a) * (n + 1)) / many, 2, () => [[-w - 0.02, foot], [-w, -0.015], [0, 0.005], [w, -0.015], [w + 0.02, foot]], true), tar);
     }

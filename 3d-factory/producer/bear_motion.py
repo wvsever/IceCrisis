@@ -165,6 +165,11 @@ GATHER = pose(y=.005, z=-.015, pitch=.10, pelvis=-.20, chest=.10, neck=.26, head
 # A cub sits on its rump between its hind paws, its fore paws straight under its shoulders.
 SIT = pose(y=-.150, z=.012, pitch=-.60, pelvis=-.34, chest=.16, neck=.36, head=.12, tail=.5, knee=1.1, belly=.012,
            FL=(.006, 0, 0, .010), FR=(-.010, 0, 0, .010), HL=(.085, 0, 0, .062, .30), HR=(.070, 0, 0, .066, .34))
+# In the air it does not stretch like the adult: round, with its legs hanging down and spread and its ears flying up. Then it pulls them in.
+YOUNG_AIR = pose(y=.034, z=.018, pitch=-.07, pelvis=-.10, chest=.08, neck=-.02, head=.02, earL=.26, earR=.20, tail=.30, knee=.45, elbow=.45,
+                 **pair(("FL", "FR"), .215, .155, .95, .050, split=.030), **pair(("HL", "HR"), -.190, .125, 1.35, .045, split=-.030))
+YOUNG_GATHER = pose(y=.012, z=-.004, pitch=.06, pelvis=-.26, chest=.16, neck=.16, head=-.16, earL=.05, earR=.02, tail=.10, knee=.60, elbow=.35,
+                    **pair(("FL", "FR"), .150, .070, .35, .040, split=.020), **pair(("HL", "HR"), .060, .085, .55, .050, split=-.022))
 # Metres that a cub of size 1 covers in one cycle. The games measure it in the clips (arctic-engine/creatures/gait.ts).
 YOUNG_WALK, YOUNG_RUN = .30, .95
 # The same for the adult at full speed, and how much slower the clip plays than the bear gallops in the games: the paws are down so briefly that it needs more poses.
@@ -196,9 +201,10 @@ def climb_path(frame, last=40):
 
 
 def clips(bones, young=False):
-    """`young`: a cub sits down when it waits, walks in short high waddling steps and bounds instead of loping. The rest is the adult's."""
+    """`young`: a cub sits down when it waits, walks in short high waddling steps and bounds instead of loping.
+    It hops with hanging legs and lands on its fore paws with its rump in the air, paddles fast with its nose up, and slips as it scrambles out of the water. Crouch and catch are the adult's."""
     tau = 2 * np.pi
-    air, stand = pose(AIR), pose(STAND)
+    air, stand = pose(YOUNG_AIR if young else AIR), pose(STAND)
 
     def finish(params, loop=False, slowed=1):
         """Solves every frame twice: the second time belly and thighs lag behind the movement of the first."""
@@ -339,11 +345,11 @@ def clips(bones, young=False):
 
     def bound(t):
         """The hind paws push off almost together, the back rounds and stretches, and the cub is thrown well off the snow."""
-        fore = dict(duty=.39, stride=YOUNG_RUN * .39, lift=.095, peel=1.0, fold=1.0, out=.024, toe=-.12, center=-.004, base=-.012)
+        fore = dict(duty=.39, stride=YOUNG_RUN * .39, lift=.095, peel=1.0, fold=1.0, out=.024, toe=-.12, center=-.030, base=-.012)
         hind = {**fore, "lift": .080, "peel": .95, "fold": .50, "out": .020, "toe": .08, "center": .030, "base": .030}
         limbs = {k: step(t + o, **(fore if k[0] == "F" else hind)) for k, o in (("HL", 0), ("HR", .955), ("FL", .575), ("FR", .505))}
         gather, rock = np.cos(tau * (t - .97)), np.cos(tau * (t - .21))
-        return dict(y=-.026 + .027 * np.cos(tau * (t - .94)) + .010 * np.cos(2 * tau * (t - .46)), z=.014 * np.cos(tau * (t - .9)),
+        return dict(y=-.034 + .027 * np.cos(tau * (t - .94)) - .003 * np.cos(2 * tau * (t - .46)), z=.014 * np.cos(tau * (t - .9)),
                     pitch=-.01 - .135 * rock, roll=.026 * np.cos(tau * (t - .1)),
                     pelvis=-.09 - .25 * gather + .03 * np.cos(2 * tau * (t - .02)), hips=-.06 * np.cos(tau * (t - .02)),
                     hiproll=.04 * np.cos(tau * (t - .15)), chest=.04 + .20 * gather, ribs=.05 * np.cos(tau * (t - .47)), ribroll=.04 * np.cos(tau * (t - .7)),
@@ -405,6 +411,51 @@ def clips(bones, young=False):
                HL=[(2.8, (-.17, .095, 1.2, .03)), (4.5, (.01, .055, .45, .02)), (6, (0, 0, 0))],
                HR=[(3, (-.16, .110, 1.2, .03)), (5.3, (.02, .060, .45, .02)), (7, (0, 0, 0))])
 
+    if young:
+        # Both hind paws push at once and throw the rump up after the head.
+        launch = act(9, CROUCH, air,
+                     z=[(2, .020), (4, .070), (6, .045)], y=[(1, -.118), (2, -.070), (4, .062), (6, .072)], pitch=[(1, -.14), (3, -.34), (5, -.26), (7, -.12)],
+                     pelvis=[(2, -.04), (4, .08), (6, .02)], chest=[(1, .04), (3, -.05), (6, .05)], neck=[(1, .40), (3, .14), (6, -.04)], head=[(2, -.28), (5, -.02)],
+                     tail=[(3, .05), (5, -.35)], knee=[(4, .10)], elbow=[(4, .25)], blink=[(3, .3), (6, 0)], earL=[(2, -.40), (5, -.20)], earR=[(2, -.40), (5.5, -.20)], shrugL=[(2, .01), (4, 0)], shrugR=[(2, .01), (4, 0)],
+                     FL=[(1, (.02, .015, .50, .01)), (3, (.13, .15, 1.15, .03)), (5, (.215, .225, 1.05, .045))], FR=[(1, (.00, .004, .40, .01)), (3, (.09, .12, 1.20, .03)), (5, (.170, .215, 1.10, .045))],
+                     HL=[(1, (-.012, 0, .12, .035)), (3, (-.012, 0, .75, .035)), (4, (-.012, 0, 1.10, .035)), (5, (-.07, .035, 1.35, .04)), (7, (-.19, .095, 1.50, .045))],
+                     HR=[(1, (.004, 0, .14, .035)), (3, (.004, 0, .78, .035)), (4, (.004, 0, 1.12, .035)), (5, (-.06, .035, 1.35, .04)), (7, (-.15, .095, 1.45, .045))])
+        airborne = act(24, air, air,
+                       **{k: [(12, YOUNG_GATHER[k])] for k in ("y", "z", "pitch", "pelvis", "chest", "neck", "head", "earL", "earR", "tail", "knee", "elbow")},
+                       hips=[(4, .07), (9, -.06), (16, .05), (21, -.03)], roll=[(5, .05), (11, -.04), (18, .04)], wag=[(4, .30), (9, -.30), (15, .25), (20, -.20)],
+                       # The legs tread the air.
+                       FL=[(4, (.150, .105, .80, .050)), (8, (.230, .140, .60, .045)), (12, YOUNG_GATHER["FL"]), (18, (.20, .120, .70, .045))],
+                       FR=[(4, (.240, .165, .80, .050)), (8, (.130, .085, .60, .045)), (12, YOUNG_GATHER["FR"]), (17, (.15, .110, .70, .045))],
+                       HL=[(4, (-.100, .135, 1.20, .05)), (8, (-.090, .095, 1.00, .05)), (12, YOUNG_GATHER["HL"]), (18, (-.08, .120, 1.00, .05))],
+                       HR=[(4, (-.200, .110, 1.40, .05)), (8, (-.010, .120, .80, .05)), (12, YOUNG_GATHER["HR"]), (17, (-.11, .115, 1.10, .05))])
+        # The fore legs give way, the head dips and the rump stays in the air; then it drops, and the cub hops back onto its legs.
+        land = act(20, air, stand,
+                   z=[(4, .020), (7, .050), (10, .030), (14, -.006)], y=[(3, -.005), (5, -.060), (7.5, -.112), (10, -.135), (12, -.110), (15, .012), (17.5, -.012)],
+                   pitch=[(3, .12), (6, .30), (8, .27), (10.5, .03), (14, -.05), (17, .01)], pelvis=[(5, -.06), (8, -.12), (11, -.26), (15, .02)], chest=[(4, .10), (7, .10), (11, .10), (15, .02)],
+                   neck=[(4, .12), (7, .06), (9, .10), (12, .30), (16, .08)], head=[(4, -.24), (7, -.38), (10, -.28), (13, -.04), (16, -.10)], tilt=[(8, 0), (11.5, .10), (14, -.10), (16.5, .05)],
+                   shrugL=[(3, 0), (7, .030), (12, .006)], shrugR=[(3.5, 0), (7.5, .030), (12.5, .006)], elbow=[(4, .35), (8, .75), (14, .08)], knee=[(6, .35), (11, .60), (16, .05)],
+                   tail=[(5, .45), (9, .10), (13, .25)], wag=[(10, 0), (12, .25), (14, -.25), (16, .12)], blink=[(3, 0), (5, 1), (9, .9), (12, 0)], earL=[(5, .42), (9, -.35), (13, .05)], earR=[(5, .36), (9, -.35), (13, .05)],
+                   FL=[(2, (.215, .060, .40, .045)), (3.6, (.170, 0, 0, .040)), (13, (.170, 0, 0, .040)), (15, (.08, .030, .30, .02)), (17, (0, 0, 0))], FR=[(2.4, (.150, .060, .40, .045)), (4, (.120, 0, 0, .040)), (12, (.120, 0, 0, .040)), (14.5, (.06, .035, .30, .02)), (17, (0, 0, 0))],
+                   HL=[(4, (-.150, .170, 1.30, .05)), (7, (-.040, .160, .85, .05)), (9.4, (.050, 0, 0, .050)), (14, (.050, 0, 0, .050)), (15.6, (.02, .025, .25, .03)), (17, (0, 0, 0))],
+                   HR=[(4, (-.110, .180, 1.20, .05)), (7, (-.010, .175, .80, .05)), (10, (.065, 0, 0, .050)), (15, (.065, 0, 0, .050)), (16.6, (.03, .025, .25, .03)), (18, (0, 0, 0))])
+
+    def swim_young(t):
+        """It paddles like a dog: two quick short strokes where the adult takes one, all four legs busy, the rump low, the chin held up out of the water."""
+        t *= 2
+        def kick(o):
+            a = tau * (t + o)
+            return paw(-.215 + .085 * np.cos(a), .055 + .045 * np.sin(a), 1.55 + .35 * np.sin(a + .9), .020)
+        def pull(o):
+            f, u, heel, out, toe = swim_forepaw(t + o)
+            return paw(.120 + (f - .110) * .62, .068 + (u - .080) * .60, .25 + heel * .75, out + .010, toe)
+        once, twice, late = np.cos(tau * (t - .10)), np.cos(2 * tau * (t - .08)), np.cos(tau * (t - .24))
+        return dict(floor=-1, y=-.092 + .012 * twice, z=.010 * np.cos(2 * tau * (t - .22)), x=.008 * once, pitch=-.20 + .030 * np.cos(2 * tau * (t - .2)),
+                    roll=.085 * once, yaw=.060 * late, shrugL=.035 * np.cos(tau * (t + .03)), shrugR=-.035 * np.cos(tau * (t + .03)),
+                    pelvis=.02, hips=-.16 * np.cos(tau * (t - .35)), hiproll=-.06 * late, chest=-.02, ribs=-.08 * once, ribroll=.02 * once,
+                    neck=-.14 + .030 * np.cos(2 * tau * (t - .3)), head=.24 - .030 * np.cos(2 * tau * (t - .24)), turn=.05 * once - .02 * late, tilt=-.085 * once,
+                    earL=-.10 + .10 * twice, earR=-.10 + .10 * twice, tail=-.20, wag=.30 * late, elbow=.9, knee=.25,
+                    FL=pull(0), FR=pull(.5), HL=kick(.55), HR=kick(.05))
+
     def swim(t):
         def trail(o):
             a = tau * (t + o)
@@ -423,7 +474,7 @@ def clips(bones, young=False):
     def climb():
         """A bear hauls itself out low: it throws its forearms over the edge, drags its chest up onto the ice between them while
         the hind legs kick, brings one hind paw after the other over the edge, and only then stands up."""
-        start = pose(**swim(0))
+        start = pose(**(swim_young if young else swim)(0))
         last = 40
         path = [climb_path(f) for f in range(last + 1)]
         middle = bones["body"][0]
@@ -438,6 +489,9 @@ def clips(bones, young=False):
             """A paw over the ice: (frame, ahead of the edge, above the ice, heel lift, outward, turn out). It rests between equal keys."""
             tip = bones[("fingers." if name[0] == "F" else "toes.") + name[1]][0]
             a, b = start[name], stand[name]
+            if young:                                # shorter legs: the fore paws hold nearer to the edge, the hind paws kick closer under the rump
+                near = (lambda f, u: (f - .055 if f < .45 else f - .035, u)) if name[0] == "F" else (lambda f, u: (f + .02 + .08 * min(1, max(0, -u / .2)), u + .085 * min(1, max(0, -u / .2))))
+                keys = [({21: 19.8, 24.2: 25.2}.get(k[0], k[0]) if name == "FL" else k[0], *near(k[1], k[2]), *k[3:]) for k in keys]
             curve = track([(0, (tip[2] + a[0] + path[0][0], a[1] + path[0][1], *a[2:])), *[(k[0], paw(*k[1:])) for k in keys],
                            (last, (tip[2] + b[0] + path[-1][0], b[1] + path[-1][1], *b[2:]))])
             return [paw(v[0] - tip[2] - path[f][0], v[1] - path[f][1], *v[2:]) for f, v in ((f, curve(f)) for f in range(last + 1))]
@@ -465,10 +519,20 @@ def clips(bones, young=False):
                 shrugL=[(5, .000), (10, .066), (14, .020), (17, .064), (21, .012), (25, .040), (29, .008), (36, .004)], shrugR=[(7, .000), (11, .066), (14.5, .022), (17.5, .064), (21, .020), (24, .044), (28, .004), (30, .030), (36, .004)],
                 earL=[(4, -.45), (20, -.35), (34, -.10)], earR=[(4, -.45), (20, -.35), (34, -.10)],
                 blink=[(3, .4), (8, 0), (12, .5), (15, .3), (18, .5), (24, 0), (31, .9), (32, .9), (35, 0)], tail=[(9, -.15), (13, -.45), (24, .10), (34, .2)])
+        if young:
+            # Too short to do it in one go: it hangs there kicking, slides back a little, and wriggles over the edge rump last.
+            frames = np.arange(last + 1); over = smoothstep(5, 9, frames) * smoothstep(32, 24, frames); hangs = smoothstep(5, 8, frames) * smoothstep(17, 13, frames)
+            for i, p in enumerate(s):
+                beat = tau * i / 6; p["hips"] += .13 * over[i] * np.sin(beat); p["hiproll"] += .10 * over[i] * np.sin(beat + .6); p["ribs"] -= .08 * over[i] * np.sin(beat); p["roll"] += .05 * over[i] * np.sin(beat + .3)
+                p["wag"] += .30 * over[i] * np.sin(beat - .8); p["neck"] -= .10 * over[i]; p["head"] += .06 * over[i]; p["earL"] = p["earR"] = p["earL"] * .5
+                for name, side in (("HL", 1), ("HR", -1)):
+                    f, u, heel, out, toe = feet[name][i]; feet[name][i] = paw(f + .045 * hangs[i] * side * np.sin(tau * i / 5), u + .040 * hangs[i] * side * np.cos(tau * i / 5), heel, out, toe)
         for i, p in enumerate(s):
             ahead, above = at(i)
+            if young:
+                slip = float(smoothstep(12.5, 15, i) * smoothstep(18.5, 16, i)); low = float(smoothstep(3, 8, i) * smoothstep(38, 34, i)); ahead, above = ahead - .030 * slip + .035 * float(smoothstep(3, 5, i) * smoothstep(10, 7, i)), above - .030 * slip - .040 * low
             p.update({k: v[i] for k, v in feet.items()}, floor=-path[i][1], z=ahead - path[i][0] - middle[2], y=above - path[i][1] - middle[1])
         return finish([start, *s[1:-1], stand])
 
     return {"idle": idle_young() if young else idle(), "walk": cycle(27, walk_young if young else walk), "run": cycle(14, bound if young else lope), **({} if young else {"gallop": cycle(31, gallop, SLOWED)}), "crouch": finish(crouch), "launch": finish(launch),
-            "airborne": finish(airborne), "catch": finish(catch), "land": finish(land), "swim": cycle(33, swim), "climb": climb()}
+            "airborne": finish(airborne), "catch": finish(catch), "land": finish(land), "swim": cycle(33, swim_young if young else swim), "climb": climb()}

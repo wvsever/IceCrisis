@@ -1,6 +1,6 @@
 /** What sea ice looks like: snow packed by the wind, bare ice between it, layers in the sides, and cracks when it is about to break. */
 import { type BufferGeometry, DirectionalLight, Vector3, Vector4, type Object3D, type Texture } from 'three';
-import { dFdy, dFdx, cross, abs, attribute, cameraPosition, cameraViewMatrix, exp, float, Fn, fwidth, If, length, max, min, mix, normalize, normalViewGeometry, normalWorldGeometry, positionGeometry, positionView, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { dFdy, dFdx, cross, abs, attribute, cameraPosition, cameraViewMatrix, exp, float, Fn, fract, fwidth, If, length, max, min, mix, normalize, normalViewGeometry, normalWorldGeometry, positionGeometry, positionView, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshSSSNodeMaterial, type MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { iceScattering } from './ice-scattering.ts';
 import { readWhere } from '../tsl/read-where.ts';
@@ -45,7 +45,7 @@ export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
   const wide = read(noise, spot.mul(1 / 83)).r.toVar(), mid = read(noise, spot.yx.mul(1 / 23).add(0.37)).r.toVar();
   const one = read(snow, p.mul(1 / NEAR)).toVar() as unknown as V4, two = read(snow, vec2(p.x.mul(0.985).add(p.y.mul(0.17)), p.y.mul(0.985).sub(p.x.mul(0.17))).mul(1 / FAR).add(0.29)).toVar() as unknown as V4, three = read(snow, mix(face.xy.mul(FINE * 3 / ICE), vec2(p.x.mul(0.97).sub(p.y.mul(0.24)), p.y.mul(0.97).add(p.x.mul(0.24))), top).mul(1 / FINE) as unknown as V2).toVar() as unknown as V4;
   // Here the wind has cut deep, there new snow has filled everything up.
-  const cut = smoothstep(0.36, 0.62, wide.mul(0.5).add(mid.mul(0.5))).mul(0.75).add(0.35).toVar() as unknown as F, close = exp(away.mul(-0.07)).toVar() as unknown as F;
+  const cut = smoothstep(0.36, 0.62, wide.mul(0.5).add(mid.mul(0.5))).mul(0.95).add(0.35).toVar() as unknown as F, close = exp(away.mul(-0.07)).toVar() as unknown as F;
   const drift = back(tilt(one, SNOW_STEEP).mul(cut).add(tilt(two, SNOW_STEEP).mul(0.34)).add(tilt(three, SNOW_STEEP).mul(close.mul(0.3).add(0.08))) as unknown as V2).toVar() as unknown as V2;
   // Ridges throw shadows of their own under a low sun: is the snow a hand's breadth towards the sun higher than the light passes?
   const REACH = 0.17, toSun = windy(sun.xz.div(max(length(sun.xz), 1e-3)) as unknown as V2), ahead = read(snow, p.add(toSun.mul(REACH)).mul(1 / NEAR)).b, low = float(REACH).mul(sun.y).div(max(length(sun.xz), 0.05));
@@ -89,10 +89,10 @@ export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
 
   // Colours.
   const hollow = smoothstep(0.3, 0.72, one.b.mul(cut).add(two.b.mul(0.7)).div(cut.add(0.7)));
-  const white = mix(vec3(0.5, 0.64, 0.77), vec3(0.83, 0.865, 0.885), hollow).mul(mix(0.94, 1.02, one.a)).mul(three.b.sub(0.5).mul(close).mul(0.35).add(1)).mul(mix(vec3(0.8, 0.88, 0.95), vec3(1.03), smoothstep(0.3, 0.6, wide.mul(0.6).add(mid.mul(0.4))))).toVar() as unknown as V3;
+  const white = mix(vec3(0.5, 0.64, 0.77), vec3(0.83, 0.865, 0.885), hollow).mul(mix(vec3(1.03), vec3(0.83, 0.865, 0.905), one.a.mul(0.65).add(two.a.mul(0.35)).mul(smoothstep(0.4, 1, cut)))).mul(three.b.sub(0.5).mul(close).mul(0.35).add(1)).mul(mix(vec3(0.8, 0.88, 0.95), vec3(1.03), smoothstep(0.3, 0.6, wide.mul(0.6).add(mid.mul(0.4))))).toVar() as unknown as V3;
   // Sparse crystal facets change roughness, not base colour; the actual light
   // and existing surface normal determine whether a highlight is visible.
-  const snowLook = snowResponse(one.a as F, soaked, snowFacets(spot, away).mul(top) as F);
+  const facets = snowFacets(spot, away).mul(top).toVar() as unknown as F, snowLook = snowResponse(one.a as F, soaked, facets);
   const snowy = white.mul(snowLook.dryAlbedoScale);
   const deepIce = vec3(0.045, 0.16, 0.22), blueIce = vec3(0.19, 0.42, 0.51), milkIce = vec3(0.6, 0.72, 0.765);
   const window = mix(mix(vec3(0.075, 0.2, 0.27), vec3(0.27, 0.45, 0.54), smoothstep(0.25, 0.7, inside.b)), milkIce, max(inside.a.mul(0.55), broken.a.mul(0.75))).mul(milk.mul(0.5).add(1));
@@ -120,9 +120,13 @@ export function floeMaterial(noise: Texture): MeshStandardNodeMaterial {
   const matt = bare.mul(soaked.mul(0.45).oneMinus()).toVar() as unknown as F;
   m.roughnessNode = mix(mix(mix(0.24, 0.46, broken.b).add(top.mul(0.1)), 0.1, foot), snowLook.roughness, matt).add(open.mul(0.3)).min(1);
   // Neither the sun nor much of the sky gets down into a crack. Where it comes out at the side it is a blue notch with light in it, not a hole.
-  m.aoNode = open.mul(side.mul(-0.45).add(0.8).sub(glancing.mul(0.4))).oneMinus();
+  // In shade the relief shows by the light of the sky and of the snow around: hollows see less of both, and a slope towards the sun looks at snow that it lights.
+  const around = hollow.mul(0.34).add(0.66).sub(drift.dot(sun.xz.div(max(length(sun.xz), 1e-3))).mul(0.75)).clamp(0.4, 1);
+  m.aoNode = mix(float(1), around, matt.mul(top)).mul(open.mul(side.mul(-0.45).add(0.8).sub(glancing.mul(0.4))).oneMinus());
   m.normalNode = Fn(() => {
     const slope = mix(mix(rubble, tilt(broken, ICE_STEEP).mul(0.07), top), drift, matt.mul(top)).add(lip).mul(open.oneMinus()).toVar();
+    // A crystal lies as it fell, so some of them flash towards the eye.
+    slope.addAssign(fract(spot.mul(180).floor().mul(vec2(0.7549, 0.5698))).sub(0.5).mul(facets).mul(1.6));
     // On the top along x and z; on a side along its foot and upwards.
     const g = mix(vec3(wn.z.negate().mul(slope.x), slope.y, wn.x.mul(slope.x)), vec3(slope.x, 0, slope.y), top);
     // Broken ice has flat faces. A sliver at the rim may have no slope of its own to measure: it then takes the smooth one, or the point has no colour at all.

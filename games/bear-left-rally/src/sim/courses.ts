@@ -1,11 +1,12 @@
 /**
  * The stages as data: where each road goes, where it rises, and where the wind has swept it bare. `stage.ts` makes the land from it.
- * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road is the real one, as Kartverket measured it: see `atlantic.ts`.
+ * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road is the real one, as Kartverket measured it: see `atlantic.ts`. `vallavik.ts` has the road through the mountain.
  * A new stage is one more entry here; `tests/courses.test.ts` says whether it can be driven.
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
 import type { Area } from '../../../../arctic-engine/sim/ground.ts';
 import { ATTRIBUTION, BRIDGES, depthOf, heightOf, HEIGHTS, POINTS, SKERRIES } from './atlantic.ts';
+import * as vallavik from './vallavik.ts';
 
 /** What makes a stage of the Norwegian kind: hills instead of sea ice, and what grows and stands on them. */
 export interface Hills {
@@ -27,7 +28,10 @@ export interface Course {
   /** Height in metres of the ridges where the ice was pressed together, beside the road. */ readonly ridges: number;
   /** From which value of the noise the ice between the drifts is clear: lower is more. */ readonly clear: number;
   /** Metres along the road from one heap of ice to the next. */ readonly heaps: number;
-  /** A real road: its height in metres at places equally far apart from its start to its end, and its bridges, from and to on the stage. Then the land is the real one too, the road follows it exactly, and it is bare asphalt, without snow or ice. */ readonly real?: { /** Who measured it. The licence wants it said wherever it is used. */ readonly credit: string; readonly heights: readonly number[]; readonly bridges: readonly (readonly [from: number, to: number])[] };
+  /** A road of bare asphalt, without snow or ice: its height in metres at places equally far apart from its start to its end, and its bridges and its tunnel, from and to on the stage. */ readonly tar?: {
+    /** Who measured it. The licence wants it said wherever it is used. Then road and land are the real ones, and the road follows them exactly; left out where they are invented. */ readonly credit?: string;
+    readonly heights: readonly number[]; readonly bridges?: readonly (readonly [from: number, to: number])[]; readonly tunnel?: { readonly from: number; readonly to: number };
+  };
 }
 
 /** The piece of the frozen fjord, and the larger one in Norway, where slopes need room to come down to the sea. */
@@ -119,8 +123,14 @@ export const COURSES = [
   {
     id: 'atlantic-road', name: 'Atlantic Road', about: 'Norway, the real road from island to island, measured from the air: flat out on bare asphalt over four bridges, and one of them goes up into the sky.',
     points: POINTS, rises: [], swept: [],
-    medals: [104, 109, 118], land: SKERRIES, ridges: 1.2, clear: 0.6, real: { credit: ATTRIBUTION, heights: HEIGHTS, bridges: BRIDGES },
+    medals: [104, 109, 118], land: SKERRIES, ridges: 1.2, clear: 0.6, tar: { credit: ATTRIBUTION, heights: HEIGHTS, bridges: BRIDGES },
     hills: { height: heightOf, woods: 0, line: 0, cabins: 3, cairns: 0, ocean: depthOf, peaks: 1 }, heaps: 46,
+  },
+  {
+    id: 'vallavik', name: 'Vallavik', about: 'Norway, through the mountain: asphalt along the fjord, into the tunnel, and around a lit pillar of rock in a blue cavern deep inside.',
+    points: vallavik.POINTS, rises: [[0.1, 24, 1.3], [0.27, 26, 1.4], [0.8, 24, 1.3], [0.9, 26, 1.4]], swept: [],
+    medals: [116, 122, 131], land: NORWAY, ridges: 0, clear: 2, tar: { heights: vallavik.HEIGHTS, tunnel: vallavik.TUNNEL },
+    hills: { height: (x, z) => shore(x, z, 150) * vallavik.heightOf(x, z), woods: 0.8, line: 62, cabins: 3, cairns: 0, peaks: 1.1 }, heaps: 36,
   },
 ] as const satisfies readonly Course[];
 export type CourseId = (typeof COURSES)[number]['id'];

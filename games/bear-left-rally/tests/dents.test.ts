@@ -12,6 +12,7 @@ describe('What a blow leaves on the car', () => {
     expect(dentOf(half, -0.1, 90).deep).toBeLessThanOrEqual(0.07); expect(dentOf(half, RALLY_CAR.front, 90).deep).toBeLessThan(0.05); expect(dentOf(0, nose, 90).deep).toBeLessThan(0.16);
     const d = new Dents(); for (let n = 0; n < 50; n++) { d.hit(half, -0.1, 20); d.hit(0, nose, 20); d.hit(half, RALLY_CAR.front, 20); d.fell(20, true); } for (const o of d.all) expect(o.deep).toBeLessThanOrEqual(Math.abs(o.way[2]) > 0.5 ? 0.17 : 0.07);
   });
+  it('leaves every lamp of a new car whole', () => { const { bar, rest } = new Dents() as unknown as Record<'bar' | 'rest', { value: { toArray(): number[] } }>; expect([...bar.value.toArray(), ...rest.value.toArray()]).toEqual(LAMPS.map(() => 0)); });
   it('leaves a soft touch without a mark, and breaks lamps and bumper where a hard one lands', () => {
     const d = new Dents(); d.hit(0.6, nose, 1); expect(d.any).toBe(false); d.hit(0.6, nose, 2.5); expect(d.any).toBe(true); expect(d.broken).not.toContain(true); expect(d.loose.front).toBe(0);
     d.hit(0.6, nose, 9); expect(d.broken[LAMPS.findIndex((l) => l[0] === 0.527)]).toBe(true); expect(d.broken[4]).toBe(false); expect(d.broken[6]).toBe(false); expect(d.loose).toMatchObject({ frontSide: 1, rear: 0 }); expect(d.loose.front).toBeGreaterThan(0.03); expect(d.shine).toBeLessThan(1);
