@@ -652,5 +652,33 @@ class NormalMemory(unittest.TestCase):
                             self.assertEqual((q.tobytes(), t.tobytes()), before)
 
 
+class DistanceMemory(unittest.TestCase):
+    def test_exact_minima_across_triangle_batches(self):
+        rng = np.random.default_rng(42)
+        for n in (1, 17, 1023, 1024, 1025, 2049):
+            for m in (0, 1, 7, 31):
+                for dtype in (np.float32, np.float64):
+                    p = rng.normal(size=(m, 3)).astype(dtype)
+                    t = rng.normal(size=(n, 3, 3)).astype(dtype)
+                    t[0, 2] = t[0, 1]
+                    for a, b in ((p, t), (p[::-1], t[::-1]),
+                                 (np.asfortranarray(p), np.asfortranarray(t))):
+                        with self.subTest(points=m, triangles=n, dtype=dtype):
+                            before = (a.tobytes(), b.tobytes())
+                            expected = lod.point_triangle_distance(a, b).min(1)
+                            actual = lod._nearest_triangle_distance(a, b)
+                            self.assertEqual(actual.shape, expected.shape)
+                            self.assertEqual(actual.dtype, expected.dtype)
+                            self.assertEqual(actual.tobytes(), expected.tobytes())
+                            self.assertEqual((a.tobytes(), b.tobytes()), before)
+
+    def test_nearest_triangle_in_final_batch(self):
+        triangle = np.array([[0., 0., 0.], [1., 0., 0.], [0., 0., 1.]])
+        triangles = np.repeat(triangle[None], 1025, axis=0)
+        triangles[:-1, :, 1] = 100.
+        points = np.array([[.25, 2., .25]])
+        np.testing.assert_array_equal(lod._nearest_triangle_distance(points, triangles), [2.])
+
+
 if __name__ == "__main__":
     sys.exit(unittest.main())
