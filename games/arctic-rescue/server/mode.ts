@@ -12,7 +12,7 @@ export const MODE: Mode = {
     return {
       get tick() { return s.tick; }, get over() { return s.over; }, get rev() { return s.field.rev; },
       // Computer bears get what players get: no cub that nobody has seen.
-      get used() { return used; }, minded: (n) => !!s.minded[n],
+      get used() { return used; }, calls: () => minds.flatMap((m, n) => (m.calls ? [{ slot: n, what: m.calls }] : [])), minded: (n) => !!s.minded[n],
       step(keys) {
         // Someone who does nothing for long does not hold up the others: the computer plays that bear until a key comes.
         keys.forEach((k, n) => { if (bots[n]) return; s.quiet[n] = k || s.tick < 0 ? 0 : s.quiet[n]! + 1; s.minded[n] = s.quiet[n]! >= TUNE.idle; });

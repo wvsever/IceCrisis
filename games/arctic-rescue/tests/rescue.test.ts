@@ -4,7 +4,7 @@ import { digest } from '../../../arctic-engine/core/random.ts';
 import { encode } from '../../../arctic-engine/sim/walker.ts';
 import { MODE } from '../server/mode.ts';
 import { BREAKING_ICE, faults, LOST_CUB, MISSIONS, missionOf, WHITEOUT } from '../src/missions/mission.ts';
-import { newCompanion, PATIENCE, think } from '../src/sim/companions.ts';
+import { newCompanion, PATIENCE, shows, STUCK, think } from '../src/sim/companions.ts';
 import { newMap, solvable } from '../src/sim/map.ts';
 import { advance, COUNTDOWN, foresee, known, most, newRescue, offer, packState, packTopology, RETURN, step, TUNE, unpack, withdraw, type Rescue } from '../src/sim/rescue.ts';
 
@@ -74,6 +74,15 @@ describe('the cub', () => {
   it('is left to a person for a while by a computer bear, and then calmed by it', () => {
     const after = (bots: boolean[]) => { const s = atCub(2), minds = s.bears.map(newCompanion); let n = 0; s.warmth = [100, 100]; while (s.cubs[0]!.mode === 'lost' && n < 4000) { const seen = known(s); step(s, minds.map((m, k) => (bots[k] ? think(m, seen, k, bots) : 0))); s.away = [false, false]; n++; } return n; };
     expect(after([true, true])).toBeLessThan(PATIENCE); expect(after([false, true])).toBeGreaterThan(PATIENCE); expect(after([false, true])).toBeLessThan(PATIENCE + TUNE.calm + 300);
+  });
+  it('walks into the lee when it stands cold on the ice of a shelter, also when its guide stands outside', () => {
+    const s = atCub(1); run(s, TUNE.calm, E); run(s, 1, 0); const lee = s.shelters[0]!, f = floeOf(s.field, lee.id)!, side = TUNE.shelterReach + 1; Object.assign(f, { shape: [-12, -12, 12, -12, 12, 12, -12, 12], r: 17, x: lee.x, z: lee.z }); s.field.rocks = [];
+    Object.assign(s.cubs[0]!.body, { x: lee.x + side, z: lee.z, on: lee.id, vx: 0, vz: 0, mode: 'ground' }); Object.assign(s.bears[0]!, { x: lee.x + side + 2, z: lee.z, on: lee.id, mode: 'ground' }); s.cubs[0]!.warmth = 40; run(s, 10 * 60, 0); expect(s.cubs[0]!.warmth).toBeGreaterThanOrEqual(TUNE.cosy - 5);
+  });
+  it('is shown a way home by a computer bear when a person gets no further with it, and the way to a shelter when it is cold', () => {
+    const s = atCub(2); run(s, TUNE.calm, E); run(s, 1, 0); const bot = newCompanion(), cub = s.cubs[0]!; cub.warmth = 100; expect(cub.guide).toBe(0); expect(shows(bot, s, 0)).toBe(0);
+    s.tick += STUCK * 60; expect(shows(bot, s, 0)).toBe(0); s.tick += STUCK * 60; const to = shows(bot, s, 0); expect(to).toBeGreaterThan(0); expect(to).not.toBe(cub.body.on); expect(solvable(s.field, to, s.shore)).toBe(true);
+    const cold = newCompanion(); cub.warmth = 30; expect(shows(cold, s, 0)).toBeGreaterThan(0); cub.body.on = s.shelters[0]!.id; expect(shows(cold, s, 0)).toBe(cub.body.on); cub.warmth = TUNE.cosy; expect(shows(cold, s, 0)).toBe(0);
   });
   it('is helped over the widest water by a guide who stands a step from the other edge', () => { const s = atCub(1); run(s, TUNE.calm, E); run(s, 1, 0); const a = makeFloe(501, [-5, -5, 5, -5, 5, 5, -5, 5])!, b = makeFloe(502, [-5, 8.4, 5, 8.4, 5, 18, -5, 18])!; s.field = { floes: [a, b, s.field.floes[0]!], rev: 9, nextId: 600, sway: 0, spread: 0 }; Object.assign(s.cubs[0]!.body, { x: 0, z: 0, on: 501, vx: 0, vz: 0 }); Object.assign(s.bears[0]!, { x: 4, z: 9.1, on: 502 }); run(s, 300, 0); expect(s.cubs[0]!.mode).toBe('blocked'); expect(offer(s, 0)?.what).toBe('boost'); run(s, TUNE.boost + 120, E); expect(s.cubs[0]!.body.on).toBe(502); });
   it('is not left on ice that leads nowhere', () => {
