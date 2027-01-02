@@ -22,6 +22,6 @@ export function wallsOf(road: Road, height: (x: number, z: number) => number, le
     return calm.map((v, n) => { const s = n * EVERY, h = Math.min(MOST - 0.3, v) * smooth(0.7, 1.5, v) * smooth(0, 1, open(s, way)), y = h + Math.min(1, h) * 0.55 * (rolling(s * 0.17, way * 5 + 40, 104) - 0.5); return y < LEAST ? 0 : y; });
   });
   const high = (s: number, way: number) => { const list = made[way < 0 ? 0 : 1]!, u = Math.max(0, Math.min(many - 1.001, s / EVERY)), n = Math.floor(u); return list[n]! + (list[n + 1]! - list[n]!) * (u - n); };
-  return { high, face: (s, way) => 5.05 + 0.6 * rolling(s * 0.035, way * 3 + 60, 105),
+  return { high, face: (s, way) => 5.1 + 0.6 * rolling(s * 0.035, way * 3 + 60, 105),
     wet(s, side) { const way = side < 0 ? -1 : 1, h = high(s, way); return smooth(0.6, 0.72, 0.42 * rolling(s * 0.03, 7, 106) + 0.42 * rolling(s * 0.13 + 9, side * 0.9 + 50, 107) + 0.24 * smooth(1, 3, h) * smooth(1.8, 4, Math.abs(side))); } };
 }
