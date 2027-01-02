@@ -65,3 +65,11 @@ test('volume cloud capture requires explicit WebGPU selection', () => {
   assert.throws(() => parseArguments([...args, '--cloud-model', 'unknown']), /Unknown cloud model/);
   assert.throws(() => parseArguments([...args, '--backend', 'webgl2', '--cloud-model', 'volume']), /Volume clouds require WebGPU/);
 });
+
+test('aurora curtain capture is explicit and requires WebGPU', () => {
+  const args = ['--package', 'pkg', '--out', 'out'];
+  assert.equal(parseArguments(args)['aurora-model'], undefined);
+  assert.equal(parseArguments([...args, '--aurora-model', 'curtain'])['aurora-model'], 'curtain');
+  assert.throws(() => parseArguments([...args, '--aurora-model', 'unknown']), /Unknown aurora model/);
+  assert.throws(() => parseArguments([...args, '--backend', 'webgl2', '--aurora-model', 'curtain']), /Aurora curtains require WebGPU/);
+});
