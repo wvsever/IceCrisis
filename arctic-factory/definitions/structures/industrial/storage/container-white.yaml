@@ -1,0 +1,12 @@
+schemaVersion: 1
+id: container-white
+title: Shipping container, white
+extends: shipping-container
+materials: {paint: container-white}
+changes:                                    # keys of chance, so that it keeps the dents, drifts and icicles it always had
+  set:
+    box: {key: white}
+    drift-right: {key: lw}
+    drift-left: {key: lwb}
+    ice-left: {key: lw-1}
+    ice-right: {key: lw1}

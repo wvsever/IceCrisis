@@ -114,7 +114,9 @@ export class Steady {
           const its = this.history.load(ivec2(there.mul(this.whole))).a.toVar(), same = its.div(32).floor().toVar();
           // Only while the brightness still changes here, so that a bear that has walked away is forgotten. And not where the two move far apart: that is close by, where bars
           // are wide enough, and the distance is not kept exactly enough to find the place.
-          If(its.greaterThanEqual(0).and(abs(same.sub(level)).lessThan(1.5)).and(abs(its.sub(same.mul(32)).div(31).sub(mean.x)).greaterThan(0.04)), () => { from.assign(there); old.assign(then); kept.assign(its); own.assign(same); stays.assign(1); });
+          // And only with the nearer thing on both sides, as in a fence: a place beside a pole is not a gap, and would make its edge rough.
+          const beside = (x: number) => abs(this.history.load(ivec2(there.mul(this.whole)).add(ivec2(x, 0)) as unknown as Spot).a.div(32).floor().sub(level)).lessThan(1.5);
+          If(its.greaterThanEqual(0).and(beside(-5)).and(beside(5)).and(abs(same.sub(level)).lessThan(1.5)).and(abs(its.sub(same.mul(32)).div(31).sub(mean.x)).greaterThan(0.04)), () => { from.assign(there); old.assign(then); kept.assign(its); own.assign(same); stays.assign(1); });
         });
       });
       const step = length(from.sub(uv).mul(this.whole)).toVar() as unknown as Float;
@@ -127,19 +129,21 @@ export class Steady {
         // shows broad bands. So the past may also be as bright as around here was in the last few pictures, and as far beyond that again, since a mean of a few lies between bar and gap. That is soon forgotten, and does not count where what stood
         // here has gone elsewhere since.
         const lately = select(stays.greaterThan(0.5), kept.sub(kept.div(32).floor().mul(32)).div(31), mean.x).toVar(), other = lately.sub(mean.x).toVar();
-        before.assign(mix(lately, mean.x, quick.mul(4).clamp(0, 1).oneMinus().mul(0.35)));
+        // Only where it looks even around here. At the edge of a pole or a twig bright and dark are both in sight, and more room would only make it rough.
+        const spread = wide.x.div(abs(other).add(1e-3)); other.mulAssign(smoothstep(1, 2, spread).oneMinus());
+        before.assign(mix(lately, mean.x, 0.35));
         const middle = mean.add(vec3(other, 0, 0)).toVar(); wide.addAssign(vec3(abs(other), abs(other).mul(vec2(0.25))));
         const gap = was.sub(middle).toVar();
         const much = abs(gap).div(max(wide, 1 / 512)).toVar(), far = max(much.x, max(much.y, much.z)).toVar(), fit = colours(middle.add(gap.div(max(far, 1))) as unknown as Vec3);
         // Where a moving thing was and is no longer, all that is kept is of that thing (not while it stands still: its edge only trembles with the looks). The same where the kept picture is of something quite different, as in a turning wheel.
-        const left = kept.negate().clamp(0, 1).mul(moved.oneMinus()).mul(smoothstep(0.25, 1.5, parted)), lost = max(left.mul(0.9), smoothstep(1.5, 5, far).mul(0.3));
+        const left = select(kept.equal(-1), 1, 0).mul(moved.oneMinus()).mul(smoothstep(0.25, 1.5, parted)), lost = max(left.mul(0.9), smoothstep(1.5, 5, far).mul(0.3));
         // A place that the nearest look just misses learns less from this scene. Snow in the air has no history of its own. Nor has what is lost; both get the soft picture of now, or its points would show as blocks.
         // While a place moves, old pictures are read between their points again and again; bars of a fence then run together, unless more comes from now.
         const sure = clamp(all, 0.1, 1), passing = max(quick.mul(1.7).min(0.9), lost).toVar(), share = max(sure.mul(FRESH).mul(smoothstep(0, 3, step).mul(2).add(1)), passing);
         out.assign(mix(fit, mix(now, even, smoothstep(0.02, 0.2, passing)), share));
       });
-      // Below nothing: part of a moving thing. Otherwise how far away this place is (64 steps, 5.5 for twice as far) and how bright it was around here in the last few pictures (32 steps): together whole numbers that a half float holds exactly.
-      return vec4(out, select(moved.greaterThan(0.5), -1, own.mul(32).add(round(clamp(before, 0, 1).mul(31)))));
+      // Below nothing: -1 is part of a moving thing, -2 had snow in the air before it, which must not be taken for the brightness of what is behind. Otherwise how far away this place is (64 steps, 5.5 for twice as far) and how bright it was around here in the last few pictures (32 steps): together whole numbers that a half float holds exactly.
+      return vec4(out, select(moved.greaterThan(0.5), -1, select(quick.greaterThan(0.03), -2, own.mul(32).add(round(clamp(before, 0, 1).mul(31))))));
     });
   }
   /** The kept picture between its points, without getting softer each time (Catmull-Rom in five looks). */

@@ -1,0 +1,14 @@
+# One container that has stood for a while: drifts along two sides, icicles under the roof rails.
+schemaVersion: 1
+id: shipping-container
+title: Shipping container
+abstract: true
+generator: shipping-containers
+part: {asset: AF-PROP-001}
+components:
+  - {id: box, type: shipping-container}
+  - {id: drift-right, type: snow-bank, points: [[1.42, 0, -2.7], [1.38, 0, 0], [1.45, 0, 2.4], [1.1, 0, 3.2], [-0.6, 0, 3.28]], width: 0.75, height: 0.34}
+  - {id: drift-left, type: snow-bank, points: [[-1.36, 0, 0.4], [-1.36, 0, 2.7]], width: 0.5, height: 0.2}
+  - {id: ice-left, type: icicle-row, position: [-1.215, 2.5, -2.85], to: [0, 0, 5.7], length: 0.26, spacing: 0.13, cover: 0.55}
+  - {id: ice-right, type: icicle-row, position: [1.215, 2.5, -2.85], to: [0, 0, 5.7], length: 0.26, spacing: 0.13, cover: 0.55}
+provenance: {source: original-design, measured: [Outside sizes follow ISO 668.]}

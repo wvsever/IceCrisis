@@ -4,6 +4,10 @@ The existing AF-LANDSCAPE-002 is an original Greenland-inspired fictional fjord 
 
 This increment adds an opt-in layout authoring tool using the existing part IDs as building descriptions. It redistributes the same inventory across explicitly selected compatible house sites, reducing the proximity-weighted repetition of identical parts. It never moves sites, changes rotations, adds dependencies, changes an active layout or selects a regional style automatically. A different house variant can still have a different footprint, so the normal full composer and visual review must run before adopting any result. The bounded objective is not a measure of photorealism.
 
+## Since then
+
+The ten small houses of AF-LANDSCAPE-002 come from the collection `greenland-settlement` now: ten different houses on the same sites (the last one moved 4 m to fit its plot), so there is nothing left to redistribute there. Another `seed` in the layout deals them out in another order. The tool remains for layouts that place repeated parts one by one; the commands below need the layout as it was at commit `0bf2ac79`.
+
 ## Reproduce the comparison
 
 From arctic-factory/scenes, with the canonical CPU environment set up per README:

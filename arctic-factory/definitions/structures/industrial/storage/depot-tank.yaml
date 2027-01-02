@@ -1,0 +1,12 @@
+# Upright tanks for oil, water and chemicals; the named ones first, then a seeded series for tank farms.
+schemaVersion: 1
+id: depot-tank
+title: Depot tank
+extends: fuel-tank-large
+part: {asset: AF-INDUSTRY-001}
+parameters: {radius: 7.5, height: 11, courses: 8, roof: {rise: 1}, bund: false, stair: {start: 20}, band: {low: 8.4, high: 9.2}, label: FA 10}
+variations:
+  water:
+    title: Water tank with a domed roof
+    parameters: {radius: 5, height: 6.5, courses: 5, roof: {type: dome, rise: 1.7}, stair: false, band: false, label: "", manholes: [40]}
+    materials: {shell: tank-silver}

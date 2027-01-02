@@ -1,0 +1,28 @@
+schemaVersion: 1
+id: relay-mast
+title: Relay mast, 18 m
+extends: radio-mast
+part: {asset: AF-INDUSTRY-001}
+parameters:
+  height: 18
+  bands: 5
+  anchor: 7
+  guys: [{height: 9, reach: 6.6}, {height: 16.5, reach: 7.2}]
+  dishes: [{height: 13, yaw: 200, radius: 0.5}]
+  panels: []
+  whips: [{height: 18, length: 2}]
+  lights: [18.02]
+changes: {remove: [fence]}
+variations:
+  broadcast:
+    title: Broadcast mast, 60 m
+    parameters:
+      height: 60
+      face: 0.6
+      bands: 9
+      anchor: 22
+      guys: [{height: 19, reach: 21.6}, {height: 38, reach: 21.9}, {height: 56, reach: 22.3}]
+      dishes: [{height: 42, yaw: 150, radius: 1}, {height: 35, yaw: 30, radius: 0.75}]
+      panels: [{height: 57, yaw: 30}, {height: 57, yaw: 150}, {height: 57, yaw: 270}, {height: 54, yaw: 30}, {height: 54, yaw: 150}, {height: 54, yaw: 270}]
+      whips: [{height: 60, length: 4}]
+      lights: [60.02, 40, 20]

@@ -1,0 +1,11 @@
+schemaVersion: 1
+id: power-station-tanks
+title: Three lying oil tanks
+extends: fuel-tanks-small
+part: {asset: AF-INDUSTRY-001}
+parameters:
+  radius: 1.25
+  length: 3.6
+  spacing: 3.6
+  tanks: [{finish: tank-cream}, {finish: tank-cream}, {finish: tank-green}]
+  dispenser: false
