@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { CHARGERS, DRIVE, driveAt, EGG, LEVEL, level, onDrive, PAVING, slope, startOf, yard as made } from '../src/sim/yard.ts';
 import { COUNTDOWN, IDLE, newRun, RATE, step } from '../src/sim/run.ts';
 import { speedOf } from '../../../arctic-engine/sim/car.ts';
-import { CRATE, meal, PACE, ROUND, TABLE } from '../src/sim/meal.ts';
+import { CRATE, HELPERS, help, meal, POT, PACE, ROUND, TABLE } from '../src/sim/meal.ts';
 
 const yard = made();
 it('leaves room to drive: starts and chargers stand on the paving, clear of each other', () => {
@@ -28,7 +28,9 @@ it('serves one fish after another, without a jump and without walking through th
   for (let t = 1 / 60; t < ROUND * 3; t += 1 / 60) {
     const m = meal(t); expect(Math.hypot(m.x - was.x, m.z - was.z) * 60).toBeLessThan(PACE * 1.02); expect(Math.abs(Math.atan2(Math.sin(m.yaw - was.yaw), Math.cos(m.yaw - was.yaw)))).toBeLessThan(0.12); expect(Math.abs(m.up - was.up)).toBeLessThan(0.06);
     if (m.speed) expect(m.up).toBeLessThan(0.02);
-    for (const o of [{ ...TABLE, wide: TABLE.wide / 2, deep: TABLE.deep / 2 }, { ...CRATE, wide: CRATE.wide / 2, deep: CRATE.deep / 2 }, { x: EGG[0], z: EGG[2], wide: 0.8, deep: 0.37 }]) expect(Math.max(Math.abs(m.x - o.x) - o.wide, Math.abs(m.z - o.z) - o.deep)).toBeGreaterThan(0.45);
+    for (const o of [{ ...TABLE, wide: TABLE.wide / 2, deep: TABLE.deep / 2 }, { ...CRATE, wide: CRATE.wide / 2, deep: CRATE.deep / 2 }, { x: EGG[0], z: EGG[2], wide: 0.8, deep: 0.37 }, { ...POT, wide: POT.r, deep: POT.r }]) expect(Math.max(Math.abs(m.x - o.x) - o.wide, Math.abs(m.z - o.z) - o.deep)).toBeGreaterThan(0.45);
+    for (const [x, z] of Object.values(HELPERS)) expect(Math.hypot(m.x - x, m.z - z)).toBeGreaterThan(1.5);
+    for (const job of ['cut', 'stir'] as const) expect(Math.abs(help(job, t).up - help(job, t - 1 / 60).up)).toBeLessThan(0.06);
     if (m.served !== was.served && m.served) served++; seen.add(m.task + m.fish + m.holds); was = m;
   }
   expect(served).toBe(3); for (const s of ['fetchpawnull', 'prepareboardknife', 'prepareboardsalt', 'grillgrateslice', 'serveplatenull', 'walkmouthnull']) expect(seen).toContain(s);

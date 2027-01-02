@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { cleanName, MARKS, PINGS, REFUSED, TAKEN_OVER, type FromClient, type FromServer, type Phase, type Player } from '../net/protocol.ts';
+import { cleanName, MARKS, PINGS, REFUSED, TAKEN_OVER, type FromClient, type FromServer, type Phase, type Ping, type Player } from '../net/protocol.ts';
 import { encode, IDLE, isKey } from '../sim/walker.ts';
 
 /** What a game does at a start, besides its seeds: who has which place (below zero a bot, -1 for the first name of `bots`), and the course. */
@@ -13,6 +13,7 @@ export interface Match {
   shapes(): unknown; state(): unknown; /** Asked once, at the end. `players` are those at each place, null for who has left. */ result(players: readonly (Player | null)[]): unknown;
   /** Someone does not come back. */ leave(slot: number): void;
   where(slot: number): { x: number; z: number };
+  /** What computer bears call out in the last tick. */ calls?(): readonly { slot: number; what: Ping }[];
   /** Whether this one is out for good. A game that says so lets the host skip the rest once no player is left in it. */ isOut?(slot: number): boolean;
 }
 export interface Mode { /** Most players, bots included, and least. */ max: number; min: number; bots: readonly string[]; /** How many bots a new room has. */ usual: number; /** `seed` makes the ice that everyone sees, `secret` what will happen to it. */ start(seed: number, bots: readonly boolean[], secret: number, setup: Setup): Match;
@@ -101,9 +102,12 @@ export class Room {
     else if (message.t === 'lobby' && this.phase === 'results' && host) { this.phase = 'lobby'; this.match = this.result = null; this.slots = []; for (const o of this.members) o.ready = false; this.tell(); }
     else if (message.t === 'ping' && this.phase === 'active' && PINGS.includes(message.what)) {
       const slot = this.slots.indexOf(id); if (slot < 0 || this.left.has(slot) || now - m.pinged < PING_PAUSE) return;
-      m.pinged = now; const { x, z } = this.match!.where(slot); for (const o of this.members) this.say(o, { t: 'ping', from: id, what: message.what, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 });
+      m.pinged = now; this.call(slot, message.what);
     }
   }
+
+  /** Everyone sees what the bear at this place calls, and where it is. */
+  private call(slot: number, what: Ping) { const { x, z } = this.match!.where(slot); for (const o of this.members) this.say(o, { t: 'ping', from: this.slots[slot]!, what, x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 }); }
 
   /** Passes over the oldest keys. A jump among them still happens. */
   private skip(m: Member, count: number) { const gone = m.queue.splice(0, count), first = m.queue[0]; if (first) for (const { key } of gone) first.key |= key & (this.mode.keys?.once ?? ONCE); }
@@ -135,6 +139,7 @@ export class Room {
       return m.key;
     }));
     step(); if (this.hurry) for (let n = 1; n < HURRY && !match.over; n++) step();
+    for (const { slot, what } of match.calls?.() ?? []) this.call(slot, what);
     if (match.rev !== this.sent) { this.sent = match.rev; const w = match.shapes(); for (const m of this.members) this.say(m, { t: 'shapes', rev: match.rev, w }); }
     if (match.over) { for (const m of this.members) { this.show(m, false); m.ready = false; } const all = this.players(true); this.result = match.result(this.slots.map((id) => all.find((p) => p.id === id) ?? null)); this.phase = 'results'; this.tell(); }
     else if (!this.hurry && match.tick % SHOW === 0) for (const m of this.members) this.show(m, true);

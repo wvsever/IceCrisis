@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import argparse
 from copy import deepcopy
+from functools import lru_cache
+from itertools import product
 import hashlib
 import json
 from pathlib import Path
 import subprocess
 
-from .settlement_routes import plan
+from .settlement_routes import plan, probe
 from .settlement_route_definition import convert
 
 SCENE = "AF-LANDSCAPE-002"
@@ -37,22 +39,73 @@ def append_candidate(raw, placement):
     return result
 
 
+STEP = 2
+MARGIN = 12
+HALF_WIDTH = 1.15
+ENDPOINT_RADIUS = 8
+MAX_FALLBACK_PAIRS = 16
+
+
+def nearby(anchor, ground, rectangles):
+    """Return bounded nearby usable grid points in distance order."""
+    offsets = range(-ENDPOINT_RADIUS, ENDPOINT_RADIUS + 1, STEP)
+    positions = [(anchor[0] + dx, anchor[1] + dz) for dx, dz in product(offsets, repeat=2)
+                 if dx * dx + dz * dz <= ENDPOINT_RADIUS ** 2]
+    positions.sort(key=lambda p: ((p[0] - anchor[0]) ** 2 + (p[1] - anchor[1]) ** 2, p))
+    counts, usable = {}, []
+    for p in positions:
+        _, reason = probe(*p, ground=ground, rectangles=rectangles, half_width=HALF_WIDTH,
+                          min_height=.3, max_grade=.65)
+        counts[reason] = counts.get(reason, 0) + 1
+        if reason == "usable":
+            usable.append(p)
+    return usable[:4], counts
+
+
 def propose(ground, rectangles, trials=TRIALS):
-    attempts = []
-    for start, end in trials:
-        route = plan(start, end, ground=ground, rectangles=rectangles, step=2,
-                     margin=12, half_width=1.15)
-        record = {"start": start, "end": end}
+    attempts, seen = [], set()
+    ground = lru_cache(maxsize=100000)(ground)
+    rectangles = tuple(rectangles)
+
+    def attempt(start, end, mode):
+        if (start, end) in seen or start == end:
+            return None
+        seen.add((start, end))
+        diagnostics = {}
+        route = plan(start, end, ground=ground, rectangles=rectangles, step=STEP,
+                     margin=MARGIN, half_width=HALF_WIDTH, diagnostics=diagnostics)
+        record = {"start": start, "end": end, "mode": mode, "diagnostics": diagnostics}
         if route is None:
             attempts.append({**record, "status": "no-route"})
-            continue
+            return None
         try:
             definition, placement = convert({"route": route}, NAME)
         except ValueError as error:
             attempts.append({**record, "status": "generator-rejected", "reason": str(error)})
-            continue
+            return None
         attempts.append({**record, "status": "candidate"})
-        return attempts, route, definition, placement
+        return route, definition, placement
+
+    trials = tuple(trials)
+    for start, end in trials:
+        result = attempt(start, end, "authored")
+        if result is not None:
+            return attempts, *result
+    pairs = {}
+    for start, end in trials:
+        starts, start_counts = nearby(start, ground, rectangles)
+        ends, end_counts = nearby(end, ground, rectangles)
+        attempts.append({"start": start, "end": end, "mode": "endpoint-search",
+                         "status": "sampled", "startSamples": start_counts, "endSamples": end_counts,
+                         "usableStarts": starts, "usableEnds": ends})
+        for a, b in product(starts, ends):
+            distance = sum((x-y)**2 for p, q in ((a, start), (b, end)) for x, y in zip(p, q))
+            if a != b and (a, b) not in seen:
+                pairs[a, b] = min(distance, pairs.get((a, b), distance))
+    for start, end in sorted(pairs, key=lambda pair: (pairs[pair], pair))[:MAX_FALLBACK_PAIRS]:
+        result = attempt(start, end, "nearby")
+        if result is not None:
+            return attempts, *result
     return attempts, None, None, None
 
 
@@ -91,8 +144,8 @@ def main():
     # Limit expensive height sampling to the authored local search region.
     xs = [p[0] for pair in TRIALS for p in pair]
     zs = [p[1] for pair in TRIALS for p in pair]
-    terrain = terrain.around(np.array([[min(xs)-16, 0, min(zs)-16],
-                                       [max(xs)+16, 0, max(zs)+16]]))
+    terrain = terrain.around(np.array([[min(xs)-MARGIN-ENDPOINT_RADIUS-4, 0, min(zs)-MARGIN-ENDPOINT_RADIUS-4],
+                                       [max(xs)+MARGIN+ENDPOINT_RADIUS+4, 0, max(zs)+MARGIN+ENDPOINT_RADIUS+4]]))
     assets, rectangles = {}, []
     for site in layout["structures"]["placements"]:
         if site["assetId"] not in assets:

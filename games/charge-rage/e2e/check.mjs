@@ -13,6 +13,9 @@ mkdirSync(out, { recursive: true });
 const site = await files(o.build ?? 'dist'), browser = await launch(chromium, { gpu: o.gpu, backend }), page = await browser.newPage({ viewport: { width, height } }), errors = [];
 /** Name, and what happens before the picture. */
 const VIEWS = {
+  'flight-terrace': () => rage.fly(0.25),
+  'flight-yard': () => rage.fly(0.5),
+  'flight-truck': () => rage.fly(0.75),
   start: () => { rage.begin(); rage.drive(182); },
   donut: () => { rage.put(6, -6, 0, 6); rage.drive(330, { given: { gas: 1, wheel: 1 } }); },
   charger: () => { rage.put(6, 8, 0, 9); rage.drive(56, { given: { gas: 1 } }); },
@@ -45,7 +48,7 @@ try {
   const opened = await page.evaluate(() => rage.graphics); if (opened.failure) throw new Error(opened.failure);
   console.log(`${opened.backend} on ${opened.gpu}`); if (opened.backend !== backend) fail(`drawn with ${opened.backend}`);
   const wanted = (name) => !o.only || o.only.split(',').includes(name), receipt = { opened, land: await page.evaluate(() => rage.land), views: {} };
-  if (wanted('menu')) { await page.evaluate(() => rage.drive(260)); await picture('menu'); }
+  if (wanted('menu')) { await page.evaluate(async () => { for (let n = 0; n < 24; n++) { rage.again(); if (n % 4 === 3) await rage.settle(); } }); await picture('menu'); }
   for (const [name, run] of Object.entries(VIEWS)) {
     if (!wanted(name) || (!o.only && name.startsWith('pickup-'))) continue; const t = Date.now(); if (name !== 'start') await page.evaluate(() => rage.begin());
     await page.evaluate(run); if (/rage\.(see|look)\(/.test(String(run))) await page.evaluate(async () => { for (let n = 0; n < 2; n++) await new Promise((done) => { requestAnimationFrame(done); }); rage.again(); });
@@ -57,7 +60,10 @@ try {
   if (receipt.views.charger && receipt.views.charger.chargers.every((c) => c === 'up')) fail('the charger still stands');
   // With real keys and the clock of the page, in a small window and without the ground, which software draws too slowly to drive on.
   if (wanted('keys')) {
-    await page.setViewportSize({ width: 160, height: 90 }); await page.evaluate(() => { rage.world.ground.root.visible = false; rage.begin(); rage.hold(false); }); await page.keyboard.down('KeyW');
+    await page.setViewportSize({ width: 160, height: 90 }); await page.evaluate(() => { rage.world.ground.root.visible = false; rage.hold(false); });
+    // The button, the flight from the roof, and a key that skips it, unless a run has begun before.
+    if (await page.evaluate(() => rage.phase === 'menu')) { await page.evaluate(() => document.getElementById('start').click()); if (await page.evaluate(() => rage.phase) !== 'flight') fail('the start does not begin with the flight'); await page.keyboard.press('KeyQ'); if (await page.evaluate(() => rage.phase) !== 'run') fail('a key does not skip the flight'); } else await page.evaluate(() => rage.begin());
+    await page.keyboard.down('KeyW');
     await page.waitForFunction(() => rage.run.tick > 90, null, { timeout: 90_000, polling: 300 }).catch(() => {}); const going = await page.evaluate(() => ({ phase: rage.phase, speed: Math.hypot(rage.run.car.vx, rage.run.car.vz), tick: rage.run.tick })); await page.keyboard.up('KeyW');
     await page.keyboard.press('Escape'); const paused = await page.evaluate(() => rage.phase); receipt.keys = { ...going, paused }; console.log('keys', JSON.stringify(receipt.keys)); if (going.phase !== 'run' || going.speed < 2 || paused !== 'paused') fail('the keys do not drive the truck'); await page.evaluate(() => { rage.hold(true); rage.world.ground.root.visible = true; }); await page.setViewportSize({ width, height });
   }
