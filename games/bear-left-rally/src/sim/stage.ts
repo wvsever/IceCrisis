@@ -108,7 +108,7 @@ function make(id: CourseId): Stage {
   });
   const ground: Ground = !bridges.length && !tunnel ? bed : {
     area: bed.area, cell: bed.cell, get grid() { return bed.grid; }, height: (x, z) => ground.at(x, z).y,
-    at(x, z) { const { s, side, far, tx, tz } = road.locate(x, z); if (tunnel && toTunnel(s) < 0 ? tunnel.dug(x, z) > 0.6 : side < across.deck[0] || side > across.deck[1] || onBridge(s) < 0) { const land = bed.at(x, z), y = far > edge ? hills?.found?.planks(x, z) ?? 0 : 0; return y > land.y ? { y, dx: 0, dz: 0 } : land; } const rise = level(s + 0.5) - level(s - 0.5), up = (x: number, z: number, far = road.locate(x, z).far) => (tunnel && toTunnel(s) < 0 ? kerbOf(x, z, far) : 0), own = up(x, z, far);
+    at(x, z) { const { s, side, far, tx, tz } = road.locate(x, z); if (tunnel && toTunnel(s) < 0 ? tunnel.dug(x, z) > 0.6 : side < across.deck[0] || side > across.deck[1] || onBridge(s) < 0) { const land = bed.at(x, z), y = far > edge ? hills?.found?.planks(x, z) ?? 0 : 0; return y > 0 && y > land.y ? { y, dx: 0, dz: 0 } : land; } const rise = level(s + 0.5) - level(s - 0.5), up = (x: number, z: number, far = road.locate(x, z).far) => (tunnel && toTunnel(s) < 0 ? kerbOf(x, z, far) : 0), own = up(x, z, far);
       // On the face of a kerb a wheel stands on a slope.
       const steep = own > 0 && own < KERB.high * 0.999 ? [(up(x + 0.02, z) - up(x - 0.02, z)) * 25, (up(x, z + 0.02) - up(x, z - 0.02)) * 25] as const : [0, 0] as const; return { y: level(s) + own, dx: rise * tx + steep[0], dz: rise * tz + steep[1] }; },
   };
@@ -116,7 +116,7 @@ function make(id: CourseId): Stage {
   const surface = (x: number, z: number) => {
     const { s, side, far } = road.locate(x, z); if (tunnel && toTunnel(s) < 0 && tunnel.dug(x, z) < 1) return ASPHALT;
     if (gravel) { const on = between(between(FIRM, STONES, looseAt(s, side < 0 ? -far : far, road.bend(s))), HEATH, smooth(half - 0.1, half + 0.6, far)), old = far > half ? hills!.thawed?.(x, z) ?? 0 : 0; return between(on, OLD_SNOW, old * smooth(edge, edge + 0.8, far)); }
-    if (hills?.found && far > edge && hills.found.planks(x, z) > bed.height(x, z)) return PACKED;
+    if (hills?.found && far > edge) { const y = hills.found.planks(x, z); if (y > 0 && y > bed.height(x, z)) return PACKED; }
     if (tar?.hung && onBridge(s) > 0 && side > HUNG.deck[0] && side < HUNG.deck[1]) return ASPHALT; const on = between(between(tar ? ASPHALT : PACKED, LOOSE, tar ? smooth(TAR - 0.2, TAR + 0.2, far) : smooth(LANE - 0.7, LANE + 0.5, far)), DEEP, smooth(EDGE - 0.4, EDGE + 1.2, far)); if (walls) return far < TAR ? between(on, WET, walls.wet(s, side)) : between(on, LOOSE, far > EDGE ? heath!(x, z) : 0); return between(on, ICE, far > EDGE + 12 ? 0 : ice(x, z));
   };
   // How much of the wind reaches the road, every five metres.
