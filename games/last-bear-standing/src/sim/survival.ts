@@ -11,9 +11,9 @@ export const TUNE = {
   ice: [[0, 1], [15, 1], [30, 0.88], [60, 0.55], [100, 0.2], [130, 0.09], [150, 0.06], [210, 0.03], [270, 0]],
   /** Seconds after which it is a draw between everyone who is left. */ cap: 300,
   /** Seconds between the first crack and the break, early and late. */ warning: [5, 3] as const,
-  /** Points per second that the water takes and that resting on ice gives back, after so many seconds. The cold wins in the end, so every swim counts. */
-  drain: [[0, 10], [60, 17], [120, 22], [180, 26]], rest: [[0, 3], [60, 0.8], [120, 0.2], [180, 0]], /** On cracked ice a bear rests this much less. */ uneasy: 0.4, /** What a jump costs. It never takes the last points. */ jump: 2,
-  fish: { points: 25, every: 11, most: 4, until: 225, reach: 1.1 },
+  /** Points per second that the water takes and that standing on ice gives back, after so many seconds. From two minutes on the cold takes strength on the ice too. Otherwise everyone is rested in the last minute, and the last bears go out within a second of each other, by luck. */
+  drain: [[0, 10], [60, 17], [120, 22], [180, 26]], rest: [[0, 3], [60, 0.8], [120, 0], [150, -0.6], [210, -1.4]], /** On cracked ice a bear rests this much less; the cold is the same there. */ uneasy: 0.4, /** What a jump costs. It never takes the last points. */ jump: 2,
+  fish: { points: 25, every: 9, most: 4, until: 245, reach: 1.1 },
   /** Ice bigger than this breaks in two; smaller ice goes. */ splits: 30, /** From this second on it does not break, but melts away in the time of its warning. */ melts: 235,
   /** Until this second nobody loses their ice without other ice within a leap. */ fair: 60,
 };
@@ -30,6 +30,8 @@ export function at(table: readonly (readonly number[])[], seconds: number): numb
   for (let n = 1; n < table.length; n++) { const [t, v] = table[n]!, [u, w] = table[n - 1]!; if (seconds < t!) return mix(w!, v!, (seconds - u!) / (t! - u!)); }
   return table[table.length - 1]![1]!;
 }
+/** Whether standing on the ice costs strength by now. */
+export const freezing = (tick: number) => at(TUNE.rest, tick / RATE) < 0;
 /** The part of the ice that is left. */
 export const icePart = (w: World) => w.field.floes.reduce((a, f) => a + areaOf(f), 0) / w.area;
 /** The part of the ice that should be left after these seconds. */
@@ -80,7 +82,7 @@ export function step(s: Survival, keys: readonly number[]) {
     if (s.out[n]) return;
     if (b.mode === 'air' && b.since === 0 && b.vy > 0) b.stamina = Math.max(Math.min(b.stamina, 5), b.stamina - TUNE.jump);
     if (b.mode === 'swim') b.stamina -= at(TUNE.drain, now) / RATE;
-    else if (b.mode === 'ground') b.stamina = Math.min(100, b.stamina + at(TUNE.rest, now) * (floeOf(field, b.on)?.crack ? TUNE.uneasy : 1) / RATE);
+    else if (b.mode === 'ground') { const rest = at(TUNE.rest, now); b.stamina = Math.min(100, b.stamina + rest * (rest > 0 && floeOf(field, b.on)?.crack ? TUNE.uneasy : 1) / RATE); }
   });
   const alive = s.bears.flatMap((_, n) => (s.out[n] ? [] : [n])), gone = alive.filter((n) => s.bears[n]!.stamina <= 0);
   for (const n of gone) dismiss(s, n);

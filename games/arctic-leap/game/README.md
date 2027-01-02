@@ -47,7 +47,7 @@ The marker stays visible during the jump, and the line above the jump bar says w
 
 A full charge jumps too far for most floes: let go when the landing marker is well inside the next one, or press Q and charge again.
 
-A fish circles its spot, ripples tighten for a second, then it leaps for 1.2 seconds. Every gap has two fish that take turns on the same path, so one leaps about every two seconds; the gap gives one catch, and the other fish then leaves. Jump as it breaks the surface and click when it is near the bear's head. A fish gives 10 points, times up to 4 for a streak; falling in the water ends the streak. Each metre forward gives one point, once. In the water energy lasts 15 seconds. A crossing ends on the tenth floe; the journey ends when energy runs out, after which you can try that crossing again.
+A fish circles its spot, ripples tighten for a second, then it leaps for 1.2 seconds. Every gap has two fish that take turns on the same path, so one leaps about every two seconds; the gap gives one catch, and the other fish then leaves. Jump as it breaks the surface and click when it is near the bear's head. A fish gives 10 points, times up to 4 for a streak; falling in the water ends the streak. Each metre forward gives one point, once. In the water energy lasts 15 seconds. A crossing ends on the tenth floe; the journey ends when energy runs out, and the next one begins at the first crossing.
 
 If the browser refuses to capture the mouse, drag to aim. Add `?seed=3` to the address for another course.
 

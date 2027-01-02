@@ -16,7 +16,7 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with land of the Arc
 | Gas, brake and reverse | W, S or arrows | Triggers |
 | Steer | A, D or arrows | Left stick |
 | Handbrake | Space | A |
-| Back on the road, for 5 seconds | R | Y |
+| Back on the road, for 5 seconds (2 or 10 at the other [levels](#difficulty)) | R | Y |
 | Camera behind or on the bonnet | C | X |
 | Start again at once | Backspace | Back |
 | Pause | Esc | |
@@ -33,6 +33,21 @@ The run stands still while the phone is upright, and for 1.5 s after a pause. It
 **How fast is it here?** in the menu has a box, *Show it while driving* (or `?diagnostics` in the address): pictures a second, size and sharpness, which backend really draws, what steers, and the build. After a few minutes of driving the same place in the menu says minute by minute how fast it was, so that one sees whether a warm phone slows down, and *Copy* takes it along. A phone that takes the graphics card away in the background opens the stage again with WebGPU.
 
 This was tried in an emulated phone in Chromium only. On a real iPhone or Android phone nothing has been tried yet: not the permission, how the steering feels, nor the speed. The [plan](docs/mobile-development.md) has what is next. [The private test site](docs/deployment.md) says how `main` gets to a phone and what the owner sets up once.
+
+## Difficulty
+
+Chosen in the menu, for every stage. Each level keeps its own best time, medals and ghost. Another level ends a run that is going on.
+
+| | Beginner | Intermediate | Expert |
+|---|---|---|---|
+| Hold of the tyres | 15% more | as it is | as it is |
+| Help with steering and braking, for keys and thumbs | more, can be switched off | some, can be switched off | none |
+| The car steers into a slide by itself | 55% | 55% | 25% |
+| Back on the road | 2 seconds | 5 seconds | 10 seconds |
+| What a blow breaks | 30%, all mended when put back | all, half mended | 160%, nothing mended |
+| Times for gold, silver, bronze | 5, 8 and 25% longer | the table below | 3, 4 and 5% shorter |
+
+Intermediate is the game from before there were levels, with its rules, times and ghosts, and is what a new player gets. The brake key lets go of wheels that lock at every level. The numbers are in `src/sim/levels.ts`; [how they were chosen](docs/feel.md#the-levels). `?level=expert` in the address opens one.
 
 ## The stages
 
@@ -128,7 +143,7 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 - Three seconds of countdown, two splits, a finish. The best run is kept in the browser, and each split says how far you are from it.
 - The best run also drives along as a ghost, and the clock says how far it is ahead or behind. After the finish you can watch your run from beside the road.
 - Three medals on each stage. The car's own driver can win each of them without touching anything; whether they suit people is not known.
-- A car more than 30 m from the road (15 m on Trollstigen Rv63, Ørnevegen and Bergsbotn, where it would fall down the slope or onto the road below), or one that lies on its side or roof, is put back, which also costs 5 seconds.
+- A car more than 30 m from the road (15 m on Trollstigen Rv63, Ørnevegen and Bergsbotn, where it would fall down the slope or onto the road below), or one that lies on its side or roof, is put back, which also costs 5 seconds, or 2 or 10 at the other levels.
 - Heaps of pressed-up ice stand behind the sharp bends, on the inside of some and along the road. On land there are rocks instead, and trees, cabins, cairns and racks of cod, and on Mjøsa heaps of ice again. All of them and the gates stop a car. Poles, signs and banners fall over and stay down for that run.
 - A hard blow to the nose costs power, up to 60% of it, and bends the steering, so the car pulls to one side. That lasts until the finish. A blow from the side or behind leaves only marks in the numbers; the car does not look damaged yet.
 - The car can roll over, and trips when it slides sideways into ice.
@@ -157,6 +172,7 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 | The real Sognefjellet: road, land, mountains, lodge, and where the snow is gone | `src/sim/sognefjellet.ts`, `src/sim/sognefjellet.json`, read by `src/sim/survey.ts`; `src/view/lodge.ts` draws the lodge |
 | Walls of ploughed snow and melt water on the road, for the rules and the picture | `src/sim/snow-walls.ts`, `src/view/snow-walls.ts` |
 | Countdown, splits, penalties | `src/sim/rally.ts` |
+| Beginner, Intermediate and Expert | `src/sim/levels.ts` |
 | Side wind: where and when it gusts, and how it pushes the car | `src/sim/wind.ts`; `src/view/windsock.ts` and `src/view/sea.ts` show it |
 | What the driver did in each step, for the ghost and the film; a ghost from before a change to the rules is dropped | `src/sim/tape.ts` |
 | What stands beside the road, one list for the rules and the picture, and hitting it | `src/sim/solid.ts` |
@@ -174,7 +190,7 @@ The rules are pure and run at 60 steps a second; the picture goes between two st
 
 ## Checks
 
-`npm test` also drives every stage, for each of its medals. `node e2e/check.mjs` opens the build in a browser with native WebGPU, and fails when something else draws; `--backend=webgl2` checks the fallback, `--stage=finnskogen` another stage, `--whole` drives to the finish, on all stages when none is named, `--gpu` uses a real graphics card. `node e2e/phone.mjs` opens the build at the sizes of phones with touch: the menu and what is over the road, keyboard and gamepad, thumbs, made-up motion samples, a whole stage with its record, and the pause when the player is called away (`--part=layout`, `drive`, `thumbs`, `motion`, `finish` or `life` for one of them). It is not a phone, and says nothing about Safari or speed. `node e2e/speed.mjs --gpu` lets the car drive itself there and says how long pictures take, and how much of that each part of the scene is.
+`npm test` also drives every stage, for each of its medals at each level. `node e2e/check.mjs` opens the build in a browser with native WebGPU, and fails when something else draws; `--backend=webgl2` checks the fallback, `--stage=finnskogen` another stage, `--whole` drives to the finish, on all stages when none is named, `--gpu` uses a real graphics card. `node e2e/phone.mjs` opens the build at the sizes of phones with touch: the menu and what is over the road, keyboard and gamepad, thumbs, made-up motion samples, a whole stage with its record, and the pause when the player is called away (`--part=layout`, `drive`, `thumbs`, `motion`, `finish` or `life` for one of them). It is not a phone, and says nothing about Safari or speed. `node e2e/speed.mjs --gpu` lets the car drive itself there and says how long pictures take, and how much of that each part of the scene is.
 
 ## Not there yet
 

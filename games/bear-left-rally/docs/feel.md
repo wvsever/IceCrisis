@@ -73,3 +73,12 @@ Six stages with `e2e/person.mjs` showed a fault that no test had: a car that onl
 - A car that creeps against something counts as stuck. Being put back mends half of the damage to engine and steering.
 
 The simulated person then drove 13 stages with hardly a blow. Strynefjellsvegen is the one that still catches them.
+
+### The levels
+
+The simulated person of `tests/person.ts` drove all 16 stages at each [level](../README.md#difficulty), as somebody slow, usual and daring (2 January 2027). Nobody has driven the levels by hand yet.
+
+- **Beginner:** nobody left the road or hit anything on any stage, and the slow one came home 3 to 7% over the gold time of Intermediate. The medals of Beginner are set around that.
+- **Intermediate:** the slow one came home 5 to 12% over gold, and hit something on one stage (Gamle Strynefjellsvegen).
+- **Expert:** the slow one was put back on 10 of 16 stages and came home 4 to 33% over the gold of Intermediate. The daring one was fastest of all on some stages, 9% under that gold, and lost a lot on others.
+- The medals of Expert are won by the driver of the menu with 0.82, 0.74 and 0.66 of the grip, without hitting anything. Intermediate asks 0.74, 0.66 and 0.56.
