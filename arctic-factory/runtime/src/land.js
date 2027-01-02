@@ -42,12 +42,12 @@ export function applyStructureLighting(root, materials, options, { boundedShadow
   return { meshes, instances, shadowCasters, lampExposure, ...(glazingCondensation === undefined ? {} : { glazingCondensation }) };
 }
 
-/** Takes the snow off a shape of a structure: its triangles of snow, and the film on its asphalt. All corners of a triangle have the same surface. */
+/** Takes the snow off a shape of a structure: its triangles of snow, and the film on its asphalt or paving. All corners of a triangle have the same surface. */
 export function sweep(geometry) {
-  const mask = geometry.getAttribute('_afmask'), index = geometry.index, [snow, asphalt] = ['snow', 'asphalt'].map(of => SURFACES.findIndex(([name]) => name === of)); if (!mask || !index) return;
+  const mask = geometry.getAttribute('_afmask'), index = geometry.index, [snow, ...paved] = ['snow', 'asphalt', 'concrete-paving'].map(of => SURFACES.findIndex(([name]) => name === of)); if (!mask || !index) return;
   const kept = []; for (let n = 0; n < index.count; n += 3) if (Math.round(mask.getW(index.getX(n)) * 255) !== snow) kept.push(index.getX(n), index.getX(n + 1), index.getX(n + 2));
   geometry.setIndex(kept);
-  for (let n = 0; n < mask.count; n++) if (Math.round(mask.getW(n) * 255) === asphalt) mask.setX(n, 0);
+  for (let n = 0; n < mask.count; n++) if (paved.includes(Math.round(mask.getW(n) * 255))) mask.setX(n, 0);
 }
 const SHADE_MATERIAL = 'af-structure/shade', THIN = 2; // of so many leaves one throws the shadow of all
 const LARGEST = 80; // metres: anything wider is land, not an object

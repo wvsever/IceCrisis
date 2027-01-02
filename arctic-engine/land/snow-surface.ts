@@ -59,13 +59,13 @@ export const CLODS = [[0.34, 0.23], [0.13, 0.71]] as const;
 /** How much of a wall is here, by the metres beyond the bank. */
 export const wallAt = (beyond: Float) => smoothstep(-0.7, 1.3, beyond).mul(smoothstep(2.5, 9, beyond).mul(0.93).oneMinus()) as unknown as Float;
 /** What shows through the rim of snow that ends on paving: dry asphalt, and the same dark with melt water. */
-const PAVING = vec3(0.075, 0.074, 0.076), SOAKED = vec3(0.026, 0.027, 0.031);
+const ASPHALT = [[0.075, 0.074, 0.076], [0.026, 0.027, 0.031]] as const;
 export const onLay = (p: Vec2, { area, cell }: SnowLand['ground']) => p.sub(vec2(area.x, area.z)).div(cell).add(0.5) as unknown as Vec2;
 /** How high a track makes the ground, from what the picture holds. Where something drove over an edge that was thrown up, that edge is gone. */
 export const risen = (t: Vec4) => t.y.mul(smoothstep(0.03, 0.22, t.x).oneMinus()).sub(t.x).mul(DEEPEST) as unknown as Float;
 
 /** `shape`: the normal of the ground without its finest relief. `thick`: metres of snow on something hard, below zero where the wind has left none. */
-export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed, crags, driven, thawed, heath = 1e5, coast, cleared, afar }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
+export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed, crags, driven, thawed, heath = 1e5, coast, cleared, afar, paving = ASPHALT }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
   const { area: LAND } = ground, FAR_POINT = tracks.farPoint;
   const m = new SnowSurface({ metalness: 0 }); m.name = name;
   const size = vec2(lay.width, lay.height), map = clouds(), wide = vec2(LAND.w, LAND.h), sunny = vec2(SUN.x, SUN.z).div(Math.hypot(SUN.x, SUN.z)), climbs = SUN.y / Math.hypot(SUN.x, SUN.z);
@@ -207,7 +207,7 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed
       spark.mulAssign(snow.mul(soft.mul(0.75).add(thrown).add(0.25)).mul(dim).mul(smoothstep(70, 25, away)).mul(2.4));
     });
 
-    if (thick) { colour.assign(mix(mix(PAVING, SOAKED, wet), colour, held)); rough.assign(mix(mix(float(0.9), float(0.3), wet), rough.sub(cover.oneMinus().mul(0.35)), held)); tilt.mulAssign(held); spark.mulAssign(held); snow.mulAssign(held); glow.mulAssign(held); }
+    if (thick) { colour.assign(mix(mix(vec3(...paving[0]), vec3(...paving[1]), wet), colour, held)); rough.assign(mix(mix(float(0.9), float(0.3), wet), rough.sub(cover.oneMinus().mul(0.35)), held)); tilt.mulAssign(held); spark.mulAssign(held); snow.mulAssign(held); glow.mulAssign(held); }
     const wash = () => {
       if (washed === undefined) return;
       // The waves keep a band at the shore bare: dark wet rock, brown with weed at its foot, and snow that ends unevenly above it.

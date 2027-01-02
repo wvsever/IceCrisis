@@ -36,6 +36,12 @@ def spruce(k):
     spruce_tree(k, 15.5, 3.35, "tall"); k.bank([(-.9, 0, .1), (.9, 0, -.1)], 2.4, .40, "foot")
 
 
+def spruce_old(k):
+    """The tallest behind the yard: 22 metres, narrow for its height."""
+    first = len(k.chunks); k.bank([(-1.0, 0, .1), (1.0, 0, -.1)], 2.8, .42, "foot")
+    spruce_tree(k, 22.0, 4.1, "old", reserved_triangles=sum(len(c[6]) for c in k.chunks[first:]))
+
+
 def spruce_small(k):
     spruce_tree(k, 6.4, 1.75, "small"); k.bank([(-.6, 0, .1), (.6, 0, -.1)], 1.7, .32, "foot")
 
@@ -56,9 +62,15 @@ def spruce_young_narrow(k):
     spruce_tree(k, 5.2, 1.12, "narrow-young", reserved_triangles=reserved)
 
 
-def beech(k):
-    """A very large copper beech. It is bare but for the brown leaves that beeches keep low in the crown all winter, and rime lies on every limb."""
-    d = k.detail; r = _dice(k, "beech"); ends, grey = [], (.74, .73, .71)
+def beech_full(k):
+    """The great copper beech beside the yard: the same kind of tree, with the dark red crown of the real one still on it."""
+    beech(k, "beech-full", .97, .8, 40.0, (.74, .25, .19), 1.55)
+
+
+def beech(k, key="beech", most=.8, least=.12, high=17.0, copper=COPPER, leaf=1.0):
+    """A very large copper beech. It is bare but for the brown leaves that beeches keep low in the crown all winter, and rime lies on every limb.
+    `most`, `least`: the share of twigs with leaves low in the crown and at its top, which it reaches about `high` metres up; `leaf`: how large they are."""
+    d = k.detail; r = _dice(k, key); ends, grey = [], (.74, .73, .71)
     def limb(a, way, long, thick, level):
         """A bending branch; returns the points along it."""
         full = 6 if level < 3 else 3; p = [np.array(a, float)]; way = np.array(way, float)
@@ -88,8 +100,8 @@ def beech(k):
     # Twigs, and the leaves that hold on.
     tip, way = np.array([e[0] for e in ends]), np.array([e[1] for e in ends]); each = (9, 3, 1)[d]; tip, way = np.repeat(tip, each, 0), np.repeat(way, each, 0); z = r.rand(len(tip), 6)
     blades(k, tip - way * z[:, :1] * .5, way + (z[:, 1:4] - .5) * 1.7, (z[:, 3:6] - .5) + (0, .8, 0), (.55, .9, 1.9)[d] * (.6 + .8 * z[:, 4]), (.035, .07, .20)[d], tuple(x * .5 for x in BARK), .05, .8 + .4 * z[:, 5])
-    keep = z[:, 0] < np.clip(1.15 - tip[:, 1] / 17, .12, .8); each = (7, 2, 1)[d]; at, go = np.repeat(tip[keep], each, 0), np.repeat(way[keep], each, 0); z = r.rand(len(at), 6)
-    blades(k, at + (z[:, :3] - .5) * .8, go * .4 + (z[:, 1:4] - .5) * 1.8 + (0, -.5, 0), z[:, 3:6] - .5 + (0, .55, 0), (.14, .30, .6)[d] * (.7 + .6 * z[:, 4]), (.085, .20, .42)[d], COPPER, .1, .7 + .6 * z[:, 5])
+    keep = z[:, 0] < np.clip(1.15 - tip[:, 1] / high, least, most); each = (7, 2, 1)[d]; at, go = np.repeat(tip[keep], each, 0), np.repeat(way[keep], each, 0); z = r.rand(len(at), 6)
+    blades(k, at + (z[:, :3] - .5) * .8, go * .4 + (z[:, 1:4] - .5) * 1.8 + (0, -.5, 0), z[:, 3:6] - .5 + (0, .55, 0), (.14, .30, .6)[d] * leaf * (.7 + .6 * z[:, 4]), (.085, .20, .42)[d] * leaf, copper, .1, .7 + .6 * z[:, 5])
     k.bank([(-1.6, 0, .2), (0, 0, -.9), (1.6, 0, .1)], 2.0, .5, "foot")
 
 

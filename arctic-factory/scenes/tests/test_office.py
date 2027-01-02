@@ -147,6 +147,18 @@ class Office(unittest.TestCase):
             self.assertEqual((p["x"] - self.site[0], p["z"] - self.site[1], p["yawDegrees"]), (x, z, turned))
         self.assertNotIn(f"charger-{len(rows) + 1}", self.parts)
 
+    def test_slope(self):
+        """The rules, the model of the yard and what stands on it go up and down together."""
+        fall = numbers("FALL")
+        self.assertEqual(fall, {k: float(v) for k, v in landmark.FALL.items()})
+        floor = LAYOUT["structures"]["gameGround"]
+        text = (RULES / "yard.ts").read_text(encoding="utf-8")
+        self.assertEqual(float(re.search(r"LEVEL = ([\d.]+)", text).group(1)), floor["y"])
+        self.assertEqual(floor["gradeOf"], "parking")
+        for p in self.parts.values():
+            if p["part"] in ("charger", "yard_lamp", "hedge", "snow_bank", "beech", "beech_full", "spruce_old"):
+                self.assertAlmostEqual(p["y"], floor["y"] + float(landmark.grade(p["x"] - self.site[0], p["z"] - self.site[1])), delta=.21, msg=p["id"])
+
     def test_drive(self):
         drive, lane = numbers("DRIVE"), HQ.drive
         self.assertAlmostEqual(drive["z"], self.office + lane.z)

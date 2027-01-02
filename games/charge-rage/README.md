@@ -28,6 +28,7 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the office of t
 - Each new spot and each charger raise a multiplier, up to five. Five seconds without a donut, a hard wall or going back to the start, and it is gone.
 - Holding one key for the whole run gives about 1,000 points; somebody who drives from charger to charger with keys 3,000 to 20,000 (`tests/person.ts`).
 - The engine that is heard has turns of its own (`src/revs.ts`): the real one stands at its limiter as long as the wheels spin.
+- The car park is light grey concrete and falls 3.1 m from the gate to the far end (5 in 100). The slope is for the eye and for the heights; the truck does not roll down it. `FALL` in `src/sim/yard.ts` and in the factory's `landmark.py` must hold the same numbers, and a test of the scenes compares them.
 - Everybody has the same yard on the same day. The best score stays in the browser, with the keys that made it: whoever has those can work the score out again (`src/sim/replay.ts`). There is no shared list of scores yet, and [Keystone](docs/keystone.md) is not connected.
 - The drive to the garage in the cellar turns a quarter and goes down. You can drive it.
 - On the terrace a second bear makes dinner: it fetches a fish from a crate, cuts and salts it at the table, grills it on a green egg and serves it, about once a minute. It looks up for a good donut.
