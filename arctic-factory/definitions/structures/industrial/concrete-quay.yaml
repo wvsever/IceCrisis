@@ -1,0 +1,87 @@
+# The concrete quay that the scenes use. It was drawn by jetty_concrete in props.py; every number is unchanged, and `key` keeps
+# the chance of each fitting. To make another quay, write a definition that `extends` a quay; do not edit this one.
+schemaVersion: 1
+id: concrete-quay
+title: Concrete quay with crane
+generator: quay
+exact: true
+part: {asset: AF-PROP-001, name: jetty_concrete}
+parameters:
+  length: 30
+  width: 9
+  deck: 1.8
+  bed: -7
+  slab: 6
+  face: concrete
+  snow:
+    clear_fittings: false
+    slope_end: false
+    lane: [[-14, 0.2], [-11.5, -0.6], [-8, -1.05], [-5, -0.7], [1, 0.35], [15, 0.5]]
+    turns: [[-4, -9.4, 3.1], [-4, -9.4, 2.15], [4.2, 5.2, 3.6], [4.2, 5.2, 2.65]]
+    cleared: [[-3.35, 5.2, 0.55], [1.9, -8.6, 1.15], [1.35, -7.2, 0.7], [2.95, 1.15, 0.75], [-3.2, 4.45, 0.45], [0.1, -13.3, 0.9]]
+    puddles: [[1.25, 11, 0.24, 1.1], [-0.35, 5.4, 0.22, 0.8], [-1.6, -7.9, 0.35, 0.8], [-0.5, -10.9, 0.8, 0.4], [0.4, -1.2, 0.26, 0.6], [2.95, 0.95, 0.5, 0.3]]
+materials:
+  walls: {surface: concrete, tint: [0.72, 0.71, 0.68], wear: 0.4}
+components:
+  - {id: drain-port-1, type: drain, host: port, position: [0, 0, -10.9], key: "jd-10"}
+  - {id: drain-port-2, type: drain, host: port, position: [0, 0, -4.3], key: "jd-11"}
+  - {id: drain-port-3, type: drain, host: port, position: [0, 0, 10.4], key: "jd-12"}
+  - {id: ladder-port-1, type: ladder, host: port, position: [0, 0, -6], key: "jl-10"}
+  - {id: ladder-port-2, type: ladder, host: port, position: [0, 0, 6], key: "jl-11"}
+  - {id: panel-fender-port-1, type: panel-fender, host: port, position: [0, 0, -12.6], key: "jp-10"}
+  - {id: panel-fender-port-2, type: panel-fender, host: port, position: [0, 0, -2.7], key: "jp-11"}
+  - {id: panel-fender-port-3, type: panel-fender, host: port, position: [0, 0, 2.5], key: "jp-12"}
+  - {id: panel-fender-port-4, type: panel-fender, host: port, position: [0, 0, 12.2], key: "jp-13"}
+  - {id: tyre-fender-port-1, type: tyre-fender, host: port, position: [0, 0, -9.2], key: "jt-10"}
+  - {id: tyre-fender-port-2, type: tyre-fender, host: port, position: [0, 0, 0], key: "jt-11"}
+  - {id: tyre-fender-port-3, type: tyre-fender, host: port, position: [0, 0, 8.9], key: "jt-12"}
+  - {id: drain-starboard-1, type: drain, host: starboard, position: [0, 0, -6.95], key: "jd10"}
+  - {id: drain-starboard-2, type: drain, host: starboard, position: [0, 0, 6.3], key: "jd11"}
+  - {id: drain-starboard-3, type: drain, host: starboard, position: [0, 0, 10.3], key: "jd12"}
+  - {id: ladder-starboard-1, type: ladder, host: starboard, position: [0, 0, -12], key: "jl10"}
+  - {id: ladder-starboard-2, type: ladder, host: starboard, position: [0, 0, 0], key: "jl11"}
+  - {id: panel-fender-starboard-1, type: panel-fender, host: starboard, position: [0, 0, -8.7], key: "jp10"}
+  - {id: panel-fender-starboard-2, type: panel-fender, host: starboard, position: [0, 0, -3.6], key: "jp11"}
+  - {id: panel-fender-starboard-3, type: panel-fender, host: starboard, position: [0, 0, 4.4], key: "jp12"}
+  - {id: panel-fender-starboard-4, type: panel-fender, host: starboard, position: [0, 0, 12.2], key: "jp13"}
+  - {id: tyre-fender-starboard-1, type: tyre-fender, host: starboard, position: [0, 0, -5.95], key: "jt10"}
+  - {id: tyre-fender-starboard-2, type: tyre-fender, host: starboard, position: [0, 0, 2.1], key: "jt11"}
+  - {id: tyre-fender-starboard-3, type: tyre-fender, host: starboard, position: [0, 0, 8.6], key: "jt12"}
+  - {id: roller-fender-1, type: roller-fender, host: sea, position: [3, 0, 0]}
+  - {id: roller-fender-2, type: roller-fender, host: sea, position: [0, 0, 0]}
+  - {id: roller-fender-3, type: roller-fender, host: sea, position: [-3, 0, 0]}
+  - {id: hatch-1, type: hatch, position: [0.55, 0, 7.9]}
+  - {id: hatch-2, type: hatch, position: [-0.75, 0, -3.2]}
+  - {id: channel, type: channel, position: [-2.35, 0, 1]}
+  - {id: bollard-port-1, type: bollard, host: port, position: [0, 0, -13.2], paint: [0.6, 0.46, 0.12], key: "jb-10"}
+  - {id: bollard-port-2, type: bollard, host: port, position: [0, 0, -8.2], turns: 3, line: 1.9, key: "jb-11"}
+  - {id: bollard-port-3, type: bollard, host: port, position: [0, 0, -0.6], key: "jb-12"}
+  - {id: bollard-port-4, type: bollard, host: port, position: [0, 0, 4.6], paint: [0.6, 0.46, 0.12], turns: 3, line: -1.7, key: "jb-13"}
+  - {id: bollard-port-5, type: bollard, host: port, position: [0, 0, 11.8], key: "jb-14"}
+  - {id: bollard-starboard-1, type: bollard, host: starboard, position: [0, 0, -13.2], paint: [0.6, 0.46, 0.12], turns: 3, line: 1.8, key: "jb10"}
+  - {id: bollard-starboard-2, type: bollard, host: starboard, position: [0, 0, -6.6], key: "jb11"}
+  - {id: bollard-starboard-3, type: bollard, host: starboard, position: [0, 0, -0.6], turns: 3, line: 1.5, key: "jb12"}
+  - {id: bollard-starboard-4, type: bollard, host: starboard, position: [0, 0, 6.6], paint: [0.6, 0.46, 0.12], key: "jb13"}
+  - {id: bollard-starboard-5, type: bollard, host: starboard, position: [0, 0, 11.8], turns: 2, line: -2.2, key: "jb14"}
+  - {id: crane, type: crane, position: [1.9, 0, -8.6]}
+  - {id: street-lamp-1, type: street-lamp, position: [-3.35, 0, -12.6], key: "jl0"}
+  - {id: street-lamp-2, type: street-lamp, position: [-3.35, 0, 3.4], key: "jl1"}
+  - {id: cabinet, type: cabinet, position: [-3.35, 0, 5.2]}
+  - {id: service-post-1, type: service-post, position: [3.25, 0, 1.35], rotation: {yaw: -90}, key: "jsp0"}
+  - {id: service-post-2, type: service-post, position: [-3.35, 0, -4.9], rotation: {yaw: 90}, key: "jsp1"}
+  - {id: wheel-bin-1, type: wheel-bin, position: [-3.4, 0, 6.1], rotation: {yaw: 90}, key: "b0"}
+  - {id: wheel-bin-2, type: wheel-bin, position: [-3.42, 0, 6.78], rotation: {yaw: 84}, paint: [0.3, 0.31, 0.32], key: "b1"}
+  - {id: rope-coil-1, type: rope-coil, position: [2.95, 0, -11.9], key: "coil"}
+  - {id: rope-coil-2, type: rope-coil, position: [-3, 0, 9.9], radius: 0.34, turns: 7, thick: 0.024, paint: [0.2, 0.36, 0.42], key: "q2"}
+  - {id: pallets, type: pallets, position: [-2.95, 0, -3.45], rotation: {yaw: 90}, key: "qp"}
+  - {id: wrapped-pallet-1, type: wrapped-pallet, position: [3.05, 0, 8.35], rotation: {yaw: 4}, key: "w0"}
+  - {id: wrapped-pallet-2, type: wrapped-pallet, position: [2.95, 0, 9.55], rotation: {yaw: -3}, size: [1.14, 1.25, 0.78], paint: [0.13, 0.15, 0.17], key: "w1"}
+  - {id: fish-tubs-1, type: fish-tubs, position: [3.1, 0, 3.55], rotation: {yaw: 3}, key: "0"}
+  - {id: fish-tubs-2, type: fish-tubs, position: [3.15, 0, 4.62], rotation: {yaw: -4}, count: 2, paint: [0.6, 0.63, 0.64], key: "1"}
+  - {id: cargo-block-1, type: cargo-block, position: [3.1, 0, 4], size: [1.15, 1.6, 2], paint: [0.13, 0.3, 0.47], levels: [2]}
+  - {id: cargo-block-2, type: cargo-block, position: [3, 0, 8.95], size: [1.1, 1.2, 1.95], levels: [2]}
+  - {id: forklift, type: forklift, position: [1.35, 0, 5.35], rotation: {yaw: 58}}
+  - {id: barrel-1, type: barrel, position: [-2.75, 0, -6.35]}
+  - {id: barrel-2, type: barrel, position: [-3.05, 0, -5.75], paint: [0.42, 0.14, 0.09], steel: true}
+  - {id: life-ring, type: life-ring, position: [-3.8, 0, 1.9], rotation: {yaw: 90}}
+provenance: {source: original-design, notes: ["Generic and artistic; not a copy of a real quay."]}
