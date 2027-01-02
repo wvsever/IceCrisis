@@ -176,6 +176,43 @@ class OfficeTest(unittest.TestCase):
         self.assertGreater(float(hq.drive.snow_distance(0, -15)), 0)
         self.assertGreater(float(hq.drive.outside(hq.half - hq.door.recess, hq.drive.z)), 0)
 
+    def test_steel_stair_treads_and_terminal_rails_survive_all_lods(self):
+        from af_producer.structures.components.access import steel_stairs
+        looks = {"string": ("painted-steel", (.4, .45, .5), .2),
+                 "tread": ("metal", (.7, .72, .73), .3),
+                 "rail": ("brushed-stainless", (.96, .96, .96), .15)}
+        for steps in (24, 17):
+            counts = []
+            x, z, top, width, going = -9., -7.25, 4.6, 1.15, .245
+            for detail in (0, 1, 2):
+                with self.subTest(steps=steps, detail=detail):
+                    k = Kit(11, detail, "stairs")
+                    steel_stairs(k, x, z, top, looks, width, steps, going)
+                    treads = [c for c in k.chunks if c[4][0] == INDEX["metal"]
+                              and np.all(c[1][:, 1] > .99)]
+                    self.assertEqual(len(treads), steps)
+                    ys = sorted(float(c[0][0, 1]) for c in treads)
+                    np.testing.assert_allclose(ys, sorted(
+                        top - top / steps * (i + 1) + .0225 for i in range(steps)))
+                    for c in treads:
+                        self.assertAlmostEqual(float(np.ptp(c[0][:, 0])), going + .03)
+                        self.assertAlmostEqual(float(np.ptp(c[0][:, 2])), width)
+                    rails = [c for c in k.chunks if c[4][0] == INDEX["brushed-stainless"]]
+                    self.assertTrue(rails)
+                    for side in (-1, 1):
+                        for end, y in ((x, top), (x - steps * going, 0.)):
+                            # A vertical terminal post has narrow X extent
+                            # and spans the entire handrail height.
+                            posts = [c for c in rails
+                                     if np.ptp(c[0][:, 0]) < .06
+                                     and np.ptp(c[0][:, 1]) > 1.
+                                     and abs(c[0][:, 0].mean() - end) < .03
+                                     and abs(c[0][:, 2].mean() - (z + side * width / 2)) < .03]
+                            self.assertTrue(posts, (side, end, y))
+                    counts.append(sum(len(c[6]) for c in k.chunks))
+            self.assertGreater(counts[0], counts[1])
+            self.assertGreater(counts[1], counts[2])
+
     def test_retaining_snow_cap_has_supported_continuous_crown(self):
         from af_producer.structures.components.access import (
             retaining_snow_profile, RETAINING_WALL_WIDTH,
