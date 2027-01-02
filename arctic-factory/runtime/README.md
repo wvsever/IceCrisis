@@ -39,6 +39,18 @@ Compare the two modes with identical package, cases, dimensions, backend, source
 
 For remote captures use the existing [REF agent instructions](../../remote-factory/docs/agent-instructions.md), including selective retrieval and SHA-256 verification. Local exact-revision selection does not extend the remote operation allowlist. Preserve untouched PNGs; keep derivative comparison sheets outside the original capture evidence directory.
 
+### Matched software WebGPU capture benchmark (AFR-10)
+
+Run the same immutable clean package on one CPU-only host, using one Vite build and alternating isolated/shared capture order:
+
+```sh
+xvfb-run -a node tools/benchmark-capture.mjs --package /tmp/office/package --out /tmp/office-benchmark --scene-revision r-REPLACE_WITH_EXACT_32_HEX_REVISION --cases office-front:clear-daylight,office-west:clear-daylight,office-roof:clear-daylight --size 960x540 --pairs 2
+```
+
+The output must not exist, its parent must exist, and both must be outside the repository. The package must have been produced cleanly from the current commit. The benchmark permits 2–4 distinct cases and 1–3 alternating pairs (default two), up to 1920×1080. It records separate page build time, package verification, browser launch, capture total and per-case wall times, exact package/receipt/PNG hashes and pixel differences. Original images remain in separate arm directories. A failed arm fails the benchmark; no speedup is asserted from incomplete results. Identical pixels do not establish photographic acceptance; nonidentical pixels require inspection before adopting the shared mode as default. The shared and isolated arms use the same prebuilt page. This is not a cold/warm package-build benchmark or a Cycles comparison, and no new scheduled CI work is introduced.
+
+Historical reference: [run 53037620965](https://github.com/wvsever/IceCrisis/actions/runs/53037620965), job 164229017991, 31 December 2026: logged package generation 160.54 s, producer 111.15 s, compose 4.33 s, peak child RSS 3564.4 MiB, package 124.7 MB. The single fjord-overview/clear-daylight view reported 123917 ms runtime time at 1920×1080, with successful capture verification at commit d90da1fb6f68f90e44ffdd914e493f9a69364dff. This is historical telemetry, not a result of the matched benchmark or a claim of cold-cache performance.
+
 ### Verified contact sheets (AFR-10)
 
 After a complete `capture.mjs` run, generate a browsable, paginated overview without rendering the scene again:
