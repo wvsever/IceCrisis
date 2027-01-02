@@ -1,0 +1,24 @@
+# One lane between two low trusses over a river or a narrow sound.
+schemaVersion: 1
+id: truss-bridge
+title: Truss bridge of one lane
+generator: girder-bridge
+part: {asset: AF-HARBOUR-001}
+parameters:
+  length: 40
+  height: 5.5
+  width: 5.2
+  span: 40
+  girder: 0.3
+  foot: -9
+  road: one-lane
+  over: truss
+  crown: 2.9
+materials:
+  steel: {tint: green, wear: 0.45}
+variations:
+  portal:
+    title: Truss bridge with portals, two lanes
+    parameters: {length: 54, span: 54, width: 7.6, height: 7, road: two-lane, crown: 6.4}
+    materials: {steel: {tint: grey, wear: 0.5}}
+provenance: {source: original-design}

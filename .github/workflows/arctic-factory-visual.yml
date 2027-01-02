@@ -22,7 +22,7 @@ env:
   HEAD_SHA: ${{ github.sha }}
   PYTHONDONTWRITEBYTECODE: '1'
   SIZE: ${{ inputs.size }}
-  CAMERAS: fjord-overview fjord-waterline fjord-bear fjord-glacier fjord-crevasse fjord-coast fjord-ridge fjord-seam
+  CAMERAS: fjord-overview fjord-waterline fjord-bear fjord-glacier fjord-crevasse fjord-coast fjord-ridge fjord-seam fjord-overhead
 defaults:
   run:
     shell: bash
@@ -66,7 +66,7 @@ jobs:
           retention-days: 14
 
   capture:
-    name: Capture eight cameras (${{ matrix.lighting }})
+    name: Capture nine cameras (${{ matrix.lighting }})
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 75

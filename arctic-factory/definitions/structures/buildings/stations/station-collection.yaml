@@ -1,0 +1,20 @@
+schemaVersion: 1
+kind: collection
+id: station-row
+title: Modules for a research station
+part: {asset: AF-STATION-002}
+members:
+  - definition: station-living-quarters
+  - definition: station-living-quarters-night-shift
+  - definition: station-living-quarters-low
+  - definition: station-module
+    id: station-lab
+    variants:
+      count: 8
+      seed: 2027
+      fields:
+        parameters.length: {min: 6, max: 14, step: 0.5}
+        parameters.legs: {min: 1.2, max: 2.6, step: 0.1}
+        parameters.windows: {min: 1, max: 5}
+        materials.shell.tint: {choices: [red, orange, blue, white], weights: [3, 2, 2, 1]}
+        parameters.lit: {choices: [true, false], weights: [3, 1]}

@@ -1,0 +1,20 @@
+# A town hall sort of office in rust-coloured panels: a white ground floor band, a tall window over the entrance and a low wing.
+schemaVersion: 1
+id: municipal-office
+extends: office-block
+title: Municipal office in rust-coloured panels
+parameters: {width: 30.0, panels: 1.25}
+materials: {facade: facade-rust, accent: facade-white, frame: frame-dark}
+changes:
+  set:
+    entrance: {x: -6.0, width: 5.0, depth: 2.6, height: 3.0}
+    front-rows: {span: [-0.16, 1], spacing: 3.0}
+  add:
+    - {id: ground-band, type: accent, host: main.front, storeys: [1]}
+    - {id: stair-glass, type: glazing, host: main.front, storeys: [2, 3], span: [-0.56, -0.24], margin: 0, sill: 0.3, height: 2.9, pane: 1.2, rows: 2, lit: 0.8, blinds: 0, ledge: false, before: front-rows}
+    - {id: west-rows, type: windows, host: main.front, storeys: [1, 2, 3], span: [-1, -0.6], columns: 2, width: 1.9, height: 1.6}
+    - {id: wing, type: wing, position: [22.0, 0, 1.5], width: 14.0, depth: 9.5, storeys: 1, groundHeight: 4.2, roof: {parapet: 0.45}}
+    - {id: wing-glass, type: glazing, host: wing.front, sill: 0.5, height: 2.7, pane: 1.6, lit: 0.7, blinds: 0.1}
+    - {id: wing-back, type: windows, host: wing.back, spacing: 2.8}
+    - {id: wing-end, type: windows, host: wing.right, spacing: 3.0}
+    - {id: racks, type: solar-rack, host: wing.roof, position: [0, 0, -2.2], panels: 9, repeat: {count: 2, step: [0, 0, 3.6]}}
