@@ -9,7 +9,7 @@ import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
 import { hangs } from './hanging.ts';
 import { arch, masonry, parapets } from './stone.ts';
 import { RUN, type Body } from '../sim/solid.ts';
-import { RAIL, TAR, type Stage } from '../sim/stage.ts';
+import { HUNG, TAR, type Stage } from '../sim/stage.ts';
 
 /** Half the width of the deck, and a bridge with a road so many metres over the sea is one long arch. */
 const HALF = 3.8, HIGH = 15;
@@ -28,9 +28,9 @@ function along({ road, level }: Stage, a: number, b: number, every: number, outl
 const around = (side: number, up: number, r: number) => [0, 1, 2, 3, 4, 5].map((k) => [side - Math.cos((k * Math.PI) / 3) * r, up + Math.sin((k * Math.PI) / 3) * r] as const);
 
 /** `shade`: the landscape of the Factory has the concrete and the railings, but nothing as large as its bridges throws shadows; so the railings are on this layer, which only the shadows see. */
-export function bridges(stage: Stage, shade: number | null): Group {
-  const root = new Group(), { road, level, bed, solid } = stage, show = (g: BufferGeometry, m: Material) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; root.add(o); return o; };
-  const concrete = new MeshStandardMaterial({ color: 0x8d8f8e, roughness: 0.86, side: DoubleSide }), rust = new MeshStandardMaterial({ color: 0x43342b, roughness: 0.7, metalness: 0.3 }), zinc = new MeshStandardMaterial({ color: 0x9aa2a6, roughness: 0.45, metalness: 0.7, side: DoubleSide });
+export function bridges(stage: Stage, shade: number | null, dark = 0): Group {
+  const root = new Group(), { road, level, bed, solid, across: { rail: RAIL } } = stage, show = (g: BufferGeometry, m: Material) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; root.add(o); return o; };
+  const concrete = new MeshStandardMaterial({ color: 0x8d8f8e, roughness: 0.86, side: DoubleSide }), rust = new MeshStandardMaterial(stage.hung ? { color: 0xdfe3e4, roughness: 0.45, metalness: 0.15 } : { color: 0x43342b, roughness: 0.7, metalness: 0.3 }), teal = new MeshStandardMaterial({ color: 0x1f9aa3, roughness: 0.4 }), zinc = new MeshStandardMaterial({ color: 0x9aa2a6, roughness: 0.45, metalness: 0.7, side: DoubleSide });
   // Old asphalt with pale stones in it, and painted lines: white at both edges, and nine metres of yellow with three of road between in the middle. Nothing lies on it.
   const tar = new MeshStandardNodeMaterial({ side: DoubleSide }), at = attribute('uv', 'vec2') as unknown as Node<'vec2'>, across = at.x, p = positionWorld.xz, worn = texture(clouds(), p.mul(0.07)).z, stones = texture(clouds(), p.mul(1.31)).z.mul(0.5).add(texture(clouds(), vec2(p.x.mul(0.8).add(p.y.mul(0.6)), p.y.mul(0.8).sub(p.x.mul(0.6))).mul(2.37).add(worn)).z.mul(0.5)), soft = fwidth(across).max(0.004);
   const line = (middle: number) => smoothstep(soft.negate(), soft, abs(across.abs().sub(middle)).sub(0.055)).oneMinus(), white = line(3.1), yellow = line(0).mul(step(fract(at.y.div(12)), 0.75)), chipped = smoothstep(0.25, 0.42, stones).mul(0.5).add(0.5), wheels = smoothstep(0, 0.75, abs(across.abs().sub(1.5))).oneMinus();
@@ -43,8 +43,8 @@ export function bridges(stage: Stage, shade: number | null): Group {
     const { tunnel } = stage, ends = [0, ...(tunnel ? [tunnel.from, tunnel.to] : []), ...stage.bridges.flat(), road.length];
     for (let k = 0; k + 1 < ends.length; k++) {
       // In a tunnel the floor is drawn with it.
-      const a = ends[k]!, b = ends[k + 1]!; if (tunnel && a === tunnel.from) continue; const deck = k % 2, many = Math.ceil((b - a) / 90), w = deck ? RAIL - 0.2 : TAR, foot = deck ? 0 : -0.5;
-      for (let n = 0; n < many; n++) show(along(stage, a + ((b - a) * n) / many, a + ((b - a) * (n + 1)) / many, 2, () => [[-w - 0.02, foot], [-w, -0.015], [0, 0.005], [w, -0.015], [w + 0.02, foot]], true), tar);
+      const a = ends[k]!, b = ends[k + 1]!; if (tunnel && a === tunnel.from) continue; const deck = k % 2, many = Math.ceil((b - a) / 90), [l, w] = deck && stage.hung ? HUNG.deck : deck ? [0.2 - RAIL, RAIL - 0.2] : [-TAR, TAR], foot = deck ? 0 : -0.5;
+      for (let n = 0; n < many; n++) show(along(stage, a + ((b - a) * n) / many, a + ((b - a) * (n + 1)) / many, 2, () => [[l! - 0.02, foot], [l!, -0.015], [0, 0.005], [w, -0.015], [w + 0.02, foot]], true), tar);
     }
   }
   const stone = stage.stone ? masonry() : null;
@@ -54,7 +54,7 @@ export function bridges(stage: Stage, shade: number | null): Group {
     const deep = (s: number) => { const t = (s - a) / bay, near = high ? Math.min(Math.abs(t - 1), Math.abs(t - 3)) : Math.abs(t - Math.round(t)) * 2; return high ? long * (0.0105 + 0.0165 * Math.max(0, 1 - near) ** 2) : bay * (0.045 + 0.022 * (1 - Math.min(1, near * 2))); }, w = HALF * 0.58, every = high ? 3 : bay / 8;
     const body = () => {
       if (stage.stone) { arch(stage, a, b, (from, to, outline) => along(stage, from, to, 0.5, outline), (g) => show(g, stone!)); return; }
-      if (stage.hung) { hangs(stage, a, b, (outline, every) => along(stage, a, b, every, outline), root); return; }
+      if (stage.hung) { hangs(stage, a, b, (outline, every) => along(stage, a, b, every, outline), root, dark); return; }
       if (high) show(along(stage, a, b, every, (s) => [[-HALF, -0.06], [HALF, -0.06], [HALF, -0.34], [w + 0.25, -0.62], [w, -0.88], [w * 0.94, -deep(s) - 0.08], [-w * 0.94, -deep(s) - 0.08], [-w, -0.88], [-w - 0.25, -0.62], [-HALF, -0.34]]), concrete);
       else { show(along(stage, a, b, every, () => [[-HALF, -0.06], [HALF, -0.06], [HALF, -0.38], [-HALF, -0.38]]), concrete); for (const c of [-2.3, 2.3]) show(along(stage, a, b, every, (s) => [[c - 0.9, -0.36], [c + 0.9, -0.36], [c + 0.78, -0.36 - deep(s)], [c - 0.78, -0.36 - deep(s)]]), concrete); }
       for (let k = 0; k <= spans; k++) {
@@ -67,6 +67,8 @@ export function bridges(stage: Stage, shade: number | null): Group {
     const from = root.children.length, many = Math.max(2, Math.round(long / 2)), stand = posts((many + 1) * 2, new BoxGeometry(0.07, 1.25, 0.11).translate(0, 0.52, 0), rust);
     for (const way of [-1, 1]) {
       show(along(stage, a, b, every, () => [[way * RAIL - 0.2, 0.14], [way * RAIL + 0.2, 0.14], [way * RAIL + 0.2, -0.1], [way * RAIL - 0.2, -0.1]]), concrete); for (const [up, r] of [[1.08, 0.055], [0.71, 0.038], [0.37, 0.038]] as const) show(along(stage, a, b, 3, () => around(way * RAIL, up, r)), rust);
+      // At the edges of a wide deck stand white bars under a blue-green hand rail.
+      if (stage.hung) { const o = HUNG.outer[way < 0 ? 0 : 1]!; show(along(stage, a, b, 3, () => around(o, 1.3, 0.06)), teal); for (const up of [1.12, 0.14]) show(along(stage, a, b, 3, () => around(o, up, 0.03)), rust); const bars = posts(Math.round(long / 0.5), new BoxGeometry(0.03, 1.15, 0.03).translate(0, 0.65, 0), rust); for (let n = 0; n < bars.count; n++) post(bars, n, a + (n + 0.5) * (long / bars.count), o); }
       for (let n = 0; n <= many; n++) post(stand, (way > 0 ? many + 1 : 0) + n, a + 0.05 + ((long - 0.1) * n) / many, way * RAIL);
     }
     if (shade !== null) for (const o of root.children.slice(from)) o.layers.set(shade);

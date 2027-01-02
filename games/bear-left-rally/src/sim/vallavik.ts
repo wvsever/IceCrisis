@@ -1,6 +1,6 @@
 /**
  * The stage through the mountain: along the fjord, into a tunnel, around the roundabout in the middle of the mountain, and out on its other side straight onto a bridge that hangs over the fjord. Pure.
- * It follows the roundabout in the Vallavik tunnel in Hardanger by its look: a lit pillar of rock in a blue cavern, with a ring of lamps around it. The bridge is of the kind of the Hardanger Bridge, to which that tunnel leads, but a third as long. The road, the mountain and every measure are invented.
+ * It follows the roundabout in the Vallavik tunnel in Hardanger by its look: a lit pillar of rock in a blue cavern, with a ring of lamps around it. The bridge follows pictures and measures of the Hardanger Bridge, to which that tunnel leads, but is a third as long. The road, the mountain and every measure are invented.
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
 
@@ -10,6 +10,8 @@ export const CAVE = { x: 60, z: 60, r: 22, high: 9.5, round: 14, foot: 6.3 } as 
 export const ARM = { tx: 1, tz: 0, long: 62 } as const;
 /** Half the width of a tunnel at the road, the radius of its roof and how high the middle of that lies. */
 export const BORE = 5.2, VAULT = { r: 5.3, up: 1.2 } as const;
+/** The concrete before the mouth at the bridge, as high and narrow as the real one is: metres that it stands out at its foot and at its top, half its width inside at both, its height, and how thick it is. */
+export const HOOD = { deep: 9, top: 3.5, wide: 6.5, narrow: 3.9, high: 14, thick: 0.9 } as const;
 /** From and to along the road, as shares of the stage: the tunnel, and the bridge that begins where it ends. */
 export const TUNNEL = { from: 0.3955, to: 0.6277 } as const, BRIDGE = [0.6342, 0.784] as const;
 /** The fjord behind the mountain: where its middle lies, and half its width. */
@@ -43,3 +45,10 @@ export const meet = (a: number, b: number, soft: number) => { const h = Math.max
 export const armOf = (x: number, z: number) => { const dx = x - CAVE.x, dz = z - CAVE.z, along = dx * ARM.tx + dz * ARM.tz, t = Math.max(0, Math.min(ARM.long, along)); return { along, side: dz * ARM.tx - dx * ARM.tz, far: Math.hypot(dx - ARM.tx * t, dz - ARM.tz * t) }; };
 /** Metres outside what was dug out at the height of the road, below zero inside. `far`: metres from the middle of the road, where that lies in the tunnel. */
 export const dugOf = (x: number, z: number, far: number) => meet(meet(far - BORE, armOf(x, z).far - BORE, 5), Math.hypot(x - CAVE.x, z - CAVE.z) - CAVE.r, 7);
+
+/** The raised kerbs: how high, and metres over which their worn face rises; half the width of the road between them in a tunnel, the radius of the ring of road on its outside and of the island around the pillar; and from the middle of the cavern to where they begin to sink into the floor of a tunnel and where they are gone. */
+export const KERB = { high: 0.12, wide: 0.16, road: 4.3, ring: 19.6, island: 9, low: 40, gone: 45 } as const;
+/** Metres behind the foot of the nearest kerb, below zero on the road. `far`: metres from the middle of the road. */
+export const behindKerb = (x: number, z: number, far: number) => { const r = Math.hypot(x - CAVE.x, z - CAVE.z); return Math.max(KERB.island - r, meet(meet(far - KERB.road, armOf(x, z).far - KERB.road, 5), r - KERB.ring, 7)); };
+/** How high a kerb or what is paved behind it lies over the road there. */
+export const kerbOf = (x: number, z: number, far: number) => { const r = Math.hypot(x - CAVE.x, z - CAVE.z); return r > KERB.gone ? 0 : KERB.high * smooth(0, KERB.wide, behindKerb(x, z, far)) * smooth(KERB.gone, KERB.low, r); };
