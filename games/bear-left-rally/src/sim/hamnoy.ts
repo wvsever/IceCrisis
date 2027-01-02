@@ -46,7 +46,7 @@ const plain = (() => { const { width: W, height: H, step, x: X, z: Z } = near.al
 export const openSea = (x: number, z: number) => (plain[Math.round((z - near.all.z) / near.all.step) * near.all.width + Math.round((x - near.all.x) / near.all.step)] ? DEEP : 0);
 
 /** A house as it was measured. */
-export interface House { readonly x: number; readonly z: number; /** From x to z, the way its ridge runs. */ readonly turn: number; /** Along the ridge and across it. */ readonly w: number; readonly d: number; /** Heights over the sea. */ readonly ridge: number; readonly eaves: number; /** It stands on posts, with a deck around it at this height; 0 on land. */ readonly deck: number; /** Metres from its middle to the road. */ readonly far: number }
+export interface House { readonly x: number; readonly z: number; /** From x to z, the way its ridge runs. */ readonly turn: number; /** Along the ridge and across it. */ readonly w: number; readonly d: number; /** Heights over the sea. */ readonly ridge: number; readonly eaves: number; /** It stands on posts, with a deck around it at this height; 0 on land. */ readonly deck: number; /** Metres from its middle to the road. */ readonly far: number; /** What it is used for, as a number of the register of buildings, where that is known. */ readonly kind?: number }
 /** Metres that a deck goes out beyond the walls, and the least from a wall to the middle of the road. */
 export const APRON = 1.1, CLEAR = 6.4;
 /** Those few that reach too close to the road for a car at speed are moved back from it, by some metres at most. What stands over the water, or with a corner over it, stands on posts. */

@@ -17,7 +17,7 @@ export class Shore {
   /** `all`: the land beyond the stage is there as well, as the landscape of the Factory has it. */
   constructor(stage: Stage, all: boolean) {
     // A fjord has no swell, and its map is the land of the stage.
-    const calm = !!stage.hills?.fjord, least = this.least = stage.hills?.around ? STILL : SHELTERED, SURVEY = calm ? stage.land : ISLANDS; this.x = SURVEY.x; this.z = SURVEY.z; this.open = calm ? least : 1;
+    const calm = !!stage.hills?.fjord, least = this.least = calm && stage.hills?.around ? STILL : SHELTERED, SURVEY = calm ? stage.land : ISLANDS; this.x = SURVEY.x; this.z = SURVEY.z; this.open = calm ? least : 1;
     const W = this.wide = Math.floor(SURVEY.w / STEP) + 1, H = this.high = Math.floor(SURVEY.h / STEP) + 1, { land, bed } = stage; this.w = W * STEP; this.h = H * STEP; const deep = new Float32Array(W * H);
     for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++, n++) {
       const x = this.x + i * STEP, z = this.z + j * STEP, inside = x > land.x + 2 && z > land.z + 2 && x < land.x + land.w - 2 && z < land.z + land.h - 2, own = inside ? bed.height(x, z) : -9;

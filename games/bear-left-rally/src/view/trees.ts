@@ -25,6 +25,8 @@ const WOODS: Partial<Record<CourseId, Wood>> = {
   ornevegen: { pine: 0.3, birch: 0.6, up: [350, 520] },
   // By the open sea in Lofoten there is hardly anything but low birch.
   hamnoy: { pine: 0.03, birch: 0.9, up: [-20, 30] },
+  // Nor here; a few low pines were planted for shelter.
+  'atlantic-road': { pine: 0.05, birch: 0.92 },
 };
 /** One tree of the picture: its foot, its height, how wide for that height, and the number of its shape. */
 export interface Tree { x: number; y: number; z: number; tall: number; wide: number; turn: number; lean: number; seed: number; shape: number }

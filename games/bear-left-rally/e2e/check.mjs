@@ -90,6 +90,15 @@ const VIEWS = {
   village: () => { rally.put(3830, 18); rally.drive(40); },
   harbour: () => { rally.put(700, 18); rally.drive(20); const c = rally.run.car; rally.from([c.x + 90, 9, c.z + 60], [c.x + 60, 8, c.z - 260], 0, 62); },
   bay: () => { rally.put(2250, 20); rally.drive(20); const c = rally.run.car; rally.from([c.x - 60, 14, c.z + 120], [c.x + 200, 40, c.z - 300], 0, 66); },
+  // The Atlantic road: the café at the start, heath and rock beside the road, the mountains behind the high bridge as the photographs have them, the houses among the islands, the fishing village on Håholmen from the last bridge, and all from above; only there.
+  cafe: () => { rally.put(8, 0); const p = rally.stage.road.pointAt(64, 2), h = rally.stage.hills.found.houses.reduce((a, b) => (b.far < a.far ? b : a)); rally.from([p.x, rally.stage.level(64) + 2.2, p.z], [h.x, 7, h.z], 0, 56); },
+  heath: () => { rally.put(1700, 24); rally.drive(40); },
+  slabs: () => { rally.put(1700, 0); const p = rally.stage.road.pointAt(1712, -7), q = rally.stage.road.pointAt(1735, -24); rally.from([p.x, rally.stage.ground.height(p.x, p.z) + 1.7, p.z], [q.x, rally.stage.ground.height(q.x, q.z), q.z], 0, 62); },
+  romsdal: () => { const [from, to] = rally.stage.bridges[2]; rally.put((from + to) / 2, 10); rally.drive(10); const p = rally.stage.road.pointAt((from + to) / 2, -210); rally.from([p.x, 7, p.z - 120], [p.x + 600, 90, p.z + 420], 0, 50); },
+  homes: () => { rally.put(2680, 22); rally.drive(40); },
+  home: () => { const h = rally.stage.hills.found.houses.filter((o) => o.kind < 190 && o.far < 100).reduce((a, b) => (b.far < a.far ? b : a)), s = rally.stage.road.locate(h.x, h.z).s, q = rally.stage.road.pointAt(s, 0), l = Math.hypot(h.x - q.x, h.z - q.z), p = { x: h.x + ((q.x - h.x) / l) * 17 + 9, z: h.z + ((q.z - h.z) / l) * 17 + 12 }; rally.put(s - 10, 8); rally.drive(10); rally.from([p.x, Math.max(h.ridge, rally.stage.ground.height(p.x, p.z) + 2), p.z], [h.x, h.eaves - 1.5, h.z], 0, 60); },
+  holm: () => { const p = rally.stage.road.pointAt(3110, 0); rally.put(3100, 10); rally.drive(10); rally.from([p.x - 30, 15, p.z], [-700, 9, -2110], 0, 16); },
+  skerries: () => { rally.put(2450, 22); rally.drive(10); const p = rally.stage.road.pointAt(2450), q = rally.stage.road.pointAt(1500); rally.from([p.x - 90, 95, p.z - 120], [q.x + 200, 0, q.z], 0, 60); },
   // Ørnevegen: the viewpoint from the car; from above it up the fjord to the Seven Sisters and to Geiranger at its head; the wall with its bends from the water; the gorge, the bends from above, the shore and the village from the finish; only there.
   eagle: () => { rally.put(815, 14); rally.drive(40); },
   sisters: () => { rally.put(872, 6); rally.drive(10); const c = rally.run.car; rally.from([c.x - 4, c.y + 4, c.z + 2], [-4450, 250, 1480], 0, 62); },

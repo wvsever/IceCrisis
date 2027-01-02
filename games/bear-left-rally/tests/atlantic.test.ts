@@ -1,10 +1,11 @@
 /** The one real road: that it is the one that was measured, and that its bridges carry a car. */
 import { describe, expect, it } from 'vitest';
-import { ATTRIBUTION, depthOf, heightOf, measured } from '../src/sim/atlantic.ts';
+import { ATTRIBUTION, depthOf, heightOf, HOUSES, ISLANDS, measured, MOUNTAINS, SKERRIES, snowAt, TREES } from '../src/sim/atlantic.ts';
 import { autopilot } from '../src/sim/driver.ts';
 import { DT, IDLE, LOST, newRun, RATE, step } from '../src/sim/rally.ts';
 import { ferry, WAY } from '../src/view/ferry.ts';
 import { DECK, OFF, RAIL, stage as stageOf } from '../src/sim/stage.ts';
+import { straight } from '../src/sim/survey.ts';
 import { ASPHALT, speedOf } from '../../../arctic-engine/sim/car.ts';
 
 const stage = stageOf('atlantic-road'), { road, ground, bed, bridges, level, solid } = stage, [from, to] = bridges[2]!, middle = (from + to) / 2;
@@ -23,6 +24,13 @@ describe('the Atlantic road', () => {
   it('puts a car back that comes near a bridge from the ice, so nobody gets under one', () => { expect(stage.lost(middle)).toBe(OFF); expect(stage.lost(from - 50)).toBe(LOST); const r = sent(middle, 20, -Math.PI / 2, 12); r.car.y = bed.height(r.car.x, r.car.z) + 0.5; step(stage, r, IDLE); expect(r.resets).toBe(1); expect(r.car.y).toBeGreaterThan(level(r.s)); });
   it('lets a car stand on the highest place of the bridge', () => { const r = sent(middle, 0, 0, 0); for (let n = 0; n < 2 / DT; n++) step(stage, r, { ...IDLE, hand: true }); expect(speedOf(r.car)).toBeLessThan(0.3); expect(r.car.y).toBeGreaterThan(25); });
   it('is bare asphalt from end to end, with the snow beside it', () => { expect(stage.paved).toBe(true); for (let s = 0; s <= road.length; s += 9) for (const side of [-3.3, 0, 3.3]) { const p = road.pointAt(s, side); expect(stage.surface(p.x, p.z)).toEqual(ASPHALT); expect(stage.ice(p.x, p.z)).toBe(0); } const p = road.pointAt(300, 6.5); expect(stage.surface(p.x, p.z).grip).toBeLessThan(0.62); });
+  it('lies in brown heath, with a little snow in the hollows', () => { let land = 0, white = 0; for (let z = -1500; z < 1500; z += 11) for (let x = -320; x < 320; x += 11) if (heightOf(x, z) > 1) { land++; white += snowAt(x, z); } expect(white / land).toBeGreaterThan(0.01); expect(white / land).toBeLessThan(0.2); });
+  it('has the real houses, clear of the road, with walls that stop a car where one gets', () => {
+    const near = HOUSES.filter((h) => h.far < 110); expect(HOUSES.length).toBeGreaterThan(40); expect(near.length).toBeGreaterThanOrEqual(4); for (const h of HOUSES) { expect(h.far - Math.hypot(h.w, h.d) / 2).toBeGreaterThan(8); expect(h.ridge - h.eaves).toBeGreaterThanOrEqual(0); expect(h.eaves).toBeGreaterThan(heightOf(h.x, h.z)); }
+    // Håholmen, the fishing village beyond the end of the road.
+    expect(HOUSES.filter((h) => Math.hypot(h.x + 700, h.z + 2130) < 130).length).toBeGreaterThan(8); expect(solid.all.filter((b) => b.kind === 'house')).toHaveLength(4 * HOUSES.filter((h) => h.far < 42 + Math.max(h.w, h.d) / 2).length); expect(solid.all.some((b) => b.kind === 'cabin')).toBe(false); expect(TREES.length).toBeGreaterThan(100);
+  });
+  it('joins the islands around it at its border, and has the mountains behind them', () => { const { x, z, w, h } = SKERRIES; for (let k = 0; k <= 1; k += 0.02) for (const [a, b] of [[x, z + k * h], [x + w, z + k * h], [x + k * w, z], [x + k * w, z + h]] as const) expect(heightOf(a, b) - depthOf(a, b)).toBeCloseTo(straight(ISLANDS, a, b), 1); expect(Math.max(...MOUNTAINS.at)).toBeGreaterThan(800); });
   it('has the sea around it, and islands', () => { let sea = 0, land = 0; for (let z = -1500; z < 1500; z += 20) for (let x = -320; x < 320; x += 20) { const h = heightOf(x, z); expect(h).toBeGreaterThanOrEqual(0); if (h < 0.1) sea++; else land++; } expect(sea).toBeGreaterThan(land); expect(land / (land + sea)).toBeGreaterThan(0.1); });
   it('is driven over all four bridges', () => { const r = newRun(stage), on = new Set<number>(); while (r.finish === null && r.tick < RATE * 300) { step(stage, r, autopilot(stage, r)); bridges.forEach(([a, b], n) => { if (r.s > a && r.s < b && r.car.y > level(r.s) - 0.2) on.add(n); }); } expect(on.size).toBe(4); expect(r.resets).toBe(0); });
   it('lies in open water: the ground goes down from every shore, and nothing is ice', () => { expect(stage.sea).toBe(true); let deep = 0; for (let z = -1400; z < 1400; z += 61) for (let x = -300; x < 300; x += 53) { const d = depthOf(x, z), far = road.locate(x, z).far; expect(stage.ice(x, z)).toBe(0); if (d > 1 && far > 20) { deep++; expect(bed.height(x, z)).toBeLessThan(0); } } expect(deep).toBeGreaterThan(150); }, 30_000);
