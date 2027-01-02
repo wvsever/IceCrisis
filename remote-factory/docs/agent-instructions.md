@@ -35,6 +35,17 @@ The existing `landscape.capture` operation also accepts these already committed 
 
 Use the original landscape request example, replace `scene` and `camera` with a matching pair, and retain DEV, WebGPU and one of neutral-overcast, clear-daylight or golden-hour. The resolver checks the requested camera and lighting against the exact admitted commit; a camera from another scene or not yet present at that commit is rejected. This extends only fixed landscape views, not arbitrary local camera plans or the Cycles renderer. The existing 20-minute / 20 MB single-view budget, admission limits and terminal selective retrieval are unchanged. The historical six-minute measurement applies to the original landscape capture, not to these newly exposed views. New views must be rendered and inspected before making photographic or timing claims.
 
+### Bounded multi-angle capture
+
+For a single request to capture three fixed views, choose one of these values in the existing `camera` field:
+
+| Scene | Camera profile | Actual cameras |
+| --- | --- | --- |
+| AF-LANDSCAPE-006 | office-review-three | office-front, office-west, office-roof |
+| AF-LANDSCAPE-008 | harbour-review-three | harbour-overview, harbour-boat, fishing-quay |
+
+The profile must exist at the requested main commit. All three views use the same selected lighting and verified scene, with shared-scene software WebGPU capture. The resolver binds the ordered actual case IDs by SHA-256; terminal evidence verifies every expected original. The response names each actual camera/light case, not the profile alias, for selective retrieval. A missing or failed view fails the whole request. One archive contains all three original PNGs and receipts. The 20-minute and 20 MB budgets remain unchanged; this is a bounded pilot, not a measured three-view turnaround guarantee. Do not edit an admitted profile's membership; introduce a new versioned alias instead. Single-camera requests keep their existing behavior.
+
 ## Retrieve one original without the other archives
 
 Use a successful response from the trusted response branch; do not construct your own receipt from a green workflow. The [selective retrieval utility](../evidence/retrieve_original.py) works with the existing evidence contract for Frost, landscape and game captures. With the repository Python dependencies available:

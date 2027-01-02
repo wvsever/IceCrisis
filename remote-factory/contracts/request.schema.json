@@ -185,7 +185,9 @@
                 "office-roof",
                 "office-entry",
                 "office-basement",
-                "office-garage"
+                "office-garage",
+                "office-review-three",
+                "harbour-review-three"
               ]
             },
             "lighting": {
