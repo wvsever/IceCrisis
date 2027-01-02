@@ -244,6 +244,39 @@ and any repetition in the original PNGs. Also inspect the technical cutaways for
 unwanted changes to non-timber flooring. This submission contains no verified
 original capture or photographic comparison; tests have been added but not run.
 
+**Interior photographic illumination (AFR-17):** ceiling fixtures now expose
+`candela`, `light_colour`, `beam` (half-angle in degrees), `reach` and the existing
+`lit` flag. The optional structure preview flag `--interior-lights` converts
+enabled fixture definitions into instance-local photographic spotlight metadata,
+anchored 75 mm below the ceiling. The shared AFR-03 scene composer and renderers
+own the transform, exposure and actual illumination; this requires their
+declarative light contract from #1507. An explicit error is emitted before building
+if the layout schema does not yet support it. Day profiles remain unchanged;
+the shared contract activates lights only for twilight/night. No game lights,
+new renderer or GPU production dependency is introduced. Shaped cutaways are
+refused until their light anchors can be transformed consistently.
+
+From `producer/`, after #1507 is merged, compare the same part with and without
+the preview flag:
+
+```sh
+python ../scenes/preview_structures.py --out /tmp/afr17-night-off --part afr_office_cutaway --views front34,near --light polar-night --lod 0
+python ../scenes/preview_structures.py --out /tmp/afr17-night-on --part afr_office_cutaway --views front34,near --light polar-night --lod 0 --interior-lights
+python ../scenes/preview_structures.py --out /tmp/afr17-day --part afr_office_cutaway --views front34,near --light clear-daylight --lod 0 --interior-lights
+```
+
+The off comparison suppresses local spotlights but deliberately keeps the visible
+diffuser geometry and emission identical; a fully unpowered fixture is defined
+with `lit: false`. Use matching CPU Cycles packages with `--package-only` for the
+same cases. Record exact revision, exposure, backend, and original receipts.
+Compare worktop lighting, spill, contact shadows and clipping; the open cutaway
+does not represent a sealed room and no physical daylight transmission or
+additional local shadow maps have been implemented here. Light intensity values
+are initial review settings, not measured luminaire calibration.
+Run the adapter tests from the Factory root:
+`python -m unittest discover -s scenes/tests -p test_interior_light_plan.py`.
+No integrated render or photographic comparison is certified by this change.
+
 Residential extension: the same proxy is used for rectangular LOD0 windows of lived-in
 fictional houses when curtains are not fully closed. A 5-by-5 vertex grid adds depth cues
 with at most 32 pane triangles, preserves the existing palette and scales emission by the
