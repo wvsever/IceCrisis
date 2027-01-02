@@ -4,7 +4,49 @@ import unittest
 import numpy as np
 
 from af_producer.structures.kit import Kit
-from af_producer.structures.spruce import _leaves, _shoot_planes, _terminal_shoot, _needle_spraylets
+from af_producer.structures.spruce import (_leaves, _shoot_planes, _terminal_shoot, _needle_spraylets,
+                                                _cushion_relief, _cushion_rim, _cushions)
+
+
+class SpruceSnowTest(unittest.TestCase):
+    def test_relief_is_bounded_and_smooths_isolated_peaks(self):
+        raw = np.zeros((9, 7))
+        raw[4, 3] = 1
+        for m, w in ((9, 7), (7, 5)):
+            relief = _cushion_relief(raw, m, w)
+            self.assertEqual(relief.shape, (m, w))
+            self.assertTrue(np.all(np.isfinite(relief)))
+            self.assertGreaterEqual(float(relief.min()), .85)
+            self.assertLess(float(relief.max()), .90)
+            np.testing.assert_array_equal(relief, _cushion_relief(raw, m, w))
+            np.testing.assert_allclose(_cushion_relief(np.ones((9, 7)), m, w), 1.15)
+
+    def test_rim_smooths_seeded_sawtooth(self):
+        rim = _cushion_rim([0, 1, 0, 1, 0, 1, 0], np.linspace(0, 1, 7))
+        self.assertTrue(np.all((rim >= .50) & (rim <= 1.15)))
+        self.assertLess(float(np.ptp(rim)), .20)
+        self.assertGreater(float(np.ptp(rim)), 0)
+
+    def test_cushion_mesh_is_finite_deterministic_and_bounded(self):
+        def along(s):
+            s = np.asarray(s)
+            return np.stack([2 * s, np.ones_like(s), np.zeros_like(s)], axis=1)
+        def half(s):
+            return np.full_like(s, .35)
+        for detail, limit in ((0, 3 * 2 * 8 * 6), (1, 3 * 2 * 4 * 2), (2, 3 * 2 * 1 * 2)):
+            meshes = []
+            for _ in range(2):
+                k = Kit(11, detail, "spruce-snow")
+                _cushions(k, along, np.array([0., 0., 1.]), 2., half,
+                          np.random.RandomState(11), detail, True)
+                self.assertTrue(k.chunks)
+                self.assertLessEqual(sum(len(c[6]) for c in k.chunks), limit)
+                p = np.concatenate([c[0] for c in k.chunks])
+                self.assertTrue(np.isfinite(p).all())
+                self.assertGreater(float(p[:, 1].max()), 1.)
+                self.assertLess(float(p[:, 1].max()), 1.3)
+                meshes.append(p)
+            np.testing.assert_array_equal(*meshes)
 
 
 class SpruceShootsTest(unittest.TestCase):
