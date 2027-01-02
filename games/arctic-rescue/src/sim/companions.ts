@@ -41,6 +41,8 @@ export function think(bot: Companion, w: World, n: number, bots: readonly boolea
   if (!cub) { // Each one searches its own part, until a call tells more.
     const side = n % 2 ? 1 : -1, spread = Math.ceil(n / 2) * side; let x = spread * 24, z = Math.min(300, 30 + (tick / RATE) * 3.4);
     if (w.call && tick > 20 * RATE) { x = w.call.x + spread * Math.min(14, w.call.r); z = w.call.z; }
+    // Where the cub seldom calls, one of them stands still to listen now and then.
+    if (w.mission.calls > 10 && tick > 5 * RATE && me.mode === 'ground' && !floeOf(field, me.on)?.crack && n === bots.findIndex((b, k) => b && !w.away[k] && w.bears[k]!.mode === 'ground') && (!w.call || tick - w.call.tick > 9 * RATE)) return encode({ act: true });
     const at = shoreOf(field, x, z, tick, (f) => !f.crack)!, c = centre(field, at, tick); return go(at.id, c.x, c.z, 2);
   }
   if (cub.mode === 'safe') return home();
