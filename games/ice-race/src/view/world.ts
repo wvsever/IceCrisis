@@ -13,6 +13,8 @@ import { farLand, IS_WIDE, REACH, SKY, type FarLand } from './far-land.ts';
 import { roomAt } from './calving.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { DAY, useLight, type Light } from '../../../../arctic-engine/sky/light.ts';
+import { FINE, SHADE } from '../../../../arctic-engine/contracts/layers.ts';
+import { InView } from '../../../../arctic-engine/land/in-view.ts';
 import { chunk, pancake, plate, remnant, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
 import { broken, floating } from './broken-ice.ts';
 import { AURORA } from '../../../../arctic-engine/sky/states.ts';
@@ -99,6 +101,8 @@ export class World {
   private readonly graded: { forms: Mesh[]; x: number; z: number; size: number }[] = [];
   /** What the course itself put in the scene. The boats and their spray may be there as well before it is complete. */
   private own: Object3D[] = [];
+  /** The bergs out at sea. */
+  private out: InView | null = null;
   /** The shadows and the sky light of all that stands still. */
   still!: Still;
   private fallen = '';
@@ -119,7 +123,7 @@ export class World {
     scene.add(this.dome);
 
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.05;
-    Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 });
+    Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 190 }); for (const l of [FINE, SHADE]) this.sun.shadow.camera.layers.enable(l);
     scene.add(this.sun, this.sun.target);
 
     this.edges = await this.shore(); if (this.course.sea && setting.openSea) this.foam = new FoamField({ sea: this.course.sea, time: SEA_TIME, noise: this.noise, edges: this.edges, width: 1536, height: 1208, movers: 8 }); this.live = liveWater(renderer, this.edges); this.water = waterMaterial(this.noise, this.edges, this.course.sea, setting.openSea, this.foam, this.live, far); place(this.water.material, 'water'); await breathe();
@@ -346,7 +350,7 @@ export class World {
     // Those out at sea are never near, and stand in one call.
     const out = distant(models), one = new Matrix4(), turn = new Quaternion();
     for (let n = 0; n < FAR_BERGS; n++) { const a = (n / FAR_BERGS) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90, s = 1.8 + this.random() * 1.8; out.setMatrixAt(n, one.compose(new Vector3(Math.cos(a) * r, -2, Math.sin(a) * r), turn.setFromAxisAngle(UP, this.random() * 6.3), new Vector3(s, s, s))); }
-    out.computeBoundingSphere(); this.scene.add(out);
+    this.out = new InView(out); this.scene.add(out);
     const more = this.scene.children.slice(before); this.still.add(more, [out]);
     // Without the boats, or each would leave a wall in the water and an image that stays.
     this.mirror = new Mirror([...this.own, ...more].filter((o) => o !== this.dome && o !== this.tiles?.root && (o as Mesh).material !== this.water.material), (ax, az, bx, bz) => this.waterline(ax, az, bx, bz), this.light); if (this.sky.veil) this.mirror.glows(this.sky.veil.mirrored); if (this.landscape.lamps) this.mirror.glows(this.landscape.lamps.mirrored); for (const h of this.landscape.hulls ?? []) this.waterline(...h); this.edges.map.needsUpdate = true;
@@ -361,7 +365,7 @@ export class World {
   churn(n: number, x: number, z: number, wide: number, power: number) { this.foam?.churn(n, x, z, wide, power); }
 
   /** Draws the picture. `over`: what is laid over the scene. */
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera, over: readonly Object3D[] = []) { useLight(this.light); if (this.live) runLive(renderer, this.edges); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else reflections.wipe(renderer); drawScene(renderer, this.scene, camera, this.landscape.veil, { over }); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera, over: readonly Object3D[] = []) { useLight(this.light); /* The map of what stands still needs all of them. */ this.out?.choose(this.still.due ? null : camera); if (this.live) runLive(renderer, this.edges); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else reflections.wipe(renderer); drawScene(renderer, this.scene, camera, this.landscape.veil, { over }); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic = QUIET) {
     const waves = falls.filter((f) => f.t > 0 && !f.sea && !f.wake), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; setWake(falls.find((f) => f.wake)?.wake); this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });
