@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { WATER_IOR, WATER_PROFILES, waterOpticalPath, waterTransmission, waterOpticalPathNode, validateWaterOpticalProfile } from '../src/water-optics.js';
+import { WATER_IOR, WATER_PROFILES, waterOpticalPath, waterTransmission, waterOpticalPathNode, validateWaterOpticalProfile, submergedIceRadianceNode } from '../src/water-optics.js';
 
 import { absorptionExpression } from '../../../arctic-engine/tsl/absorption.mjs';
 
@@ -54,6 +54,7 @@ class Scalar {
   valueOf() { return this.value; }
   clamp(lo, hi) { return new Scalar(Math.min(hi, Math.max(lo, this.value))); }
   mul(n) { return new Scalar(this.value * Number(n)); }
+  sub(n) { return new Scalar(this.value - Number(n)); }
   add(n) { return new Scalar(this.value + Number(n)); }
   div(n) { return new Scalar(this.value / Number(n)); }
   oneMinus() { return new Scalar(1 - this.value); }
@@ -82,4 +83,18 @@ test('shared node absorption and refracted path match the CPU reference channel 
       }
   near(Number(waterOpticalPathNode(s(-1), s(2))), 0);
   near(Number(absorptionExpression(s(-1), s(5), s(0))), 1);
+});
+
+test('submerged ice radiance converges to the water body without double attenuation', () => {
+  for (const [body, ice] of [[0.027, 0.18], [0.021, 0.16], [0.0065, 0.12], [0.3, 0.1]]) {
+    const shade = t => Number(submergedIceRadianceNode(s(body), s(ice), s(t)));
+    near(shade(0), body);
+    near(shade(1), ice);
+    near(shade(0.5), (body + ice) / 2);
+    for (const profile of Object.keys(WATER_PROFILES)) {
+      const at = depth => shade(waterTransmission(profile, depth, 0.25)[2]);
+      assert.ok(Math.abs(at(2) - body) < Math.abs(at(0.5) - body));
+      near(at(1000), body);
+    }
+  }
 });
