@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-KARTVERKET-TROLLSTIGEN-001",
+  "title": "Road, ground, bridge and river of Trollstigen (Rv63) and the mountains around it from Kartverket's height models",
+  "sourceType": "external-dataset",
+  "provider": "Kartverket",
+  "product": "National height models with a grid of 1 m, read as rasters: NHM_DTM_25832 (ground) and NHM_DOM_25832 (surface, with bridges)",
+  "edition": "As served on 2 January 2027",
+  "itemId": "NHM_DTM_25832, NHM_DOM_25832",
+  "url": "https://hoydedata.no/arcgis/rest/services/NHM_DTM_25832/ImageServer",
+  "retrievedOn": "2027-01-02",
+  "artisticSource": false,
+  "geographicClaim": true,
+  "spatial": {
+    "crs": "EPSG:25832",
+    "extent": [
+      427830,
+      6922600,
+      435030,
+      6930100
+    ],
+    "verticalReference": "NN2000",
+    "resolutionMetres": 1,
+    "nodata": "none: all of the extent is land or lake with a height"
+  },
+  "bytes": 429277,
+  "sha256": "2c633701c80e4db7ea6572ee6aebdfb5cbc12888b576e85b4092df8aa5abc39d",
+  "licence": {
+    "name": "CC BY",
+    "version": "4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Height data: © Kartverket, CC BY 4.0. Changed: reduced and smoothed.",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": [
+      "Name Kartverket and the licence, and say that the data was changed."
+    ]
+  },
+  "accessRequirements": "None. Open service without an account. The game reads a copy of sources/measured/trollstigen.json, which bytes and sha256 describe, and needs no network.",
+  "transformations": [
+    {
+      "tool": "sources/survey_trollstigen.py",
+      "version": "1",
+      "description": "The middle of the road sought as the flattest way in the ground model through the eleven bends and points on the legs between them that were read from a picture of the slopes; in each bend led around at 9.5 m from its middle; its height from the ground model, and from the surface model at three culverts and at the bridge, where it is straight from end to end; smoothed, one station every 5 m. The river sought as the hollow through points read in the same way. The ground averaged to a grid of 5 m, the mountains to one of 30 m. Not turned, one to one."
+    }
+  ],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "Norwegian roads workstream agent, not an owner decision",
+    "decidedOn": "2027-01-02",
+    "rationale": "The national register data.norge.no lists the 1 m height data of Kartverket as CC BY 4.0. Covers isolated DEV and TST work only. Check the licence of both models at Kartverket again before a release."
+  },
+  "limitations": [
+    "The middle of the road is good to about a metre on the legs, its height to a few decimetres. In the hairpins it lies further out than people drive.",
+    "The surface model has only bits of the narrow deck of the bridge: its ends are measured, its height between them is a straight line.",
+    "The height of the river is that of the ground model, made to fall all the way."
+  ]
+}
