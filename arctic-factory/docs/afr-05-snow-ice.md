@@ -34,3 +34,18 @@ Local execution was unavailable in the connector session; CI results must be che
 5. Regenerate matched views with exact changed revisions, verify PNG hashes and inspect the originals. Add further cases for roads, vegetation and sea ice using existing capture infrastructure where supported.
 
 CPU-only production remains mandatory; software WebGPU and Cycles CPU are permitted. No generated or enhanced image is photographic evidence. See [CPU-first programme](cpu-cloud-improvement.md).
+
+## 2 January 2027 — original baseline inspection and parking film correction
+
+Both original 1920 × 1080 captures were retrieved and the archive and PNG SHA-256 values independently matched their successful REF receipts:
+
+- Office yard: [run 53218233782](https://github.com/wvsever/IceCrisis/actions/runs/53218233782), PNG `c7962a9a72dd8c03cbd29d7781c715e8ae7171122134965d7ae3a055079f8a91`.
+- Glacier: [run 53218552419](https://github.com/wvsever/IceCrisis/actions/runs/53218552419), PNG `dec7bd17812f6175ce625b8cad51e21e8778f4b5e592a316be0772ecf6aa3460`.
+
+Visual inspection: the office-yard capture shows broad angular asphalt openings with abruptly contrasting white snow; the camera looks away from the office, so it cannot establish entrance or window clearance. The glacier has recognizable fractured geometry but a pale, relatively uniform front. Water reflection is outside this increment's scope.
+
+Photographic reference selected: [Tire tracks in new snow at a parking lot, Gåseberg, Sweden (CC0)](https://commons.wikimedia.org/wiki/File:Tire_tracks_in_new_snow_at_a_parking_lot.jpg). This is a reference for a subsequent visual comparison, not a texture input or a claim that the original photograph was inspected in this session.
+
+Correction candidate: sample the existing snow coverage field at 0.36 m and 1.3 m rather than 0.55 m and 1.9 m in close and middle LOD, retaining the distant grid. Widen the smooth compacted-snow fringe while retaining the same midpoint (-0.1125 m). Paint markings use the same function and field. Retain the existing accumulated snow geometry, wheel paths, runtime material, gameplay and collision. The nominal close paved-grid triangle count increases by about 2.3 times; measure actual asset generation and renderer cost before further refinement.
+
+The regression checks the monotone bounded transition and matching sampled paint/asphalt masks. The original renders establish the defect, but the candidate still needs CPU tests, regeneration of the DEV parking asset, and the same office-yard capture at the exact candidate revision. No visual improvement is claimed until the new original is inspected. No PRD change.
