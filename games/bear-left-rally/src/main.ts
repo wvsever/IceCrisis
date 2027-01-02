@@ -17,6 +17,7 @@ import { RallyCamera, VIEWS } from './camera.ts';
 import { CAVE } from './sim/vallavik.ts';
 import { better, gapOf, medalOf, MEDALS, packed, read, signed, unpacked, type Best } from './records.ts';
 import { courseId, COURSES } from './sim/courses.ts';
+import { helped } from './sim/help.ts';
 import { autopilot } from './sim/driver.ts';
 import { clockOf, DT, IDLE, newRun, RATE, step, timeOf, type Keys, type Run } from './sim/rally.ts';
 import { SOFT } from './sim/solid.ts';
@@ -34,7 +35,7 @@ const store = { read(k: string) { try { return localStorage.getItem(`bear-left-r
 const { clamp, lerp } = MathUtils, note = (text: string) => { get('note').textContent = text; };
 
 // ---- The run ----
-const ghosts = get<HTMLInputElement>('ghosts'), stage = stageOf(courseId(query.get('stage') ?? store.read('stage'))), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.sea ? (x, z) => Math.max(1.6, stage.ground.height(x, z)) : stage.ground.height, stage.tunnel ? (x, z) => { const { s } = stage.road.locate(x, z), { from, to, dug } = stage.tunnel!; return s < from || s > to || (dug(x, z) < -0.7 && Math.hypot(x - CAVE.x, z - CAVE.z) > CAVE.foot + 0.6); } : undefined), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
+const ghosts = get<HTMLInputElement>('ghosts'), helps = get<HTMLInputElement>('helps'), stage = stageOf(courseId(query.get('stage') ?? store.read('stage'))), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new RallyCamera(camera, stage.sea ? (x, z) => Math.max(1.6, stage.ground.height(x, z)) : stage.ground.height, stage.tunnel ? (x, z) => { const { s } = stage.road.locate(x, z), { from, to, dug } = stage.tunnel!; return s < from || s > to || (dug(x, z) < -0.7 && Math.hypot(x - CAVE.x, z - CAVE.z) > CAVE.foot + 0.6); } : undefined), sound = new RallySound(), held = new Held(), calls = new Calls(get('calls'), stage.notes), steps = new Steps(DT, 0.25);
 type Phase = 'menu' | 'run' | 'paused' | 'done' | 'film';
 let phase: Phase = 'menu', run: Run = demo(), keys: Keys = IDLE, world: World | null = null, graphics: Graphics | null = null, best: Best | null = read(store.read(`best:${stage.id}`), stage.splits.length), failure = '', frames = 0, time = 0, still = debug && query.has('still'), auto = false, beside: { held: boolean } | null = null;
 /** The car as it was a step ago, so that pictures between two steps are smooth. */
@@ -93,10 +94,12 @@ addEventListener('blur', () => { if (phase === 'run' && !debug) menu('paused'); 
 function nextView() { chase.view = VIEWS[(VIEWS.indexOf(chase.view) + 1) % VIEWS.length]!; chase.jump(); }
 const wheel = keyWheel(); let padView = false, padAgain = false, near = false;
 get('again-film').addEventListener('click', play); get('film').addEventListener('click', stop);
+/** The keys drive, not a gamepad. */ let byKey = true;
 function readKeys(seconds: number): Keys {
   const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard'), on = (n: number) => pad?.buttons[n]?.value ?? 0, x = pad?.axes[0] ?? 0, stick = Math.abs(x) < 0.08 ? 0 : Math.sign(x) * ((Math.abs(x) - 0.08) / 0.92) ** 1.25;
   const view = on(2) > 0.5; if (view && !padView) nextView(); padView = view; const again2 = on(8) > 0.5; if (again2 && !padAgain) begin(); padAgain = again2;
   const turned = wheel.step(held.either(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']), seconds);
+  byKey = !stick && !on(7) && !on(6);
   return { gas: Math.max(Number(held.on('KeyW', 'ArrowUp')), on(7)), brake: Math.max(Number(held.on('KeyS', 'ArrowDown')), on(6)), wheel: stick || turned, hand: held.on('Space') || on(0) > 0.5, back: held.on('KeyR') || on(3) > 0.5 };
 }
 
@@ -115,6 +118,7 @@ get('about').textContent = `${((stage.finish - stage.start) / 1000).toFixed(1)} 
 const volume = get<HTMLInputElement>('volume'), voice = get<HTMLInputElement>('voice'); volume.value = store.read('volume') ?? '70'; voice.checked = store.read('voice') !== 'off';
 const loud = () => { sound.level = Number(volume.value) / 100; store.write('volume', volume.value); }; volume.addEventListener('input', () => { sound.start(); loud(); }); loud();
 const aloud = () => { calls.aloud = voice.checked; store.write('voice', voice.checked ? 'on' : 'off'); if (!voice.checked) calls.quiet(); }; voice.addEventListener('change', aloud); aloud();
+helps.checked = store.read('help') !== 'off'; helps.addEventListener('change', () => store.write('help', helps.checked ? 'on' : 'off'));
 ghosts.checked = store.read('ghost') !== 'off'; ghosts.addEventListener('change', () => store.write('ghost', ghosts.checked ? 'on' : 'off'));
 
 // ---- What is shown ----
@@ -200,7 +204,7 @@ function frame(now: number) {
   if (document.hasFocus() && !debug && seconds && pace.feed(seconds)) resize();
   const moves = phase !== 'paused'; if (moves) {
     time += seconds; steps.add(seconds); if (phase === 'run' && !auto) keys = readKeys(seconds);
-    while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done' || phase === 'film') keys = IDLE; else if (auto) keys = autopilot(stage, run); if (beside && phase === 'run') { keys = { ...IDLE, gas: 1 }; if (beside.held) { run.car.vx *= 0.2; run.car.vz *= 0.2; } } once(keys); }
+    while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done' || phase === 'film') keys = IDLE; else if (auto) keys = autopilot(stage, run); if (beside && phase === 'run') { keys = { ...IDLE, gas: 1 }; if (beside.held) { run.car.vx *= 0.2; run.car.vz *= 0.2; } } once(phase === 'run' && !auto && !beside && byKey && helps.checked ? helped(stage, run, keys) : keys); }
     if (film) { film.until ||= film.copy.ended || run.finish !== null ? time + 3 : 0; if (film.until && time > film.until) stop(); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }
