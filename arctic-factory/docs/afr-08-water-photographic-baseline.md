@@ -52,3 +52,13 @@ Observed: clear mountain reflections are coherent over much of both views; foreg
 ### Candidate 03 — spatial wind and short waves
 
 The existing preview TSL material samples a second, smaller wind field, retains low-wind patches, and increases the finest normal and reflection slopes. Local wind also affects highlight roughness, following the shared engine's principle of representing unresolved slopes through roughness. Uses existing deterministic CPU textures and mirror pass, without another renderer or additional render target. No change to gameplay water heights, scene geometry or simulation. Existing two-view WebGPU regression covers both cameras and provenance; no new tests were executed in this session. Matched candidate renders and inspection are required before claiming improvement. Remaining coastline foam, absorption, submerged optics and storm coverage are separate changes.
+
+### Increment 04 — controlled comparison blocked
+
+PR #1316 merged as `544ea441c76ec624a6b43eb6947a43a0f7e9be44`, with first parent `4b33f49eb8d034ecece5ce44130da1d283cc09ab`. The latter pair isolates the water change; comparison against the older initial scene is confounded by other agents' changes. All four requests (current waterline/coast and isolated before/after waterline) were rejected with DAILY_REQUEST_LIMIT. No automatic retries or quota bypass; capture the isolated pair once capacity returns. Original baseline PNG and archive hashes were checked again locally on 2 January.
+
+### Increment 05 — CPU optical recipe reference
+
+`runtime/src/water-optics.js` defines illustrative clear, fjord and harbour RGB effective extinction coefficients in inverse metres. The fjord starting coefficients are consistent with Arctic Leap's existing water-extinction values, not a measured site. The other recipes are provisional artistic parameters, not measured water types. With air-side viewing cosine c and IOR n = 1.333, the flat-interface two-leg approximation uses path = depth + depth / sqrt(1 - (1 - c*c)/(n*n)), then exp(-extinction * path) per channel. This estimates submerged surface transmission, not in-scattering, surface Fresnel or sunlight geometry. Runtime integration should reuse Arctic Engine's existing absorptionTransmission node function rather than create a separate ocean renderer. The reference intentionally does not affect visible output yet: compare the previous wind candidate first.
+
+Local Node 22.16.0 CPU execution of the standalone source and test files passed all four tests (normal/grazing path, bounds and monotonic extinction, profile ordering, invalid inputs). Full repository tests and browser captures not executed; no new photographic claim. Future runtime wiring needs matched capture evidence.
