@@ -1,0 +1,89 @@
+name: Arctic Factory material benchmark
+on:
+  pull_request:
+    paths:
+      - 'arctic-factory/tests/benchmark_materials.py'
+      - 'arctic-factory/tests/test_benchmark_materials.py'
+      - '.github/workflows/arctic-factory-material-benchmark.yml'
+  workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        options: [full, fixture]
+        default: full
+      repeats:
+        type: choice
+        options: ['1', '2', '3']
+        default: '1'
+      threads:
+        type: choice
+        options: ['1', '2', '4']
+        default: '2'
+permissions:
+  contents: read
+concurrency:
+  group: arctic-material-benchmark-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      PROFILE: ${{ inputs.profile || 'full' }}
+      REPEATS: ${{ inputs.repeats || '1' }}
+      THREADS: ${{ inputs.threads || '2' }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: arctic-factory
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify checkout and install pinned NumPy
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          python -m pip install --disable-pip-version-check --only-binary :all: numpy==1.26.4
+      - name: Test benchmark harness
+        working-directory: arctic-factory/tests
+        run: python -m unittest -v test_benchmark_materials
+      - name: Measure both complete libraries on CPU
+        run: |
+          python arctic-factory/tests/benchmark_materials.py --profile "$PROFILE" --repeats "$REPEATS" --threads "$THREADS" --out "$RUNNER_TEMP/afr11-materials.json"
+      - name: Summarize actual measurements
+        if: always()
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          from pathlib import Path
+          path = Path(os.environ["RUNNER_TEMP"]) / "afr11-materials.json"
+          if not path.exists():
+              print("Benchmark report unavailable; no measurements claimed.")
+          else:
+              report = json.loads(path.read_text())
+              print("Status:", report["status"], "| Profile:", report["profile"])
+              print()
+              print("| Library | Variant | Runs | Median seconds | Median peak RSS MiB |")
+              print("| --- | --- | ---: | ---: | ---: |")
+              for library, item in report["libraries"].items():
+                  result = item.get("comparison")
+                  if result is None:
+                      print(f"| {library} | incomplete | | | |")
+                      continue
+                  for variant, metrics in result["variants"].items():
+                      print(f"| {library} | {variant} | {metrics['count']} | {metrics['medianSeconds']:.3f} | {metrics['medianPeakRssMiB']:.1f} |")
+              print()
+              print("One run per variant is a single pair, not a repeated statistical estimate.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: afr11-material-benchmark-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/afr11-materials.json
+          if-no-files-found: warn
+          retention-days: 14

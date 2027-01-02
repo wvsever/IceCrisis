@@ -5,7 +5,7 @@
 import { harmed, type Car, type CarSpec } from './car.ts';
 
 /** A stretch from (x - ax, z - az) to (x + ax, z + az), `r` metres thick all round and up to the height `top`. */
-export interface Body { readonly id: number; readonly x: number; readonly z: number; readonly ax: number; readonly az: number; readonly r: number; readonly top: number }
+export interface Body { readonly id: number; readonly x: number; readonly z: number; readonly ax: number; readonly az: number; readonly r: number; readonly top: number; /** Whether the next piece of a wall goes on at each end, the first at (x - ax, z - az). A car slides along such a wall and does not catch on its pieces. */ readonly joined?: readonly [boolean, boolean] }
 /** What falls over: the share of its speed that the car loses, and how hard that counts for what breaks. */
 export type Fall = readonly [loses: number, counts: number];
 /** How it bounces off, how much rubs, and how high over the middle of the mass it is struck: below zero, so a car that slides into ice sideways trips over it. */
@@ -24,6 +24,14 @@ export class Solid<B extends Body = Body> {
 }
 
 
+/** Finds which of these pieces go on in one another. */
+export function join<B extends Body>(all: readonly B[], is: (body: B) => boolean, gap = 0.5): B[] {
+  const ends = new Map<number, [x: number, z: number, id: number][]>(), at = (x: number, z: number) => key(Math.floor(x), Math.floor(z)), long = (b: B) => is(b) && Math.hypot(b.ax, b.az) > 0.5;
+  for (const b of all) if (long(b)) for (const e of [-1, 1]) { const x = b.x + b.ax * e, z = b.z + b.az * e, k = at(x, z), had = ends.get(k); if (had) had.push([x, z, b.id]); else ends.set(k, [[x, z, b.id]]); }
+  const met = (x: number, z: number, id: number) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (ends.get(at(x + i, z + j))?.some((e) => e[2] !== id && Math.hypot(e[0] - x, e[1] - z) < gap)) return true; return false; };
+  return all.map((b) => { if (!long(b)) return b; const joined = [met(b.x - b.ax, b.z - b.az, b.id), met(b.x + b.ax, b.z + b.az, b.id)] as const; return joined[0] || joined[1] ? { ...b, joined } : b; });
+}
+
 /** What the car hit in a step, how hard that counts, and how fast it came, both in metres a second. */
 export interface Blow<B extends Body = Body> { readonly body: B; readonly hard: number; readonly fast: number; readonly x: number; readonly y: number; readonly z: number }
 /** Lets the car hit what it touches. `falls` says which bodies give way. `down` has the numbers of what has fallen, and gets those that fall now. Gives the hardest blow. */
@@ -34,11 +42,18 @@ export function strike<B extends Body>(solid: Solid<B>, spec: CarSpec, c: Car, d
     const s = Math.sin(c.yaw), k = Math.cos(c.yaw);
     // In the axes of the car: to the right and ahead. The nearest places of the two are found by going to and fro between them.
     const dx = b.x - c.x, dz = b.z - c.z, mr = dz * s - dx * k, mf = dx * s + dz * k, er = b.az * s - b.ax * k, ef = b.ax * s + b.az * k, long = er * er + ef * ef;
-    let t = long ? clamp(-(mr * er + mf * ef) / long, -1, 1) : 0, pr = 0, pf = 0, br = 0, bf = 0;
-    for (let n = 0; n < (long ? 4 : 1); n++) { br = mr + er * t; bf = mf + ef * t; pr = clamp(br, -HALF, HALF); pf = clamp(bf, TAIL, NOSE); if (long) t = clamp(((pr - mr) * er + (pf - mf) * ef) / long, -1, 1); }
-    let nr = pr - br, nf = pf - bf, far = Math.hypot(nr, nf), deep = b.r - far; if (deep <= 0) continue;
-    // Its middle already lies inside the outline: out by the nearest side.
-    if (far < 1e-6) { const sides = [HALF - br, br + HALF, NOSE - bf, bf - TAIL], out = sides.indexOf(Math.min(...sides)); nr = [-1, 1, 0, 0][out]!; nf = [0, 0, -1, 1][out]!; deep = b.r + sides[out]!; far = 1; } nr /= far; nf /= far;
+    const mid = long ? -(mr * er + mf * ef) / long : 0; let pr = 0, pf = 0, nr = 0, nf = 0, deep = 0;
+    if (b.joined && (b.joined[0] || mid >= -1) && (b.joined[1] || mid <= 1)) {
+      // A wall pushes straight away from itself, at the corner of the car that is farthest in it.
+      const l = Math.sqrt(long), side = mr * -ef + mf * er > 0 ? 1 : -1; nr = (ef / l) * side; nf = (-er / l) * side; pr = nr > 0 ? -HALF : HALF; pf = nf > 0 ? TAIL : NOSE;
+      deep = b.r - ((pr - mr) * nr + (pf - mf) * nf); if (deep <= 0 || Math.abs(((pr - mr) * er + (pf - mf) * ef) / long) > 1) continue;
+    } else {
+      let t = clamp(mid, -1, 1), br = 0, bf = 0;
+      for (let n = 0; n < (long ? 4 : 1); n++) { br = mr + er * t; bf = mf + ef * t; pr = clamp(br, -HALF, HALF); pf = clamp(bf, TAIL, NOSE); if (long) t = clamp(((pr - mr) * er + (pf - mf) * ef) / long, -1, 1); }
+      nr = pr - br; nf = pf - bf; let far = Math.hypot(nr, nf); deep = b.r - far; if (deep <= 0) continue;
+      // Its middle already lies inside the outline: out by the nearest side.
+      if (far < 1e-6) { const sides = [HALF - br, br + HALF, NOSE - bf, bf - TAIL], out = sides.indexOf(Math.min(...sides)); nr = [-1, 1, 0, 0][out]!; nf = [0, 0, -1, 1][out]!; deep = b.r + sides[out]!; far = 1; } nr /= far; nf /= far;
+    }
     const { mass, inertia } = spec, ahead = c.vx * s + c.vz * k, right = c.vz * s - c.vx * k;
     // A turn to the left moves what lies ahead to the left and what lies to the right ahead.
     const vr = right - c.wy * pf, vf = ahead + c.wy * pr, into = -(vr * nr + vf * nf), x = c.x - k * pr + s * pf, z = c.z + s * pr + k * pf, fall = falls(b);

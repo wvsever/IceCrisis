@@ -5,7 +5,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from af_producer.yard_lights import plan_yard_lights
+from af_producer.yard_lights import plan_yard_lights, plan_photographic_lights
 
 ROOT = Path(__file__).resolve().parents[3]
 JS = (ROOT / "runtime/src/yard-lights.js").as_uri()
@@ -14,12 +14,13 @@ ITEMS = [
          matrix=[1,0,0,0, 0,1,0,0, 0,0,1,0, 20,2.6,-3766.9,1]),
     dict(id="lamp-a", node="AF-LANDMARK-001/yard_lamp",
          matrix=[-1,0,0,0, 0,1,0,0, 0,0,-1,0, 50,2.6,-3766.9,1]),
+    dict(id="office", node="AF-LANDMARK-001/office", matrix=[1,0,0,0, 0,1,0,0, 0,0,1,0, 35,2.6,-3710,1]),
     dict(id="other", node="AF-HOUSE-001/house", matrix=[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]),
 ]
 SCRIPT = """
-const { planYardLights } = await import(process.argv[1]);
+const { planPhotographicLights } = await import(process.argv[1]);
 const instances = JSON.parse(process.argv[2]);
-console.log(JSON.stringify(['clear','twilight','night'].map(model => planYardLights(instances, model, .01))));
+console.log(JSON.stringify(['clear','twilight','night'].map(model => planPhotographicLights(instances, model, .01))));
 """
 
 
@@ -29,7 +30,7 @@ class YardLights(unittest.TestCase):
         actual = subprocess.run(["node", "--input-type=module", "-e", SCRIPT, JS, json.dumps(ITEMS)],
                                 check=True, capture_output=True, text=True)
         self.assertEqual(json.loads(actual.stdout),
-                         [plan_yard_lights(ITEMS, model, .01) for model in ("clear", "twilight", "night")])
+                         [plan_photographic_lights(ITEMS, model, .01) for model in ("clear", "twilight", "night")])
 
     def test_budget_and_invalid_matrix(self):
         with self.assertRaises(ValueError):
