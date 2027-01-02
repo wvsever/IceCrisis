@@ -1,0 +1,770 @@
+{
+  "schemaVersion": 1,
+  "kind": "scene-layout",
+  "sceneId": "AF-LANDSCAPE-008",
+  "title": "Working harbour on a Greenland fjord, made from structure definitions",
+  "origin": "On the water in the fjord mouth; -Z is up-fjord, +X is right, sea level is Y = 0",
+  "extent": {
+    "min": [
+      -6000,
+      -300,
+      -11000
+    ],
+    "max": [
+      6000,
+      2000,
+      1000
+    ]
+  },
+  "lodPolicies": [
+    {
+      "id": "landform",
+      "maxErrorPixels": 2.5,
+      "referenceHeightPixels": 1080,
+      "referenceVerticalFovDegrees": 50,
+      "minSwitchDistancesMetres": [
+        800,
+        2500
+      ]
+    },
+    {
+      "id": "glacier-ice",
+      "maxErrorPixels": 3,
+      "referenceHeightPixels": 1080,
+      "referenceVerticalFovDegrees": 50,
+      "minSwitchDistancesMetres": [
+        600,
+        2000
+      ]
+    },
+    {
+      "id": "floe",
+      "maxErrorPixels": 1.5,
+      "referenceHeightPixels": 1080,
+      "referenceVerticalFovDegrees": 50,
+      "minSwitchDistancesMetres": [
+        60,
+        250
+      ]
+    },
+    {
+      "id": "structure",
+      "maxErrorPixels": 3,
+      "referenceHeightPixels": 1080,
+      "referenceVerticalFovDegrees": 50,
+      "minSwitchDistancesMetres": [
+        60,
+        250
+      ]
+    }
+  ],
+  "tileSets": [
+    {
+      "assetId": "AF-TERRAIN-001",
+      "idPrefix": "terrain",
+      "lodPolicy": "landform"
+    },
+    {
+      "assetId": "AF-GLACIER-001",
+      "idPrefix": "glacier",
+      "lodPolicy": "glacier-ice"
+    }
+  ],
+  "floes": {
+    "assetId": "AF-SEAICE-001",
+    "lodPolicy": "floe",
+    "clearChannelHalfWidthMetres": 85,
+    "drift": "producer",
+    "keepOut": [
+      {
+        "id": "harbour",
+        "x": 455,
+        "z": -2998,
+        "radiusMetres": 98
+      },
+      {
+        "id": "anchorage",
+        "x": 385,
+        "z": -2950,
+        "radiusMetres": 45
+      },
+      {
+        "id": "south-cove",
+        "x": 600,
+        "z": -2875,
+        "radiusMetres": 55
+      },
+      {
+        "id": "north-cove",
+        "x": 528,
+        "z": -3104,
+        "radiusMetres": 26
+      },
+      {
+        "id": "sea-stacks",
+        "x": 500,
+        "z": -3165,
+        "radiusMetres": 26
+      },
+      {
+        "id": "sea-stacks-low",
+        "x": 545,
+        "z": -2862,
+        "radiusMetres": 28
+      }
+    ],
+    "explicit": []
+  },
+  "structures": {
+    "lodPolicy": "structure",
+    "maxGroundRangeMetres": 5.8,
+    "onlyPlaced": [
+      "AF-PROP-001",
+      "AF-HOUSE-002",
+      "AF-HARBOUR-001",
+      "AF-SHIP-002",
+      "AF-NATURE-001"
+    ],
+    "collections": [
+      {
+        "id": "boats",
+        "collection": "coast-boats",
+        "seed": 3,
+        "y": 0,
+        "sites": [
+          {
+            "x": 493,
+            "z": -3022.9,
+            "yawDegrees": 90
+          },
+          {
+            "x": 478,
+            "z": -3022.9,
+            "yawDegrees": 92
+          },
+          {
+            "x": 463,
+            "z": -3034,
+            "yawDegrees": 84
+          },
+          {
+            "x": 606.8,
+            "z": -2889,
+            "yawDegrees": 180
+          },
+          {
+            "x": 484,
+            "z": -3040.2,
+            "yawDegrees": 90
+          },
+          {
+            "x": 626,
+            "z": -2868,
+            "yawDegrees": 205
+          }
+        ]
+      },
+      {
+        "id": "houses",
+        "collection": "greenland-settlement",
+        "seed": 5,
+        "y": "ground",
+        "fill": "ground_hall",
+        "sites": [
+          {
+            "x": 566,
+            "z": -3050,
+            "yawDegrees": 102
+          },
+          {
+            "x": 538,
+            "z": -3038,
+            "yawDegrees": 78
+          },
+          {
+            "x": 570,
+            "z": -2922,
+            "yawDegrees": 102
+          },
+          {
+            "x": 610,
+            "z": -3006,
+            "yawDegrees": 78
+          },
+          {
+            "x": 586,
+            "z": -3002,
+            "yawDegrees": 94
+          },
+          {
+            "x": 582,
+            "z": -2978,
+            "yawDegrees": 102
+          }
+        ]
+      }
+    ],
+    "placements": [
+      {
+        "id": "supply-quay",
+        "assetId": "AF-HARBOUR-001",
+        "part": "supply_quay",
+        "x": 488,
+        "y": 0,
+        "z": -2982,
+        "yawDegrees": 90
+      },
+      {
+        "id": "fishing-quay",
+        "assetId": "AF-HARBOUR-001",
+        "part": "fishing_quay",
+        "x": 505,
+        "y": 0,
+        "z": -3030,
+        "yawDegrees": 90
+      },
+      {
+        "id": "cove-quay",
+        "assetId": "AF-HARBOUR-001",
+        "part": "settlement_quays_003",
+        "x": 614,
+        "y": 0,
+        "z": -2907,
+        "yawDegrees": 180
+      },
+      {
+        "id": "foot-bridge",
+        "assetId": "AF-HARBOUR-001",
+        "part": "plank_bridge",
+        "x": 556,
+        "y": 0,
+        "z": -3084,
+        "yawDegrees": 90
+      },
+      {
+        "id": "research-ship",
+        "assetId": "AF-SHIP-002",
+        "part": "research_ship",
+        "x": 452,
+        "y": 0,
+        "z": -2962.4,
+        "yawDegrees": 90
+      },
+      {
+        "id": "trawler-quay",
+        "assetId": "AF-SHIP-002",
+        "part": "trawler_sister_short",
+        "x": 470,
+        "y": 0,
+        "z": -2995.8,
+        "yawDegrees": 90
+      },
+      {
+        "id": "trawler-anchor",
+        "assetId": "AF-SHIP-002",
+        "part": "trawler_sister_weathered",
+        "x": 385,
+        "y": 0,
+        "z": -2950,
+        "yawDegrees": 215
+      },
+      {
+        "id": "tug",
+        "assetId": "AF-SHIP-002",
+        "part": "harbour_tug",
+        "x": 418,
+        "y": 0,
+        "z": -3030,
+        "yawDegrees": 65
+      },
+      {
+        "id": "passenger-boat",
+        "assetId": "AF-SHIP-002",
+        "part": "fjord_boat",
+        "x": 621.4,
+        "y": 0,
+        "z": -2894,
+        "yawDegrees": 180
+      },
+      {
+        "id": "passenger-boat-red",
+        "assetId": "AF-SHIP-002",
+        "part": "fjord_boat_red",
+        "x": 572,
+        "y": 0,
+        "z": -2836,
+        "yawDegrees": 250
+      },
+      {
+        "id": "containers",
+        "assetId": "AF-PROP-001",
+        "part": "container_stack",
+        "x": 532.5,
+        "y": "ground",
+        "z": -2986.2,
+        "yawDegrees": 103,
+        "fill": "ground_large"
+      },
+      {
+        "id": "container-red",
+        "assetId": "AF-PROP-001",
+        "part": "container_red",
+        "x": 537.8,
+        "y": "beside",
+        "z": -2980.9,
+        "yawDegrees": 107,
+        "beside": "containers"
+      },
+      {
+        "id": "crates-1",
+        "assetId": "AF-PROP-001",
+        "part": "crates_pile",
+        "x": 527.8,
+        "y": "beside",
+        "z": -2979.8,
+        "yawDegrees": 123,
+        "beside": "containers"
+      },
+      {
+        "id": "crates-2",
+        "assetId": "AF-PROP-001",
+        "part": "crates_pile",
+        "x": 524.4,
+        "y": "beside",
+        "z": -2990.1,
+        "yawDegrees": 183,
+        "beside": "containers"
+      },
+      {
+        "id": "lamp-1",
+        "assetId": "AF-PROP-001",
+        "part": "lamp_post",
+        "x": 519.5,
+        "y": "beside",
+        "z": -2991.4,
+        "yawDegrees": 103,
+        "beside": "containers"
+      },
+      {
+        "id": "boathouse",
+        "assetId": "AF-PROP-001",
+        "part": "boathouse",
+        "x": 524.9,
+        "y": "ground",
+        "z": -3022.7,
+        "yawDegrees": 89,
+        "fill": "ground_large"
+      },
+      {
+        "id": "tanks",
+        "assetId": "AF-PROP-001",
+        "part": "fuel_tanks_small",
+        "x": 565,
+        "y": "ground",
+        "z": -2964.2,
+        "yawDegrees": 102,
+        "fill": "ground_yard"
+      },
+      {
+        "id": "moraine-shore",
+        "assetId": "AF-NATURE-001",
+        "part": "moraine_002",
+        "x": 556,
+        "y": "ground",
+        "z": -3014,
+        "yawDegrees": 0,
+        "fill": "ground_house"
+      },
+      {
+        "id": "moraine-hill",
+        "assetId": "AF-NATURE-001",
+        "part": "moraine_004",
+        "x": 529,
+        "y": "ground",
+        "z": -3005,
+        "yawDegrees": 90,
+        "fill": "ground_small"
+      },
+      {
+        "id": "blockfield",
+        "assetId": "AF-NATURE-001",
+        "part": "blockfield",
+        "x": 552,
+        "y": "ground",
+        "z": -2950,
+        "yawDegrees": 30,
+        "fill": "ground_small"
+      },
+      {
+        "id": "shore-blocks",
+        "assetId": "AF-NATURE-001",
+        "part": "blockfield_shore",
+        "x": 541,
+        "y": "ground",
+        "z": -3062,
+        "yawDegrees": 90,
+        "fill": "ground_small"
+      },
+      {
+        "id": "waymark",
+        "assetId": "AF-NATURE-001",
+        "part": "waymark",
+        "x": 600,
+        "y": "ground",
+        "z": -2926,
+        "yawDegrees": 30,
+        "fill": "ground_small"
+      },
+      {
+        "id": "driftwood",
+        "assetId": "AF-NATURE-001",
+        "part": "driftwood_line",
+        "x": 579,
+        "y": "ground",
+        "z": -2899,
+        "yawDegrees": 90,
+        "fill": "ground_house"
+      },
+      {
+        "id": "birches",
+        "assetId": "AF-NATURE-001",
+        "part": "birch_grove_001",
+        "x": 538,
+        "y": "ground",
+        "z": -2960,
+        "yawDegrees": 0,
+        "fill": "ground_small"
+      },
+      {
+        "id": "birches-2",
+        "assetId": "AF-NATURE-001",
+        "part": "birch_grove_003",
+        "x": 592,
+        "y": "ground",
+        "z": -3022,
+        "yawDegrees": 0,
+        "fill": "ground_small"
+      },
+      {
+        "id": "stacks",
+        "assetId": "AF-NATURE-001",
+        "part": "sea_stacks",
+        "x": 500,
+        "y": 0,
+        "z": -3165,
+        "yawDegrees": 75
+      },
+      {
+        "id": "stacks-low",
+        "assetId": "AF-NATURE-001",
+        "part": "sea_stacks_low",
+        "x": 545,
+        "y": 0,
+        "z": -2862,
+        "yawDegrees": 20
+      },
+      {
+        "id": "brash",
+        "assetId": "AF-NATURE-001",
+        "part": "brash_ice",
+        "x": 524,
+        "y": 0,
+        "z": -3104,
+        "yawDegrees": 70
+      },
+      {
+        "id": "brash-dense",
+        "assetId": "AF-NATURE-001",
+        "part": "brash_ice_dense",
+        "x": 598,
+        "y": 0,
+        "z": -2872,
+        "yawDegrees": 15
+      }
+    ]
+  },
+  "cameras": [
+    {
+      "id": "harbour-overview",
+      "purpose": "The whole harbour from above the fjord",
+      "position": [
+        352,
+        62,
+        -3120
+      ],
+      "target": [
+        535,
+        0,
+        -2985
+      ],
+      "verticalFovDegrees": 42,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "harbour-boat",
+      "purpose": "Low boat view of both quays and the ships beside them",
+      "position": [
+        428,
+        3.4,
+        -3062
+      ],
+      "target": [
+        512,
+        8,
+        -3000
+      ],
+      "verticalFovDegrees": 46,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "supply-quay-deck",
+      "purpose": "Eye height on the supply quay, towards the shore",
+      "position": [
+        464,
+        4.6,
+        -2979
+      ],
+      "target": [
+        512,
+        5,
+        -2986
+      ],
+      "verticalFovDegrees": 55,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "fishing-quay",
+      "purpose": "The boats beside the fishing quay, from the water",
+      "position": [
+        470,
+        4,
+        -3058
+      ],
+      "target": [
+        508,
+        3,
+        -3028
+      ],
+      "verticalFovDegrees": 45,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "foot-bridge",
+      "purpose": "The plank bridge over the north cove, with driving ice",
+      "position": [
+        518,
+        5,
+        -3118
+      ],
+      "target": [
+        556,
+        4,
+        -3082
+      ],
+      "verticalFovDegrees": 50,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "south-cove",
+      "purpose": "The settlement quay with the passenger boat",
+      "position": [
+        588,
+        5,
+        -2856
+      ],
+      "target": [
+        612,
+        4,
+        -2908
+      ],
+      "verticalFovDegrees": 50,
+      "near": 0.2,
+      "far": 14000
+    },
+    {
+      "id": "village",
+      "purpose": "From the houses over the harbour",
+      "position": [
+        592,
+        24,
+        -3022
+      ],
+      "target": [
+        480,
+        2,
+        -2996
+      ],
+      "verticalFovDegrees": 48,
+      "near": 0.2,
+      "far": 14000
+    }
+  ],
+  "lighting": {
+    "assetId": "AF-LIGHT-001",
+    "profiles": [
+      {
+        "id": "neutral-overcast",
+        "sunAzimuthDegrees": 215,
+        "sunElevationDegrees": 32,
+        "sunColour": [
+          1,
+          0.98,
+          0.95
+        ],
+        "sunIlluminanceLux": 12000,
+        "sky": {
+          "recipe": "overcast",
+          "parameters": {
+            "zenithScale": 1.15,
+            "horizonScale": 0.9,
+            "cloudCover": 0.7,
+            "cloudLuminance": 4300
+          }
+        },
+        "haze": {
+          "colour": [
+            0.94,
+            0.97,
+            1
+          ],
+          "densityPerMetre": 4e-05,
+          "heightFalloffMetres": 900
+        },
+        "weather": "overcast",
+        "exposureEv100": 12.4
+      },
+      {
+        "id": "clear-daylight",
+        "sunAzimuthDegrees": 155,
+        "sunElevationDegrees": 28,
+        "sunColour": [
+          1,
+          0.94,
+          0.86
+        ],
+        "sunIlluminanceLux": 82000,
+        "sky": {
+          "recipe": "clear",
+          "parameters": {}
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 4e-05,
+          "heightFalloffMetres": 1100
+        },
+        "weather": "clear",
+        "exposureEv100": 13.7
+      },
+      {
+        "id": "golden-hour",
+        "sunAzimuthDegrees": 318,
+        "sunElevationDegrees": 9,
+        "sunColour": [
+          1,
+          0.63,
+          0.34
+        ],
+        "sunIlluminanceLux": 26000,
+        "sky": {
+          "recipe": "golden-hour",
+          "parameters": {}
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 3.2e-05,
+          "heightFalloffMetres": 900
+        },
+        "weather": "clear",
+        "exposureEv100": 11.7
+      },
+      {
+        "id": "afternoon-daylight",
+        "sunAzimuthDegrees": 228,
+        "sunElevationDegrees": 30,
+        "sunColour": [
+          1,
+          0.94,
+          0.86
+        ],
+        "sunIlluminanceLux": 82000,
+        "sky": {
+          "recipe": "clear",
+          "parameters": {}
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 4e-05,
+          "heightFalloffMetres": 1100
+        },
+        "weather": "clear",
+        "exposureEv100": 13.7
+      }
+    ]
+  },
+  "clearanceAnchors": [
+    {
+      "id": "channel-mouth",
+      "terrainAnchor": "channel-mouth",
+      "radiusMetres": 85
+    },
+    {
+      "id": "channel-start",
+      "terrainAnchor": "channel-start",
+      "radiusMetres": 85
+    },
+    {
+      "id": "channel-middle",
+      "terrainAnchor": "channel-middle",
+      "radiusMetres": 85
+    },
+    {
+      "id": "glacier-viewpoint",
+      "terrainAnchor": "glacier-viewpoint",
+      "radiusMetres": 85
+    },
+    {
+      "id": "landing-1",
+      "terrainAnchor": "shore-landing-1",
+      "radiusMetres": 20
+    },
+    {
+      "id": "landing-2",
+      "terrainAnchor": "shore-landing-2",
+      "radiusMetres": 20
+    },
+    {
+      "id": "landing-3",
+      "terrainAnchor": "shore-landing-3",
+      "radiusMetres": 20
+    }
+  ],
+  "adapters": [
+    {
+      "game": "ice-race",
+      "status": "untested"
+    }
+  ],
+  "limitations": [
+    "Artistic composition with generic buildings and ships; not a real place.",
+    "It is the ground of AF-LANDSCAPE-002 with other structures; no game uses it.",
+    "Collision and navigation belong to the games.",
+    "Lighting has only been reviewed on a software renderer."
+  ]
+}
