@@ -1,6 +1,6 @@
 /**
  * The stages as data: where each road goes, where it rises, and where the wind has swept it bare. `stage.ts` makes the land from it.
- * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road, Trollstigen Rv63, Hamnøy, Ørnevegen, Sognefjellet and Gamle Strynefjellsvegen are the real ones, as Kartverket measured them: see `atlantic.ts`, `trollstigen.ts`, `hamnoy.ts`, `ornevegen.ts`, `sognefjellet.ts` and `strynefjellsvegen.ts`. `vallavik.ts` has the road through the mountain.
+ * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road, Trollstigen Rv63, Vallavik Rv13, Hamnøy, Ørnevegen, Sognefjellet and Gamle Strynefjellsvegen are the real ones, as Kartverket measured them: see `atlantic.ts`, `trollstigen.ts`, `vallavik-rv13.ts`, `hamnoy.ts`, `ornevegen.ts`, `sognefjellet.ts` and `strynefjellsvegen.ts`. `vallavik.ts` has the invented road through the mountain.
  * A new stage is one more entry here; `tests/courses.test.ts` says whether it can be driven.
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
