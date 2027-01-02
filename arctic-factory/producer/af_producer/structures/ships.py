@@ -545,6 +545,42 @@ def tank(k, p, yaw, length=5.0, r=1.1, tint=WHITE):
                 k.box((0, .3, z * length), (r * 1.5, .5, .1), STEEL, GREY, .3)
 
 
+def hydraulic_actuator(k, a, b, radius, tint=YELLOW):
+    """Pinned hydraulic cylinder between existing crane attachment centres.
+
+    Close LOD separates the painted barrel, gland, polished piston rod and
+    transverse pin bosses. Other LODs retain the original simple support bar.
+    This is fixed visual geometry, not an actuated physics joint.
+    """
+    a, b = np.asarray(a, np.float64), np.asarray(b, np.float64)
+    length = float(np.linalg.norm(b - a))
+    if not np.isfinite([*a, *b, radius]).all() or radius <= 0 or length <= 4 * radius:
+        raise ValueError("invalid hydraulic actuator dimensions")
+    if k.detail:
+        bar(k, [a, b], radius, ALU, (.72, .73, .72), .15, 10)
+        return
+    axis = (b - a) / length
+    # Crane linkage lies in the local YZ plane; pins run across its width.
+    pin = np.cross(axis, (0, 1, 0))
+    if np.linalg.norm(pin) < 1e-6:
+        pin = np.cross(axis, (0, 0, 1))
+    pin /= np.linalg.norm(pin)
+    at = lambda f: a + (b - a) * f
+    gland = at(.64)
+    rod = radius * .55
+    # The barrel and collar overlap slightly, and the rod enters the gland.
+    round_(k, at(.035), gland, radius * .87, STEEL, tint, .18, 18)
+    round_(k, at(.60), at(.67), radius, STEEL, tint, .24, 18)
+    round_(k, at(.66), at(.70), radius * .74, RUBBER, BLACK, .13, 14)
+    round_(k, at(.665), at(.965), rod, ALU, (.78, .80, .81), .06, 16)
+    for centre, inner, body in ((a, at(.055), radius * .85), (b, at(.945), radius * .72)):
+        round_(k, centre, inner, body, STEEL, tint, .22, 12)
+        round_(k, centre - pin * radius * .90, centre + pin * radius * .90,
+               radius * .74, STEEL, tint, .22, 16)
+        round_(k, centre - pin * radius, centre + pin * radius,
+               radius * .36, ALU, GALV, .18, 12)
+
+
 def crane(k, p, yaw=0, height=3.0, reach=11.0, up=12.0, tint=YELLOW, r=.55, stowed=None, rest=0.0):
     """Hydraulic deck crane. The boom points to local -Z; `up` is its angle in degrees."""
     with k.at(p, yaw):
@@ -571,7 +607,7 @@ def crane(k, p, yaw=0, height=3.0, reach=11.0, up=12.0, tint=YELLOW, r=.55, stow
         faces = [np.stack([g[i], g[i, j], g[i + 1, j], g[i + 1]], 1) for i in range(len(g) - 1)] + [[g[0][::-1]], [g[-1]]]
         for f in faces:
             f = np.array(f); quads(k, f, STEEL, tint, .24)
-        bar(k, [(0, height + .35, -r * 1.2), root + d * reach * .32 - n * .4 * r / .55], .11 * r / .55, ALU, (.72, .73, .72), .15, 10)
+        hydraulic_actuator(k, (0, height + .35, -r * 1.2), root + d * reach * .32 - n * .4 * r / .55, .11 * r / .55, tint)
         drop = tip + (0, -.25, 0); low = drop - (0, max(.8, drop[1] - rest) if rest else reach * .12, 0)
         for x in pick(k, (-.05, .05), (-.05, .05), (0,)):
             wire(k, drop + (x, 0, 0), low + (x, 0, 0), .014)
