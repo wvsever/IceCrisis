@@ -1,0 +1,7 @@
+# Equipment of an outpost, drawn by a family of items.json. Only ever a component of something larger.
+schemaVersion: 1
+id: site-weather-mast
+abstract: true
+generator: family-weather-mast
+title: Mast of an outpost
+parameters: {height: 7.0}
