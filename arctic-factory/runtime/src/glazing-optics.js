@@ -14,6 +14,20 @@ export function glazingTransmission(cosine) {
   return reflection.oneMinus().div(reflection.mul(3).add(1));
 }
 
+// Artistic maximum slope coefficients; normalized pane coordinates are in [-0.5, 0.5].
+export const GLASS_LEAF_TILT = 0.012;
+export const GLASS_PANE_BULGE = 0.012;
+export const GLASS_MACRO_TILT = 0.005;
+
+// A blind is a backing behind the pane; only lamps/signals bypass window optics.
+export function paneOpticalWeight(behind, signal) {
+  return behind.mul(signal.oneMinus());
+}
+
 export function clearPaneWeight(behind, cloth, signal) {
-  return behind.mul(cloth.oneMinus()).mul(signal.oneMinus());
+  return paneOpticalWeight(behind, signal).mul(cloth.oneMinus());
+}
+
+export function paneDistortionScale(optical, legacy, window) {
+  return optical.mul(window - legacy).add(legacy);
 }

@@ -6,7 +6,7 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector4 } from 'three/webgpu';
 import { Fn, If, attribute, cameraPosition, cross, exp, float, floor, fract, log2, max, min, mix, normalWorldGeometry, normalize, pow, positionWorld, property, sRGBTransferEOTF, select, sin, smoothstep, specularColorBlended, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { createNoiseTexture } from './noise.js';
-import { clearPaneWeight, glazingTransmission, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE } from './glazing-optics.js';
+import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT } from './glazing-optics.js';
 
 export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structure/simple';
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
@@ -145,6 +145,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       // Windows. UVs are metres from the middle of the window in cells of 16 m, one cell to a window.
       const window_ = floor(at.div(16)).toVar(), pane = at.sub(window_.mul(16).add(8)).toVar(), dice = k => fract(sin(window_.dot(vec2(127.1, 311.7)).add(k)).mul(43758.5453)).toVar();
       const behind = step(cause.x, PANE - 0.03).toVar(), cloth = smoothstep(0.08, 0.11, min(paint.r, min(paint.g, paint.b))).toVar();
+      const optical = paneOpticalWeight(behind, lit.w).toVar();
       // The room is a box as wide as the window and a bit more, seen by following the view through the pane to a wall.
       const ray = vec3(view.dot(T), view.dot(B).negate(), view.dot(N).negate().max(0.08)).add(vec3(1e-5, 1e-5, 0)).toVar();
       const walls = cause.x.mul(0.5).add(dice(1).mul(0.9)).add(0.5).toVar(), deep = dice(2).mul(1.6).add(2.2).toVar(), ceiling = cause.y.mul(0.5).add(0.35).toVar(), ground = cause.y.mul(-0.5).sub(0.8).toVar();
@@ -155,10 +156,14 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       // One noise lookup is what stands in the room, the other the frost on the pane.
       const stands = stain(hit.xy.add(vec2(hit.z.mul(0.8), window_.x)).div(4.2)), fine = stain(pane.div(0.34).add(window_.mul(0.37)));
 
-      // Window panes are never quite flat: each leaf hangs at its own angle and bulges with the pressure between its two sheets. They lean
-      // up a little, because the environment map has only dark ground just below the horizon, where a real window mirrors far snow, sea and sky.
-      const leaf = dice(3).add(step(0, pane.x).mul(0.41)).fract().toVar(), tilt = vec2(leaf.sub(0.5), leaf.mul(7).fract().sub(0.5)).mul(0.05).add(pane.mul(0.03).mul(behind)).toVar();
-      bump.assign(T.mul(tilt.x).add(B.mul(tilt.y)).add(vec3(0, 0.07, 0)).add(vec3(field(36, 'r'), 0, field(36, 'b')).sub(vec3(0.5, 0, 0.5)).mul(0.03)));
+      // Flat architectural glazing uses small, bounded slope variations, independent
+      // of pane size. Do not bend the reflection upward to sample brighter sky.
+      // Keep the previous treatment for lamps, signals and the no-room sentinel.
+      const leaf = dice(3).add(step(0, pane.x).mul(0.41)).fract().toVar();
+      const leafTilt = vec2(leaf.sub(0.5), leaf.mul(7).fract().sub(0.5)).mul(paneDistortionScale(optical, 0.05, GLASS_LEAF_TILT));
+      const bulge = mix(pane.mul(0.03).mul(behind), pane.div(cause.xy.max(vec2(0.1))).clamp(-0.5, 0.5).mul(GLASS_PANE_BULGE), optical);
+      const tilt = leafTilt.add(bulge).toVar();
+      bump.assign(T.mul(tilt.x).add(B.mul(tilt.y)).add(vec3(0, 0.07, 0).mul(optical.oneMinus())).add(vec3(field(36, 'r'), 0, field(36, 'b')).sub(vec3(0.5, 0, 0.5)).mul(paneDistortionScale(optical, 0.03, GLASS_MACRO_TILT))));
 
       // Inside: a hanging lamp lights walls, floor and ceiling, or grey daylight falls in and fades with depth. Cloth hangs in folds.
       const lamp = vec3(dice(4).sub(0.5).mul(walls), ceiling.sub(0.45), deep.mul(0.55)).toVar(), start = vec3(pane.x, pane.y.negate(), 0).toVar();
@@ -180,11 +185,13 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       const neutral = paint.dot(vec3(0.2126, 0.7152, 0.0722)).max(GLASS_BACKING_FLOOR);
       const backing = mix(paint, vec3(neutral), GLASS_BACKING_NEUTRAL_SHARE);
       const through = glazingTransmission(view.dot(N).abs()).toVar();
-      const interior = mix(paint.mul(room), backing.mul(room).mul(through), clear);
+      // A blind changes the interior backing, not the dielectric interfaces.
+      const attenuation = mix(float(1), through, optical).toVar();
+      const interior = mix(paint.mul(room), backing.mul(room), clear).mul(attenuation);
       albedo.assign(mix(interior, vec3(0.74, 0.78, 0.82), frost)); rough.assign(mix(float(0.07), float(0.65), frost));
       glazed.assign(frost.oneMinus());
       // Lamp light behind a window, in cd/m2 before exposure.
-      glow.assign(lit.rgb.mul(wear).mul(room).mul(mix(float(1), through, clear)).mul(frost.mul(0.6).oneMinus()).mul(420).mul(exposure));
+      glow.assign(lit.rgb.mul(wear).mul(room).mul(attenuation).mul(frost.mul(0.6).oneMinus()).mul(420).mul(exposure));
     };
 
     const others = () => {
