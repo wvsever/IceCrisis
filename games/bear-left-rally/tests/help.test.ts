@@ -14,3 +14,6 @@ test('the help leaves the handbrake, the reverse and a wheel against it alone', 
 test('a car that pushes without getting anywhere is put back after three seconds', () => {
   const s = stage('mjosa'), r = newRun(s); for (let n = 0; n < 200; n++) step(s, r, IDLE); let n = 0; while (!r.resets && n++ < 400) { r.car.vx = r.car.vz = 0; step(s, r, { ...IDLE, gas: 1 }); } expect(r.resets).toBe(1); expect(n).toBeGreaterThan(170); expect(n).toBeLessThan(200);
 });
+test('the gearbox makes up its mind: hardly ever two changes within a second', () => {
+  const s = stage('trollstigen'); let gear = 1, last = -999, changes = 0, nervous = 0; persons(s, SLOW, { seconds: 120, aid: (r, k) => { if (r.tick > 0 && r.car.gear !== gear) { changes++; if (r.tick - last < 60) nervous++; last = r.tick; gear = r.car.gear; } return helped(s, r, k); } }); expect(changes).toBeGreaterThan(5); expect(nervous).toBeLessThan(12);
+}, 30_000);
