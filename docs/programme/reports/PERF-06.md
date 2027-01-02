@@ -402,3 +402,21 @@ Ready is 98.8% of summed session elapsed; overlapping lane times are not wall ti
 - PERF-03 #1119 merged optional preview scene reuse experiment, matched Frost result still outstanding. PERF-04 #1116 merged scalar readiness accessors; [#1140](https://github.com/wvsever/IceCrisis/pull/1140) proposes preparation deduplication, not measured startup improvement. PERF-05 #1117 merged opt-in exact-input verified evidence reuse; no new avoided dispatch measured. D06 partial: full game receipt succeeded and all eight PNGs independently verified; complete Frost delivery still blocked.
 
 **Decision:** maintain separate scorecards for actual game capture, notification/collection wait, verified delivery, and physical GPU performance. Prioritize D01 representation-specific provenance repair and D02 post-capture runner latency; use existing PERF-01 and game-owner workstreams. No redundant captures, pipeline modifications, new approval requirements or paid resources. No visual inspection of this Last Bear Standing archive in this iteration.
+
+## Iteration 6 — views shared over runners (2 January 2027)
+
+From the start of the run to the archive, on hosted runners with 4 cores, software WebGPU. These times say nothing about a graphics card.
+
+| Capture | Before | Now | Run |
+|---|---:|---:|---|
+| Frost, 14 pictures of 1920×1080 on WebGPU and WebGL 2 | 414 s, later 282 s | 218 s | [53340794906](https://github.com/wvsever/IceCrisis/actions/runs/53340794906) |
+| Charge Rage, 8 views, drawing part only | 1161 s | 187 s for the slowest share with its setup; 411 s from the start to the archive of a pull request, which draws four shares at a time | [53342885056](https://github.com/wvsever/IceCrisis/actions/runs/53342885056) |
+| Last Bear Standing, 8 views | 357 to 491 s of drawing | 367 s with waiting for runners, 176 s for the slowest share | [53344045480](https://github.com/wvsever/IceCrisis/actions/runs/53344045480) |
+| Bear Left Rally, 8 views | not possible | 164 s | [53344043130](https://github.com/wvsever/IceCrisis/actions/runs/53344043130) |
+| Last Ice, level 1, 5 views in three shares | 1034 s | 414 s | [53344040678](https://github.com/wvsever/IceCrisis/actions/runs/53344040678) |
+
+Last Ice is divided in five since, one view each, as the way to a view takes longer than its picture. Installing the renderer for a landscape view takes 3 to 6 s; it took up to 178 s, for packages that the runner already has.
+
+A whole build of AF-LANDSCAPE-006 from nothing takes 258 s on 4 cores (334 s before), and 34 s when its steps are kept and nothing changed. Of the steps, the glacier mesh and the sea ice take longest, side by side about 115 s each.
+
+The limits of the gateway had refused 25 of the first 55 requests and made the others wait about 40 minutes in the middle case. They were raised the same day.
