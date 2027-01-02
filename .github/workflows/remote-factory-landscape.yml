@@ -12,11 +12,11 @@ on:
       scene:
         description: Landscape
         type: choice
-        options: [AF-LANDSCAPE-001, AF-LANDSCAPE-006]
+        options: [AF-LANDSCAPE-001, AF-LANDSCAPE-006, AF-LANDSCAPE-002]
       camera:
         description: Fixed camera of the landscape
         type: choice
-        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam, fjord-overhead, office-overview, office-front, office-gable, office-terrace, office-street, office-chargers, office-yard]
+        options: [fjord-overview, fjord-waterline, fjord-bear, fjord-glacier, fjord-crevasse, fjord-coast, fjord-ridge, fjord-seam, fjord-overhead, office-overview, office-front, office-gable, office-terrace, office-street, office-chargers, office-yard, offshore-platform, offshore-field]
       lighting:
         description: Lighting profile
         type: choice
@@ -121,7 +121,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then [[ "${#views[@]}" == 1 ]]; fi
           for view in "${views[@]}"; do
             case "$SCENE:$view" in
-              AF-LANDSCAPE-001:fjord-*|AF-LANDSCAPE-006:office-*) ;;
+              AF-LANDSCAPE-001:fjord-*|AF-LANDSCAPE-006:office-*|AF-LANDSCAPE-002:offshore-platform:*|AF-LANDSCAPE-002:offshore-field:*) ;;
               *) exit 1 ;;
             esac
             camera="${view%%:*}"; light="${view#*:}"
