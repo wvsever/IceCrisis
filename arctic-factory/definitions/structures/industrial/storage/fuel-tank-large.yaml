@@ -1,0 +1,23 @@
+schemaVersion: 1
+id: fuel-tank-large
+title: Storage tank with spiral stair
+generator: storage-tank
+part: {asset: AF-PROP-001}
+parameters:
+  radius: 4.5
+  height: 8
+  courses: 6
+  roof: {type: cone, rise: 0.62}
+  bund: {half: 6.9, wall: 0.97}
+  stair: {start: 96, sweep: 126}
+  band: {low: 5.75, high: 6.25}
+  manholes: [150, 330]
+  pipes:
+    - {x: -0.9, radius: 0.11, finish: pipe-grey}
+    - {x: -0.2, radius: 0.11, finish: pipe-yellow}
+    - {x: 0.5, radius: 0.07, finish: pipe-grey}
+  label: FA 02
+materials:
+  shell: tank-white
+  band: band-blue
+provenance: {source: original-design, notes: [Migrated from Python without a change of shape.]}

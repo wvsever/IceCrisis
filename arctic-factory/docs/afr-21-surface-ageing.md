@@ -69,3 +69,35 @@ Regression: from `arctic-factory/producer`, run
 structure suite. These tests are submitted, not run in this connector
 session. The session lacks a local repository checkout and Blender.
 Do not merge on a claim of local checks or photographic validation.
+
+
+## Iteration 2 — generator condition witness
+
+The first REF request was [rejected with DAILY_REQUEST_LIMIT](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-f8eb6b29-d82e-4aa3-9c2a-0d5f3c474d21.json).
+No original PNG was produced. Do not retry or bypass the daily limit.
+
+Apply the existing profile to the fictional AF-STATION-001 generator only.
+The existing item keeps its identity and opts into the maintained condition.
+Its family now accepts legacy (default for existing callers), new,
+maintained and aged. New is zero age; maintained is a hypothetical
+12-year unit with regular upkeep; aged is a hypothetical 35-year unit
+with heavier exposure and less upkeep. These are authored scenarios,
+not reference-derived facts. The same seed, part name and draw calls
+preserve geometry, UVs and snow. Local authored wear makes the skid more
+susceptible than the painted hood. Glass light-state semantics stay intact.
+
+The existing producer can generate all four conditions by calling the
+registered generator family with the selected condition, keeping the
+same seed, name, colour and running state. Compare the skid, panel edges,
+exhaust, fasteners and enclosure from the existing photographic camera
+route (or AFR-10's coordinated custom camera plan). Run the same cameras
+and light with both CPU Cycles and software WebGPU; do not treat different
+backends as a matched pair. No new asset IDs, extra catalogue variants,
+base texture recipes, or renderer changes are introduced.
+
+Regression tests exercise the actual generator for each LOD and each
+condition; they check identical geometry, UVs, tint RGB, snow and indices,
+determinism, ordered painted-steel severity and unchanged glass/ice/snow.
+The connector session could not execute the full checkout or inspect
+original candidate images; visual benefit and both renderer outputs remain
+unverified.

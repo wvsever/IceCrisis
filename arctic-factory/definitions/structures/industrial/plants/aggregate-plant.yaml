@@ -1,0 +1,20 @@
+# Stone is crushed in the tower, goes up the belt and falls on the heap; a silo loads trucks.
+schemaVersion: 1
+id: aggregate-plant
+title: Aggregate plant with conveyors
+generator: industrial-plant
+part: {asset: AF-INDUSTRY-001}
+components:
+  - {id: heap, type: stockpile, position: [17, 0, 0], radius: 8, height: 5.2}
+  - {id: heap-fine, type: stockpile, position: [-3, 0, 12], radius: 5, height: 3, long: 6, finish: {surface: asphalt, tint: [1, 0.94, 0.84], wear: 0.3}}
+  - {id: belt, type: conveyor, position: [-9, 2.5, 0], to: [24, 9, 0], width: 1.5, trestle: 9}
+  - {id: belt-silo, type: conveyor, position: [-12, 2.5, 2], to: [0, 9.6, 17], width: 1.5, trestle: 8}
+  - {id: crusher, type: process-module, position: [-12.5, 0.2, 0], size: [7, 9, 7], finish: sheet-sand}
+  - {id: crusher-slab, type: slab, position: [-12.5, 0, 0], size: [9, 9], top: 0.2}
+  - {id: crusher-outfit, type: roof-outfit, position: [-12.5, 9.2, 0], size: [6, 6]}
+  - {id: crusher-stairs, type: stair-tower, position: [-17.9, 0, 0], rotation: {yaw: 90}, height: 9.2}
+  - {id: silo, type: silo, position: [-12, 0, 20.5], radius: 2.3, height: 12, foot: legs, clear: 5.2, filter: false}
+  - {id: feeder, type: conveyor, position: [-22, 0.9, -9], to: [8, 4.5, 7], width: 1.3, enclosed: false, trestle: 5}
+  - {id: raw, type: stockpile, position: [-25, 0, -11], radius: 5, height: 3.1}
+  - {id: cabin, type: equipment-cabin, position: [-6, 0, -8], depth: 4, rotation: {yaw: 0}}
+provenance: {source: original-design}
