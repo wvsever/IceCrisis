@@ -29,7 +29,7 @@ test('invalid inputs, duplicate ids and excessive fixture budgets fail explicitl
   assert.throws(() => planPhotographicLights(Array.from({length: 9}, (_, i) => item({...fixture, id: String(i)})), 'night', 1), /eight/);
 });
 
-test('HQ authored definitions preserve six prior fixture anchors and exposure', async () => {
+test('HQ authored definitions preserve six local fixture anchors on the graded site and exposure', async () => {
   const layout = JSON.parse(await readFile(new URL('../../scenes/AF-LANDSCAPE-006.layout.json', import.meta.url), 'utf8'));
   const instances = layout.structures.placements.filter(p => p.photographicLights).map(p => {
     const yaw = p.yawDegrees * Math.PI / 180, c = Math.round(Math.cos(yaw)*1e7)/1e7, s = Math.round(Math.sin(yaw)*1e7)/1e7;
@@ -37,7 +37,16 @@ test('HQ authored definitions preserve six prior fixture anchors and exposure', 
   });
   const result = planPhotographicLights(instances, 'night', .01);
   assert.deepEqual(result.map(l => l.id), ['lamp-0','lamp-1','lamp-2','lamp-3','office-entrance-spill-0','office-entrance-spill-1']);
-  assert.deepEqual(result[0].position, [20, 2.6+4.35, -3766.9+.41]);
-  assert.deepEqual(result[4].position, [36.08,4.25,-3700.35]);
+  // Site grading changes world heights, not the authored local optical offsets.
+  const near = (actual, expected) => actual.forEach((v, i) => assert.ok(Math.abs(v - expected[i]) < 1e-8, `${v} != ${expected[i]}`));
+  const expected = [
+    [[20,1.74+4.35,-3766.9+.41], [20,1.74,-3766.9+.41]],
+    [[50,3.24+4.35,-3766.9+.41], [50,3.24,-3766.9+.41]],
+    [[2+.41,.84+4.35,-3732], [2+.41,.84,-3732]],
+    [[68-.41,4.14+4.35,-3731], [68-.41,4.14,-3731]],
+    [[36.08,3.4+1.65,-3700.35], [38.2,3.4+.065,-3700.35]],
+    [[36.08,3.4+1.65,-3698.45], [38.2,3.4+.065,-3698.45]],
+  ];
+  result.forEach((light, i) => { near(light.position, expected[i][0]); near(light.target, expected[i][1]); });
   assert.deepEqual(result.map(l => l.intensity), [3,3,3,3,.6,.6]);
 });
