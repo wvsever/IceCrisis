@@ -485,6 +485,31 @@ class AssetTest(unittest.TestCase):
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_brick_mortar_is_shallow_mineral_and_deterministic(self):
+        from af_producer.structures.textures_recipes import Grid, brick
+        from af_producer.structures.textures import build_surface
+
+        for size in (128, 512):
+            with self.subTest(size=size):
+                albedo, height, rough, cavity, hold = brick(Grid(size, 11, 4.0))
+                self.assertTrue(np.isfinite(height).all())
+                self.assertLess(float(np.ptp(height)), .008)
+                self.assertGreater(float(np.ptp(height)), .001)
+                self.assertIsNone(hold)
+                self.assertGreaterEqual(float(albedo.min()), .12)
+                self.assertLessEqual(float(albedo.max()), .85)
+                low, high = height <= np.quantile(height, .10), height >= np.quantile(height, .75)
+                self.assertGreater(float(rough[low].mean()), float(rough[high].mean()))
+                self.assertGreater(float(albedo[low].mean() / albedo[high].mean()), .70)
+                maps = build_surface("brick", size, 11, 4.0)
+                repeat = build_surface("brick", size, 11, 4.0)
+                for key in maps:
+                    np.testing.assert_array_equal(maps[key], repeat[key])
+                normal = maps["normal"].astype(float) / 127.5 - 1
+                self.assertLess(float(np.abs(np.linalg.norm(normal, axis=-1) - 1).max()), .01)
+                self.assertTrue(np.all(normal[..., 2] > 0))
+                self.assertEqual(int(maps["orm"][..., 2].max()), 0)
+
     def test_sets_are_complete_and_repeatable(self):
         with tempfile.TemporaryDirectory() as one, tempfile.TemporaryDirectory() as two:
             meta = write_library(one, "fixture"); write_library(two, "fixture")

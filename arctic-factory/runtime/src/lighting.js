@@ -33,7 +33,7 @@ const number = (v, fallback, name, min = -Infinity, max = Infinity) => {
   return x;
 };
 
-const SKY_PARAMETERS = ['luminanceScale', 'zenithScale', 'horizonScale', 'sunwardScale', 'cloudCover', 'cloudLuminance', 'glow'];
+const SKY_PARAMETERS = ['luminanceScale', 'zenithScale', 'horizonScale', 'sunwardScale', 'cloudCover', 'cloudLuminance', 'glow', 'groundAlbedo'];
 
 /** Validates a scene-descriptor lighting profile and fills documented defaults. */
 export function normalizeLighting(profile) {
@@ -56,6 +56,8 @@ export function normalizeLighting(profile) {
     },
     sky: {
       model,
+      // Mean diffuse reflectance of the ground visible around the scene, not a material override.
+      groundAlbedo: number(parameters.groundAlbedo, 0.22, 'sky.groundAlbedo', 0, 1),
       zenith: scaled(recipe.zenith, 'zenithScale'), horizon: scaled(recipe.horizon, 'horizonScale'), sunward: scaled(recipe.sunward, 'sunwardScale'),
       cloudLuminance: p('luminanceScale') * number(parameters.cloudLuminance, recipe.cloudLuminance, 'sky.cloudLuminance', 0),
       cloudCover: number(parameters.cloudCover, recipe.cloudCover, 'sky.cloudCover', 0, 1),
