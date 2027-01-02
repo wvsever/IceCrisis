@@ -140,7 +140,7 @@ def tree_bytes(directory: Path) -> int:
 
 
 def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], cache_directory: Path | None = None, jobs: int | None = None,
-          small: bool = False, *, camera_plan: Path | None = None) -> dict:
+          small: bool = False, *, camera_plan: Path | None = None, decoration_plan: Path | None = None) -> dict:
     begin = time.perf_counter()
     out = out.resolve()
     if out.is_relative_to(ROOT.parent):
@@ -162,6 +162,17 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
     # Resolve and validate the custom view plan before starting producer work.
     layout = ROOT / "scenes" / f"{scene}.layout.json"
     custom_layout, custom_sha = None, None
+    if decoration_plan is not None and (camera_plan is not None or small):
+        raise BuildError("--decoration-plan is for review only; cannot combine with --camera-plan or --small")
+    if decoration_plan is not None:
+        from af_scenes.layout import read_layout
+        from af_contracts.errors import ContractError
+        from af_scenes.decoration_plan import apply_plan, read_plan
+        from camera_plan import snapshot
+        try:
+            custom_layout, custom_sha = snapshot(apply_plan(read_layout(layout), read_plan(decoration_plan), profile))
+        except (ValueError, ContractError) as error:
+            raise BuildError(f"decoration plan: {error}") from None
     if camera_plan is not None:
         from af_scenes.layout import read_layout
         from af_contracts.errors import ContractError
@@ -184,8 +195,9 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
         "canonicalInterpreter": not differences, "interpreterDifferences": differences}
 
     if custom_sha is not None:
-        about["cameraLayoutSha256"] = custom_sha
-        about["cameraLayout"] = "capture.layout.json"
+        prefix = "decoration" if decoration_plan is not None else "camera"
+        about[prefix + "LayoutSha256"] = custom_sha
+        about[prefix + "Layout"] = "capture.layout.json"
 
     def done(name: str, start: float, **more) -> None:
         stages.append({"stage": name, "seconds": round(time.perf_counter() - start, 2), **more})
@@ -231,7 +243,8 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
                 "method": "measured wall time; stages that ran side by side overlap; ru_maxrss of the largest process"}
 
     start, saved = time.perf_counter(), out / ".results.json"
-    whole_key = lambda: cache.key("landscape", [], scene=scene, profile=profile, commit=commit, dirty=bool(changes), node=node, cameraLayoutSha256=custom_sha,
+    whole_key = lambda: cache.key("landscape", [], scene=scene, profile=profile, commit=commit, dirty=bool(changes), node=node, cameraLayoutSha256=custom_sha if camera_plan is not None else None,
+                                  decorationLayoutSha256=custom_sha if decoration_plan is not None else None,
                                   tree=digest(tuple(file for name in INPUTS for file in _files(ROOT / name))))
     if cache:
         whole = whole_key()
@@ -314,6 +327,7 @@ def main() -> int:
     parser.add_argument("--allow-dirty", action="store_true", help="build uncommitted work and say so in the report and every descriptor")
     parser.add_argument("--small", action="store_true", help="also write package-small, for games to load")
     parser.add_argument("--camera-plan", type=Path, help="append validated world-space DEV cameras from JSON")
+    parser.add_argument("--decoration-plan", type=Path, help="append baseline-bound decorative proposals for DEV review only")
     parser.add_argument("--cache", type=Path, help="directory of finished steps; default AF_CACHE or ~/.cache/arctic-factory")
     parser.add_argument("--no-cache", action="store_true", help="make everything and keep nothing, as a test of reproducibility must")
     parser.add_argument("--jobs", type=int, help="processes side by side; default the number of CPUs, 1 when less than 7 GB of memory is free")
@@ -321,7 +335,7 @@ def main() -> int:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))     # so that the stages are stopped too
     try:
         report = build(arguments.out, arguments.profile, arguments.allow_dirty, arguments.scene,
-                       None if arguments.no_cache else cache_directory(arguments.cache), arguments.jobs, arguments.small, camera_plan=arguments.camera_plan)
+                       None if arguments.no_cache else cache_directory(arguments.cache), arguments.jobs, arguments.small, camera_plan=arguments.camera_plan, decoration_plan=arguments.decoration_plan)
     except (BuildError, subprocess.CalledProcessError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

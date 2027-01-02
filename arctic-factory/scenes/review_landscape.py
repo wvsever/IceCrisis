@@ -127,13 +127,15 @@ def review(a) -> dict:
         raise b.BuildError(f"the earlier pictures are {before['size']}, not {a.size}")
     directory = None if a.no_cache else b.cache_directory(a.cache)
     camera_plan = getattr(a, "camera_plan", None)
-    if a.package and camera_plan:
-        raise b.BuildError("--camera-plan requires a new package; cannot alter an existing revision")
+    decoration_plan = getattr(a, "decoration_plan", None)
+    if a.package and (camera_plan or decoration_plan):
+        raise b.BuildError("a camera or decoration plan requires a new package; cannot alter an existing revision")
     if a.package:
         package, built = a.package.resolve(), None
         out.mkdir(parents=True, exist_ok=True)
     else:
-        built = b.build(out / "landscape", "full", a.allow_dirty, a.scene, directory, camera_plan=camera_plan)
+        built = b.build(out / "landscape", "full", a.allow_dirty, a.scene, directory, camera_plan=camera_plan,
+                        **({"decoration_plan": decoration_plan} if decoration_plan is not None else {}))
         (out / "landscape" / "build-report.json").write_text(json.dumps(built, indent=2) + "\n", encoding="utf-8")
         package = out / "landscape" / "package"
     from af_producer.cache import Cache, _files, digest, forget
@@ -214,6 +216,7 @@ def main() -> int:
     parser.add_argument("--scene", choices=b.SCENES, default=b.SCENES[0])
     parser.add_argument("--package", type=Path, help="photograph this package instead of building one")
     parser.add_argument("--camera-plan", type=Path, help="append explicit cameras when building a new scene package")
+    parser.add_argument("--decoration-plan", type=Path, help="append baseline-bound decorative proposals to a new DEV review package")
     parser.add_argument("--cases", help="camera:light,...; default one close view")
     parser.add_argument("--quality", choices=QUALITY, default="preview", help="Cycles path-tracing profile")
     parser.add_argument("--size", help="WIDTHxHEIGHT for both renderers; defaults to the chosen profile")
