@@ -7,6 +7,7 @@ What makes an animal look alive on top of the clips of its model, and the shape 
 | `mover.ts` | `Mover`: all of the movement below in the right order, for a game that does not need to order it itself |
 | `clips.ts` | `ClipBlender` plays clips at chosen times and weights. The game says which, so nothing drifts out of step |
 | `springs.ts` | Belly, hams, tail, ears and head lag behind and swing |
+| `turning.ts` | A turn goes through the body: the head first, a bent spine, the hindquarters after it, and a lean at speed. `BearView` uses it |
 | `paw-level.ts` | Bends each leg so that its paw follows uneven snow |
 | `ground.ts` | `groundAt`: how high the drawn snow lies at a place, for the paws. Fast enough to ask for every paw in every picture |
 | `look.ts` | Turns neck and head towards something |
@@ -40,7 +41,7 @@ Known limits: `fur-weather.ts` takes 1.85 m/s as a full run and steps of 1/60 s.
 1. `release()` of every layer. It puts back the pose that the clips gave.
 2. The clips, with `ClipBlender.show`.
 3. The place of the model.
-4. `apply()`: shake, look, springs, paws.
+4. `apply()`: shake, look, turning, springs, paws.
 
 A step that is left out adds up from picture to picture, because the mixer skips joints whose value did not change.
 
