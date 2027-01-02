@@ -40,8 +40,8 @@ export function boarded() {
   const worn = texture(clouds(), vec2(p.x.add(p.z), p.y.mul(0.6)).mul(0.11)).z, board = texture(clouds(), vec2(floor(along).mul(0.137), p.y.mul(0.02))).z; m.colorNode = colour.mul(worn.mul(0.35).add(0.82)).mul(mix(float(1), board.mul(0.3).add(0.85), smoothstep(0.6, 0.2, blur))).mul(gap.mul(0.45).oneMinus()); return m;
 }
 /** A house as it looks from afar. */
-function plain(f: Faces, glass: Faces, h: House, n: number, foot: number) {
-  const p = frame(h.x, h.z, h.turn), a = h.w / 2, b = h.d / 2, colour = paint(h, n), roof = cafe(h) ? 0x5c5230 : h.kind ? pick(TILES, n, 7) : some(n, 6) < 0.45 ? SNOW : pick(ROOF, n, 7), { eaves: e, ridge: r } = h, down = h.deck ? 0 : 2, over = 0.35, drop = ((r - e) / b) * over;
+function plain(f: Faces, glass: Faces, h: House, n: number, foot: number, snowy = false) {
+  const p = frame(h.x, h.z, h.turn), a = h.w / 2, b = h.d / 2, colour = paint(h, n), roof = cafe(h) ? 0x5c5230 : h.kind ? pick(TILES, n, 7) : snowy || some(n, 6) < 0.45 ? SNOW : pick(ROOF, n, 7), { eaves: e, ridge: r } = h, down = h.deck ? 0 : 2, over = 0.35, drop = ((r - e) / b) * over;
   if (down) f.add(0x6c6a66, p(-a, foot - down, b), p(a, foot - down, b), p(a, foot + 0.35, b), p(-a, foot + 0.35, b));
   for (const s of [1, -1]) {
     f.add(colour, p(-a * s, foot - (s < 0 ? down : 0), b * s), p(a * s, foot - (s < 0 ? down : 0), b * s), p(a * s, e, b * s), p(-a * s, e, b * s)); f.add(colour, p(a * s, foot - down, b * s), p(a * s, foot - down, -b * s), p(a * s, e, -b * s), p(a * s, r, 0), p(a * s, e, b * s));
@@ -84,7 +84,7 @@ export function village({ hills, bed, road, land }: Stage, dark: number): Group 
   houses.forEach((h, n) => {
     const [f, glass] = piece(h.x, h.z); if (h.deck) deck(f, h, n, floor);
     const c = Math.cos(h.turn), s = Math.sin(h.turn), corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => under(h.x + (c * a! * h.w - s * b! * h.d) / 2, h.z + (s * a! * h.w + c * b! * h.d) / 2)), own = under(h.x, h.z), base = h.deck ? h.deck : Math.min(Math.max(...corners) + 0.4, own + 1), rise = Math.max(0.9, h.ridge - h.eaves), tall = h.ridge - rise - base;
-    if (h.far > CLOSE || cafe(h) || large(h) || tall < 1.9) { plain(f, glass, h, n, h.deck || Math.min(Math.max(...corners), own + 0.6, h.eaves - 1.8)); return; }
+    if (h.far > CLOSE || cafe(h) || large(h) || tall < 1.9) { plain(f, glass, h, n, h.deck || Math.min(Math.max(...corners), own + 0.6, h.eaves - 1.8), hills!.found!.snowy); return; }
     // The door looks away from the road, so the step before it is where no car comes.
     const p = road.pointAt(road.locate(h.x, h.z).s), away = -s * (h.x - p.x) + c * (h.z - p.z) > 0 ? 0 : Math.PI, colour = paint(h, n), what: Plan = { w: h.w, d: h.d, h: tall, rise, colour, porch: 'step', room: 2, side: 2, panes: Math.floor(some(n, 20) * 4) as 0 | 1 | 2 | 3, metal: some(n, 21) < 0.5, roof: pick(h.kind ? TILES : ROOF, n, 7), ...(h.kind ? { snow: 0 } : {}), brick: !h.deck && some(n, 22) < 0.6, lit: some(n, 23) < 0.7 ? 0.17 + 0.5 * dark : 0 };
     plots.push({ what, x: h.x, z: h.z, turn: -h.turn + away, n });
