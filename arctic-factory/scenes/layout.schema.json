@@ -81,6 +81,10 @@
           "properties": {"x": {"type": "number"}, "z": {"type": "number"}, "width": {"type": "number", "exclusiveMinimum": 0}, "depth": {"type": "number", "exclusiveMinimum": 0}, "y": {"type": "number", "minimum": 0}}
         },
         "lodPolicy": {"$ref": "#/$defs/slug"},
+        "onlyPlaced": {
+          "description": "Assets of which the scene holds only the parts that it places; of every other asset it holds all parts.",
+          "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/assetId"}
+        },
         "maxGroundRangeMetres": {"description": "Refuse a part on ground that rises more than this under it; its foundation would show a gap.", "type": "number", "exclusiveMinimum": 0},
         "collections": {
           "description": "Sites filled with the members of a collection in definitions/. They become placements ID-01, ID-02 and so on.",

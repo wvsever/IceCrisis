@@ -537,6 +537,19 @@ class Structures(unittest.TestCase):
         self.assertRegex(clearance._in_channel(item, table, 85.0)[0], "ship: reaches 55.0 m into the clear channel")
         self.assertEqual(clearance._in_channel(item, table, 25.0), [])
 
+    def test_a_limited_asset_holds_what_is_placed(self):
+        layout = copy.deepcopy(self.layout); layout["structures"]["onlyPlaced"] = [c.PROPS]; check_layout(layout)
+        result = self.compose(layout); made = result[c.PROPS]; whole = self.compose(self.layout)
+        self.assertEqual(made["build"]["configuration"]["parts"], ["container_red", "ground_yard"])       # the rock fill counts
+        self.assertIn(c.ONLY_PLACED, made["limitations"]); self.assertNotEqual(made["revision"], whole[c.PROPS]["revision"])
+        self.assertEqual(result[c.HOUSES]["revision"], whole[c.HOUSES]["revision"])
+        del layout["structures"]["placements"][0]["fill"]
+        with self.assertRaisesRegex(ContractError, "does not hold exactly the parts"):
+            self.compose(layout)
+        layout["structures"]["onlyPlaced"] = [c.SHIPS]
+        with self.assertRaisesRegex(ContractError, "places nothing of AF-SHIP-001"):
+            check_layout(layout)
+
     def test_refusals(self):
         steep = self.changed(x=88)
         for pattern, layout, changes in (

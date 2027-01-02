@@ -69,6 +69,19 @@ def expand_collections(layout: dict[str, Any], library: Any = None) -> dict[str,
     return {**layout, "structures": {**{key: value for key, value in structures.items() if key != "collections"}, "placements": placements}}
 
 
+def placed_parts(structures: dict[str, Any]) -> dict[str, list[str]]:
+    """{asset in onlyPlaced: sorted names of its parts that the scene places}, rock fill included. Needs expanded collections."""
+    used: dict[str, set[str]] = {}
+    for item in structures["placements"]:
+        used.setdefault(item["assetId"], set()).add(item["part"])
+        if "fill" in item:
+            used.setdefault("AF-PROP-001", set()).add(item["fill"])
+    unused = sorted(set(structures.get("onlyPlaced", [])) - set(used))
+    if unused:
+        raise ContractError(f"$.structures.onlyPlaced: the scene places nothing of {', '.join(unused)}")
+    return {asset: sorted(used[asset]) for asset in sorted(structures.get("onlyPlaced", []))}
+
+
 def check_layout(layout: Any) -> None:
     """Everything that can be decided without built assets. Unknown keys are refused by the schema."""
     schema.check(layout, _schema(), _schema(), "$")
@@ -87,6 +100,8 @@ def check_layout(layout: Any) -> None:
     if any(a >= b for a, b in zip(low, high)):
         raise ContractError("$.extent: min must be less than max")
 
+    if structures:
+        placed_parts(structures)
     policies = {policy["id"]: policy for policy in layout["lodPolicies"]}
     for policy in layout["lodPolicies"]:
         distances = policy["minSwitchDistancesMetres"]
