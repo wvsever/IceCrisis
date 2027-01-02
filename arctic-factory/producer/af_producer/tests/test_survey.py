@@ -53,6 +53,10 @@ class SurveyTest(unittest.TestCase):
     def test_game_has_the_same_numbers(self):
         root = Path(__file__).resolve().parents[4]; self.assertEqual((root / "games/bear-left-rally/src/sim/atlantic-road.json").read_bytes(), (root / "arctic-factory/sources/measured/atlantic-road.json").read_bytes())
 
+    def test_trollstigen_has_its_receipt_and_the_game_the_same_numbers(self):
+        root = Path(__file__).resolve().parents[4]; b = (root / "arctic-factory/sources/measured/trollstigen.json").read_bytes(); r = json.loads(RECEIPT.with_name("SRC-AF-KARTVERKET-TROLLSTIGEN-001.json").read_text(encoding="utf-8"))
+        self.assertEqual((root / "games/bear-left-rally/src/sim/trollstigen.json").read_bytes(), b); self.assertEqual((r["bytes"], r["sha256"]), (len(b), hashlib.sha256(b).hexdigest())); self.assertIn("Kartverket", r["licence"]["attribution"])
+
     def test_ground_carries_the_road_and_leaves_the_bridges_open(self):
         x, z, y, _, masks = skerries.relief(7); at = lambda p: y[np.rint((p[:, 2] - z[0]) / skerries.CELL).astype(int), np.rint((p[:, 0] - x[0]) / skerries.CELL).astype(int)]
         s = np.arange(5, 3235, 5.0); on = np.zeros(len(s), bool); near = on.copy()

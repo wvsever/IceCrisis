@@ -4,6 +4,7 @@
  */
 import { smooth } from '../../../../arctic-engine/core/rolling.ts';
 import { distances } from '../../../../arctic-engine/core/distance.ts';
+import { smoothly, straight, type Grid } from './survey.ts';
 import data from './atlantic-road.json' with { type: 'json' };
 
 const { ground: G, road, bridges } = data, W = G.width, H = G.height;
@@ -21,19 +22,14 @@ export const POINTS = road.stations.map(([x, z]) => [x!, z!] as const), HEIGHTS 
 /** From and to as parts of the whole road. */
 const long = (road.stations.length - 1) * road.step; export const BRIDGES = bridges.map((b) => [b.from / long, b.to / long] as const);
 
-/** Smoothly through four points, from the second to the third. */
-const through = (a: number, b: number, c: number, d: number, u: number) => b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)));
+const all: Grid = { x: G.x, z: G.z, step: G.step, width: W, height: H, at: heights };
 /** Height of the land over the sea, in metres, without the bridges. */
 export function heightOf(x: number, z: number): number {
-  const u = (x - G.x) / G.step, v = (z - G.z) / G.step, i = Math.floor(u), j = Math.floor(v), get = (a: number, b: number) => heights[Math.max(0, Math.min(H - 1, b)) * W + Math.max(0, Math.min(W - 1, a))]!;
-  const row = (b: number) => through(get(i - 1, b), get(i, b), get(i + 1, b), get(i + 2, b), u - i), { x: x0, z: z0, w, h } = SKERRIES, rim = Math.min(x - x0, x0 + w - x, z - z0, z0 + h - z);
-  return rim <= 4 ? 0 : Math.max(0, through(row(j - 1), row(j), row(j + 1), row(j + 2), v - j)) * smooth(4, 70, rim);
+  const { x: x0, z: z0, w, h } = SKERRIES, rim = Math.min(x - x0, x0 + w - x, z - z0, z0 + h - z);
+  return rim <= 4 ? 0 : Math.max(0, smoothly(all, x, z)) * smooth(4, 70, rim);
 }
 /** Height as it was measured, without the border of the stage. */
-export function measured(x: number, z: number): number {
-  const u = Math.max(0, Math.min(W - 1.001, (x - G.x) / G.step)), v = Math.max(0, Math.min(H - 1.001, (z - G.z) / G.step)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, n = j * W + i;
-  return (heights[n]! * (1 - a) + heights[n + 1]! * a) * (1 - b) + (heights[n + W]! * (1 - a) + heights[n + W + 1]! * a) * b;
-}
+export const measured = (x: number, z: number) => straight(all, x, z);
 /** Deepest place of the sea beside the road, in metres. Nobody measured it: the rock goes down from the shore as it does above it. */
 const DEEP = 9, FALLS = 0.42;
 /** How deep the sea is, in metres; 0 on land. */
