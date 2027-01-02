@@ -125,7 +125,7 @@ async function measureRace(browser, url, run, more) {
   await page.click('#start');
   const raw = await page.evaluate(async (seconds) => {
     const { iceRace, __sim, __frames: f } = window, held = new Set(), key = (code, on) => { if (on === held.has(code)) return; if (on) held.add(code); else held.delete(code); dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, cancelable: true })); };
-    setInterval(() => { const p = iceRace.pilot, b = p?.race?.boats[p.mine]; if (!b) return; const c = __sim.autopilot(iceRace.course, b, 0, false, p.race.tick); key('KeyW', c % 9 > 5); key('KeyE', c >= 18); key('KeyA', c % 3 === 0); key('KeyD', c % 3 === 2); }, 30);
+    setInterval(() => { const p = iceRace.pilot, b = p?.race?.boats[p.mine]; if (!b) return; const { gas, wheel, boost } = __sim.decode(__sim.autopilot(iceRace.course, b, 0, false, p.race.tick)); key('KeyW', gas > 0); key('KeyE', boost); key('KeyA', wheel < 0); key('KeyD', wheel > 0); }, 30);
     const until = async (test) => { while (!test()) await new Promise((r) => setTimeout(r, 20)); };
     await until(() => iceRace.pilot?.race?.tick > 0);
     const before = iceRace.ratio, frames = iceRace.graphics.frames, from = performance.now(); f.log = [];
