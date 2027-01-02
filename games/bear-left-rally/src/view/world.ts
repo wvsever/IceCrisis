@@ -35,7 +35,9 @@ import { landOf } from './land.ts';
 import { norway } from './norway.ts';
 import { peaks } from './peaks.ts';
 import { Roadside } from './roadside.ts';
+import { lodge } from './lodge.ts';
 import { Sea } from './sea.ts';
+import { snowWalls } from './snow-walls.ts';
 import { village } from './village.ts';
 import { TunnelView } from './tunnel.ts';
 import { Windsocks } from './windsock.ts';
@@ -96,9 +98,11 @@ export class World {
       // Rock is dear, and the road runs for kilometres along its foot: only what is close by is drawn in full.
       note('Painting the mountains…'); await breathe(); this.weather(); this.shadow.follow(new Vector3(), light.sun, 130); const pieces = landIn(l.root), p = road.pointAt(stage.start); this.passing = new PassingPicture(renderer, pieces, scene, sun, this.fill, { size: debugged('far'), patient: new URLSearchParams(location.search).has('still') }); this.passing.whole(renderer, new Vector3(p.x, ground.height(p.x, p.z) + 2.5, p.z)); this.close = new NearLand(pieces, this.passing.worn); }
     }
-    if (stage.hills?.around) { note('Raising the mountains…'); await breathe(); scene.add(peaks(stage.hills.around, stage.land, light.sun, stage.hills.afar && stage.hills.line)); if (stage.hills.afar) { this.afar = new Geiranger(stage, light.sun, this.lamps); scene.add(this.afar.root); } if (stage.hills.river) { this.fall = new Waterfall(stage); scene.add(this.fall.root); } }
+    if (stage.hills?.around) { note('Raising the mountains…'); await breathe(); { const { around: all, finer, afar, line } = stage.hills, thin = finer ? { air: 0.045, bare: 0.62 } : {}; scene.add(peaks(all, [stage.land, ...(finer ? [{ x: finer.x, z: finer.z, w: (finer.width - 1) * finer.step, h: (finer.height - 1) * finer.step }] : [])], light.sun, { line: afar && line, ...thin })); if (finer) scene.add(peaks(finer, [], light.sun, { ...thin, bare: 0.8 })); } if (stage.hills.afar) { this.afar = new Geiranger(stage, light.sun, this.lamps); scene.add(this.afar.root); } if (stage.hills.river) { this.fall = new Waterfall(stage); scene.add(this.fall.root); } }
     else if (!openLand || islands) { const all = new Group(), wide = islands ? 6.4 : 3.4; /* Drawn larger they stand as much further off, and the haze of their own size would hide them. */ all.add(mountains({ sun: light.sun, air: 1.6 / wide, ...(islands ? { open: Math.PI, ends: [1.15, 1.9] as const } : {}) })); all.scale.set(wide, 3.4 * (stage.hills?.peaks ?? 1), wide); scene.add(all); }
     if (stage.paved) scene.add(bridges(stage, openLand ? SHADE : null, this.lamps));
+    if (stage.walls) { note('Cutting through the snow…'); await breathe(); scene.add(snowWalls(stage)); }
+    if (stage.hills?.lodge) scene.add(lodge(stage, this.lamps));
     if (stage.tunnel) {
       note('Digging the tunnel…'); await breathe(); this.tunnel = new TunnelView(stage, this.lamps, light.lit); scene.add(this.tunnel.root, ...this.near);
       const { much, light: own, at } = this.roof, under = much.mul(smoothstep(13, 8, length(positionWorld.sub(at)))); scene.environmentNode = mix(around(scene.environment) as unknown as Node<'vec3'>, own as unknown as Node<'vec3'>, under) as unknown as typeof scene.environmentNode;

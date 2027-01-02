@@ -19,21 +19,21 @@ const RED = [0x7c231c, 0x86281f, 0x74201a, 0x7a2119], HOME = [0xd6d4c8, 0xcfd0c9
 const some = (n: number, salt: number) => { const v = Math.sin(n * 127.1 + salt * 311.7) * 43758.5453; return v - Math.floor(v); }, pick = (list: readonly number[], n: number, salt: number) => list[Math.floor(some(n, salt) * list.length)]!;
 
 /** Flat faces, each in one colour. */
-class Faces {
+export class Faces {
   private readonly at: number[] = []; private readonly colour: number[] = []; private readonly c = new Color();
   add(colour: number, ...p: readonly V[]) { this.c.set(colour); for (let k = 2; k < p.length; k++) for (const q of [p[0]!, p[k - 1]!, p[k]!]) { this.at.push(...q); this.colour.push(this.c.r, this.c.g, this.c.b); } }
   get some() { return this.at.length > 0; }
   shape() { const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(this.at), 3)); g.setAttribute('color', new BufferAttribute(new Float32Array(this.colour), 3)); g.computeVertexNormals(); return g; }
 }
 /** A frame of its own: `a` along, `b` across, `y` up. Faces wind so that they look outwards. */
-const frame = (x: number, z: number, turn: number) => { const c = Math.cos(turn), s = Math.sin(turn); return (a: number, y: number, b: number): V => [x + c * a - s * b, y, z + s * a + c * b]; };
-function box(f: Faces, p: ReturnType<typeof frame>, a0: number, a1: number, y0: number, y1: number, b0: number, b1: number, colour: number, top = colour) {
+export const frame = (x: number, z: number, turn: number) => { const c = Math.cos(turn), s = Math.sin(turn); return (a: number, y: number, b: number): V => [x + c * a - s * b, y, z + s * a + c * b]; };
+export function box(f: Faces, p: ReturnType<typeof frame>, a0: number, a1: number, y0: number, y1: number, b0: number, b1: number, colour: number, top = colour) {
   f.add(colour, p(a0, y0, b1), p(a1, y0, b1), p(a1, y1, b1), p(a0, y1, b1)); f.add(colour, p(a1, y0, b0), p(a0, y0, b0), p(a0, y1, b0), p(a1, y1, b0)); f.add(colour, p(a1, y0, b1), p(a1, y0, b0), p(a1, y1, b0), p(a1, y1, b1)); f.add(colour, p(a0, y0, b0), p(a0, y0, b1), p(a0, y1, b1), p(a0, y1, b0)); f.add(top, p(a0, y1, b1), p(a1, y1, b1), p(a1, y1, b0), p(a0, y1, b0)); f.add(colour, p(a0, y0, b0), p(a1, y0, b0), p(a1, y0, b1), p(a0, y0, b1));
 }
 const large = (h: House) => h.w > LARGE.w || h.d > LARGE.d, paint = (h: House, n: number) => (large(h) ? pick(HALL, n, 1) : h.deck || h.ridge < 9.5 ? (some(n, 2) < 0.84 ? pick(RED, n, 3) : pick(HOME, n, 4)) : pick(HOME, n, 5));
 
 /** Painted wood that has weathered: upright boards on what stands upright, as far off as one can tell them apart, and paler and darker places. */
-function boarded() {
+export function boarded() {
   const m = new MeshStandardNodeMaterial({ roughness: 0.88 }), colour = attribute('color', 'vec3') as unknown as Node<'vec3'>, p = positionWorld, n = normalWorldGeometry, along = p.x.mul(n.z).sub(p.z.mul(n.x)).div(0.15), blur = fwidth(along), gap = smoothstep(0.38, 0.5, fract(along).sub(0.5).abs()).mul(smoothstep(0.6, 0.2, blur)).mul(smoothstep(0.3, 0.1, n.y.abs()));
   const worn = texture(clouds(), vec2(p.x.add(p.z), p.y.mul(0.6)).mul(0.11)).z, board = texture(clouds(), vec2(floor(along).mul(0.137), p.y.mul(0.02))).z; m.colorNode = colour.mul(worn.mul(0.35).add(0.82)).mul(mix(float(1), board.mul(0.3).add(0.85), smoothstep(0.6, 0.2, blur))).mul(gap.mul(0.45).oneMinus()); return m;
 }

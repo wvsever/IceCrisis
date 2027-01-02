@@ -1,6 +1,6 @@
 /**
  * The stages as data: where each road goes, where it rises, and where the wind has swept it bare. `stage.ts` makes the land from it.
- * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road, Trollstigen Rv63, Hamnøy and Ørnevegen are the real ones, as Kartverket measured them: see `atlantic.ts`, `trollstigen.ts`, `hamnoy.ts` and `ornevegen.ts`. `vallavik.ts` has the road through the mountain.
+ * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road, Trollstigen Rv63, Hamnøy, Ørnevegen and Sognefjellet are the real ones, as Kartverket measured them: see `atlantic.ts`, `trollstigen.ts`, `hamnoy.ts`, `ornevegen.ts` and `sognefjellet.ts`. `vallavik.ts` has the road through the mountain.
  * A new stage is one more entry here; `tests/courses.test.ts` says whether it can be driven.
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
@@ -9,6 +9,7 @@ import { ATTRIBUTION, BRIDGES, depthOf, heightOf, HEIGHTS, POINTS, SKERRIES } fr
 import * as hamnoy from './hamnoy.ts';
 import type { House } from './hamnoy.ts';
 import * as ornevegen from './ornevegen.ts';
+import * as sognefjellet from './sognefjellet.ts';
 import type { Grid } from './survey.ts';
 import * as trollstigen from './trollstigen.ts';
 import * as vallavik from './vallavik.ts';
@@ -32,6 +33,9 @@ export interface Hills {
   /** Where that sea is as deep as anywhere, far from every shore and from the road: how deep, or 0. It saves working out every metre of it. */ readonly plain?: (x: number, z: number) => number;
   /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[] };
   /** Streams that fall into the fjord far off, and houses of a village there, both as they were measured. Only for the eye: nobody gets there. */ readonly afar?: { readonly falls: typeof ornevegen.FALLS; readonly houses: typeof ornevegen.HOUSES };
+  /** Mountains among those around that are seen in finer detail. */ readonly finer?: Grid;
+  /** Where the snow has gone from the land, 0 to 1. */ readonly heath?: (x: number, z: number) => number;
+  /** A lodge beside the road, as it was measured. */ readonly lodge?: typeof sognefjellet.LODGE;
   /** Where the sun stands, from x to z, where it is not as over the other stages. */ readonly sun?: readonly [x: number, z: number];
   /** How high the mountains around it are, as a share of those around the fjord. */ readonly peaks: number;
 }
@@ -42,6 +46,7 @@ export interface Course {
   /** Where the wind has swept the road down to the ice: from and to on the stage. */ readonly swept: readonly (readonly [from: number, to: number])[];
   /** The slowest times for gold, silver and bronze, in seconds. */ readonly medals: readonly [number, number, number];
   /** The land on which it lies, in metres. */ readonly land: Area; /** Left out on the sea ice. */ readonly hills?: Hills;
+  /** The road is cut through old snow, metres deep, with walls of it on both sides. See `snow-walls.ts`. */ readonly cut?: boolean;
   /** Height in metres of the ridges where the ice was pressed together, beside the road. */ readonly ridges: number;
   /** From which value of the noise the ice between the drifts is clear: lower is more. */ readonly clear: number;
   /** Metres along the road from one heap of ice to the next. */ readonly heaps: number;
@@ -170,6 +175,12 @@ export const COURSES = [
     medals: [213, 224, 243], land: hamnoy.LAND, ridges: 0, clear: 2, tar: { credit: hamnoy.ATTRIBUTION, heights: hamnoy.HEIGHTS, bridges: hamnoy.BRIDGES },
     // At noon in February it stands low in the south: over the open sea to the left.
     hills: { height: hamnoy.heightOf, ocean: hamnoy.depthOf, plain: hamnoy.openSea, fjord: true, still: true, around: hamnoy.PEAKS, steep: hamnoy.steepAt, found: { houses: hamnoy.HOUSES, trees: hamnoy.TREES, racks: hamnoy.RACKS }, sun: [-0.94, -0.34], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 75,
+  },
+  {
+    id: 'sognefjellet', name: 'Sognefjellet', about: 'Norway, the real road over the top of Sognefjellet, measured from the air: bare asphalt between walls of ploughed snow up to nearly four metres high, along a frozen lake and towards the peaks of Smørstabbtindane.',
+    points: sognefjellet.POINTS, rises: [], swept: [],
+    medals: [203, 212, 228], land: sognefjellet.LAND, ridges: 0, clear: 2, cut: true, tar: { credit: sognefjellet.ATTRIBUTION, heights: sognefjellet.HEIGHTS },
+    hills: { height: sognefjellet.heightOf, around: sognefjellet.MOUNTAINS, finer: sognefjellet.PEAKS, steep: sognefjellet.steepAt, heath: sognefjellet.heathAt, lodge: sognefjellet.LODGE, sun: [0.8, 0.6], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 38,
   },
 ] as const satisfies readonly Course[];
 export type CourseId = (typeof COURSES)[number]['id'];

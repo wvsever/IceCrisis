@@ -34,15 +34,15 @@ function afar(seed: number, r: number): BufferGeometry {
   return mergeGeometries(all)!;
 }
 
-function build({ name, hills, road, ground, solid, start, splits, finish }: Stage, root: Group, standing: Map<number, Standing>) {
+function build({ name, hills, road, ground, solid, start, splits, finish, walls }: Stage, root: Group, standing: Map<number, Standing>) {
   const steel = new MeshStandardMaterial({ color: dark, roughness: 0.55, metalness: 0.4 }), of = (kind: Body['kind']) => solid.all.filter((b) => b.kind === kind);
   const show = (g: BufferGeometry, m: Material, at: readonly Matrix4[], who: readonly Body[] = []) => { const o = new InstancedMesh(g, m, at.length); at.forEach((t, n) => o.setMatrixAt(n, t)); o.castShadow = o.receiveShadow = true; o.computeBoundingSphere(); root.add(o); who.forEach((b, n) => { const had = standing.get(b.id); if (had) (had.parts as { of: InstancedMesh; n: number }[]).push({ of: o, n }); else standing.set(b.id, { parts: [{ of: o, n }], was: at[n]!.clone(), foot: new Vector3(b.x, ground.height(b.x, b.z), b.z) }); }); return o; };
   const stand = ({ s, x, z }: Body, lean = 0, face = false) => { const p = road.pointAt(s), turn = new Quaternion().setFromAxisAngle(UP, Math.atan2(p.tx, p.tz) + (face ? Math.PI : 0)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0.6, 0, 0.8), lean)); return new Matrix4().compose(new Vector3(x, ground.height(x, z), z), turn, new Vector3(1, 1, 1)); };
 
   // Poles, not quite straight: orange on the left and blue on the right, with a white band that shines in the lamps.
   const pole = new CylinderGeometry(0.021, 0.026, 1.9, 7).translate(0, 0.75, 0), band = new CylinderGeometry(0.029, 0.029, 0.16, 7).translate(0, 1.42, 0), poles = of('pole'), leaning = (b: Body) => stand(b, Math.sin((b.n >> 1) * 5.3 + (b.n & 1) * 2) * 0.09);
-  for (const [way, colour] of [[0, 0xd8480f], [1, 0x1a6a96]] as const) { const own = poles.filter((b) => (b.n & 1) === way); show(pole, new MeshStandardMaterial({ color: colour, roughness: 0.7 }), own.map(leaning), own); }
-  show(band, new MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }), poles.map(leaning), poles);
+  for (const [way, colour] of [[0, 0xd8480f], [1, 0x1a6a96]] as const) { const own = poles.filter((b) => (b.n & 1) === way); show(pole, new MeshStandardMaterial({ color: walls ? 0x6b4a2c : colour, roughness: 0.7 }), own.map(leaning), own); }
+  if (!walls) show(band, new MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 }), poles.map(leaning), poles);
 
   // Arrows on the outside of sharp bends.
   for (const way of ['left', 'right'] as const) {

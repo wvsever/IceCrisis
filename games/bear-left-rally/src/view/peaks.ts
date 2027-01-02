@@ -6,21 +6,16 @@ import { mountainSurface } from '../../../../arctic-engine/land/mountain.ts';
 import { smoothly, straight, type Grid } from '../sim/survey.ts';
 
 /** Points of the picture to each side, and metres the land must rise for each metre before it is bare. */
-const SIZE = 1024, BARE = 0.95;
+const SIZE = 1024, STEEP = 0.95;
 /** How thick the air over them is. */ export const AIR = 0.13;
 /** Which way the ground faces, where snow lies, and how light the rock is. Gullies and ledges finer than the survey are invented. `line`: up to that height bare woods stand on the slopes, dark between patches of snow. */
-function picture(all: Grid, line = -Infinity) {
+function picture(all: Grid, line = -Infinity, BARE = STEEP) {
   const long = (all.width - 1) * all.step, deep = (all.height - 1) * all.step, dx = long / (SIZE - 1), dz = deep / (SIZE - 1), high = new Float32Array(SIZE * SIZE), data = new Uint8Array(SIZE * SIZE * 4), byte = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
   for (let j = 0, n = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++, n++) high[n] = smoothly(all, all.x + i * dx, all.z + j * dz);
   const steep = (i: number, j: number, h: Float32Array) => { const at = (a: number, b: number) => h[Math.max(0, Math.min(SIZE - 1, b)) * SIZE + Math.max(0, Math.min(SIZE - 1, a))]!; return [(at(i + 1, j) - at(i - 1, j)) / (2 * dx), (at(i, j + 1) - at(i, j - 1)) / (2 * dz)] as const; }, fine = new Float32Array(SIZE * SIZE);
   for (let j = 0, n = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++, n++) { const [a, b] = steep(i, j, high), s = Math.min(1.4, Math.hypot(a, b)), x = i * dx, z = j * dz, rib = Math.abs(rolling(x * 0.021, z * 0.021, 61) - 0.5) * 2; fine[n] = high[n]! + s * s * ((rib - 0.3) * 20 + (rolling(x * 0.06, z * 0.06, 62) - 0.5) * 9); }
   for (let j = 0, n = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++, n++) { const [a, b] = steep(i, j, fine), s = Math.hypot(a, b), l = Math.hypot(1, s), h = high[n]!, x = i * dx, z = j * dz, wood = h > line + 90 || h < 1 ? 0 : smooth(line + 90, line - 110, h + 120 * (rolling(x * 0.006, z * 0.006, 64) - 0.5)) * smooth(0.14, 0.3, s) * smooth(0.25, 0.42, rolling(x * 0.0045, z * 0.0045, 65)), snow = 0.5 + (BARE - s) * 0.55; data.set([byte(0.502 - a / l / 2), byte(0.502 - b / l / 2), byte(snow + Math.min(0, 0.4 + 0.2 * rolling(x * 0.045, z * 0.045, 66) - snow) * wood), byte(0.3 + 0.5 * rolling(i * 0.05, j * 0.05, 63))], n * 4); }
   const t = new DataTexture(data, SIZE, SIZE, RGBAFormat); t.wrapS = t.wrapT = ClampToEdgeWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
-}
-/** Height of their mesh: of the two triangles between four points of the survey. */
-export function onMesh({ x: X, z: Z, step, width: W, height: H, at }: Grid, x: number, z: number): number {
-  const u = Math.max(0, Math.min(W - 1.001, (x - X) / step)), v = Math.max(0, Math.min(H - 1.001, (z - Z) / step)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, n = j * W + i;
-  return a + b <= 1 ? at[n]! + (at[n + 1]! - at[n]!) * a + (at[n + W]! - at[n]!) * b : at[n + W + 1]! + (at[n + W]! - at[n + W + 1]!) * (1 - a) + (at[n + 1]! - at[n + W + 1]!) * (1 - b);
 }
 /** How much of the sun and of the sky a place among them sees, 0 to 1. Other mountains hold back the sun, with a soft edge; down in a valley there is less sky. */
 export function lightOn(all: Grid, sun: Vector3) {
@@ -31,15 +26,15 @@ export function lightOn(all: Grid, sun: Vector3) {
     return [Math.max(0, clear), sky / 8];
   };
 }
-/** All of them but the place where the stage lies. */
-export function peaks(all: Grid, hole: { readonly x: number; readonly z: number; readonly w: number; readonly h: number }, sun: Vector3, line?: number): Group {
+/** All of them but the places in `holes`, where the stage lies or they are drawn in finer detail. `air`: how thick the air over them is; `bare`: metres the land must rise for each metre before no snow holds. */
+export function peaks(all: Grid, holes: readonly { readonly x: number; readonly z: number; readonly w: number; readonly h: number }[], sun: Vector3, { line, air = AIR, bare }: { line?: number | undefined; air?: number; bare?: number } = {}): Group {
   const { width: W, height: H, step, at } = all, spots = new Float32Array(W * H * 3), normals = new Float32Array(W * H * 3), uv = new Float32Array(W * H * 2), light = new Uint8Array(W * H * 4), lit = lightOn(all, sun), get = (i: number, j: number) => at[Math.max(0, Math.min(H - 1, j)) * W + Math.max(0, Math.min(W - 1, i))]!;
   for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++, n++) {
     const x = all.x + i * step, z = all.z + j * step, y = at[n]!, a = (get(i + 1, j) - get(i - 1, j)) / (2 * step), b = (get(i, j + 1) - get(i, j - 1)) / (2 * step), l = Math.hypot(a, b, 1); spots.set([x, y, z], n * 3); normals.set([-a / l, 1 / l, -b / l], n * 3); uv.set([(i / (W - 1)) * (1 - 1 / SIZE) + 0.5 / SIZE, (j / (H - 1)) * (1 - 1 / SIZE) + 0.5 / SIZE], n * 2);
     const [clear, sky] = lit(x, z, y); light.set([clear * 255, sky * 255, 128, 255 / l], n * 4);
   }
-  const index: number[] = [], in0 = (i: number, j: number) => { const x = all.x + (i + 0.5) * step, z = all.z + (j + 0.5) * step; return x > hole.x && x < hole.x + hole.w && z > hole.z && z < hole.z + hole.h; };
+  const index: number[] = [], in0 = (i: number, j: number) => { const x = all.x + (i + 0.5) * step, z = all.z + (j + 0.5) * step; return holes.some((hole) => x > hole.x && x < hole.x + hole.w && z > hole.z && z < hole.z + hole.h); };
   for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) { if (in0(i, j)) continue; const a = j * W + i; index.push(a, a + W, a + 1, a + 1, a + W, a + W + 1); }
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(spots, 3)); g.setAttribute('normal', new BufferAttribute(normals, 3)); g.setAttribute('uv', new BufferAttribute(uv, 2)); g.setAttribute('light', new BufferAttribute(light, 4, true)); g.setIndex(index);
-  const root = new Group(); root.name = 'peaks'; root.add(new Mesh(g, mountainSurface(picture(all, line), sun, AIR, 1.9, vec3(0.13, 0.126, 0.12)))); return root;
+  const root = new Group(); root.name = 'peaks'; root.add(new Mesh(g, mountainSurface(picture(all, line, bare), sun, air, 1.9, vec3(0.13, 0.126, 0.12)))); return root;
 }

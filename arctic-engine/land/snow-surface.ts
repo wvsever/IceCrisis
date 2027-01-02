@@ -64,7 +64,7 @@ export const onLay = (p: Vec2, { area, cell }: SnowLand['ground']) => p.sub(vec2
 export const risen = (t: Vec4) => t.y.mul(smoothstep(0.03, 0.22, t.x).oneMinus()).sub(t.x).mul(DEEPEST) as unknown as Float;
 
 /** `shape`: the normal of the ground without its finest relief. `thick`: metres of snow on something hard, below zero where the wind has left none. */
-export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed, crags, driven }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
+export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed, crags, driven, heath }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
   const { area: LAND } = ground, FAR_POINT = tracks.farPoint;
   const m = new SnowSurface({ metalness: 0 }); m.name = name;
   const size = vec2(lay.width, lay.height), map = clouds(), wide = vec2(LAND.w, LAND.h), sunny = vec2(SUN.x, SUN.z).div(Math.hypot(SUN.x, SUN.z)), climbs = SUN.y / Math.hypot(SUN.x, SUN.z);
@@ -222,6 +222,12 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed
       const steep = sqrt(max(N.y.mul(N.y).oneMinus(), 0)).div(max(N.y, 0.05)).add(breaks.z.sub(0.5).mul(1.5)).add(beds.z.sub(0.5).mul(0.9)).add(chips.z.sub(0.5).mul(0.5)), bare = smoothstep(crags, crags * 1.22, steep).mul(smoothstep(-0.9, -0.4, beyond)).toVar();
       const rock = mix(vec3(0.045, 0.048, 0.053), vec3(0.15, 0.147, 0.142), smoothstep(0.3, 0.72, beds.z.mul(0.4).add(breaks.z.mul(0.35)).add(mass.z.mul(0.25)))).mul(chips.z.mul(0.8).add(0.6)).mul(smoothstep(0.5, 0.75, runs.z).mul(smoothstep(0.35, 0.65, big.z)).mul(0.5).oneMinus()).mul(breaks.w.mul(0.4).oneMinus()).toVar(), lean = slope(breaks).mul(0.5).add(slope(chips).mul(0.3)).add(slope(beds).mul(0.3)).toVar();
       colour.assign(mix(colour, rock, bare)); rough.assign(mix(rough, float(0.82), bare)); tilt.assign(mix(tilt, lean, bare)); spark.mulAssign(bare.oneMinus()); snow.mulAssign(bare.oneMinus()); glow.mulAssign(bare.oneMinus());
+    }
+    if (heath) {
+      // Last year's grass and heather, flat and brown, with lichen on the stones that stand out of it. The snow around it ends in a torn, thin rim.
+      const open = smoothstep(0.42, 0.56, facts.z.add(lumps.z.sub(0.5).mul(0.42)).add(crumbs.z.sub(0.5).mul(0.3)).add(fine.z.sub(0.5).mul(0.16))).mul(inside).toVar(), stone = smoothstep(0.54, 0.62, lumps.z.mul(0.55).add(crumbs.z.mul(0.45))).toVar();
+      const turf = mix(vec3(0.07, 0.045, 0.026), vec3(0.17, 0.125, 0.058), smoothstep(0.35, 0.65, crumbs.z.mul(0.5).add(ripples.z.mul(0.5)))), plain = mix(turf, mix(vec3(0.085, 0.085, 0.083), vec3(0.2, 0.195, 0.18), crumbs.z), stone).mul(fine.z.mul(0.9).add(0.5));
+      colour.assign(mix(colour, plain, open)); rough.assign(mix(rough, float(0.93), open)); tilt.assign(mix(tilt, slope(lumps).mul(0.5).add(slope(crumbs).mul(0.6)).add(slope(fine).mul(0.3)), open)); spark.mulAssign(open.oneMinus()); snow.mulAssign(open.oneMinus()); glow.mulAssign(open.oneMinus());
     }
     ROUGH.assign(rough); SPARK.assign(spark); SNOWY.assign(snow); GLOW.assign(glow);
     NORMAL.assign(normalize(cameraViewMatrix.mul(vec4(normalize(N.sub(vec3(tilt.x, 0, tilt.y))), 0)).xyz));

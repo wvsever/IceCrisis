@@ -2,7 +2,7 @@
  * The bridges of a stage and its bare asphalt. The rails on the shoulders before and after a bridge are always drawn here.
  * Asphalt, concrete and railings are drawn here too, unless the landscape of the Arctic Factory brings its own, which stand on the same numbers.
  */
-import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, Vector3, type Material } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, CylinderGeometry, DataTexture, DoubleSide, Group, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RedFormat, Vector3, type Material } from 'three';
 import { abs, attribute, float, fract, fwidth, max, mix, positionWorld, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
@@ -35,6 +35,12 @@ export function bridges(stage: Stage, shade: number | null, dark = 0): Group {
   const tar = new MeshStandardNodeMaterial({ side: DoubleSide }), at = attribute('uv', 'vec2') as unknown as Node<'vec2'>, across = at.x, p = positionWorld.xz, worn = texture(clouds(), p.mul(0.07)).z, stones = texture(clouds(), p.mul(1.31)).z.mul(0.5).add(texture(clouds(), vec2(p.x.mul(0.8).add(p.y.mul(0.6)), p.y.mul(0.8).sub(p.x.mul(0.6))).mul(2.37).add(worn)).z.mul(0.5)), soft = fwidth(across).max(0.004);
   const line = (middle: number) => smoothstep(soft.negate(), soft, abs(across.abs().sub(middle)).sub(0.055)).oneMinus(), white = line(3.1), yellow = line(0).mul(step(fract(at.y.div(12)), 0.75)), chipped = smoothstep(0.25, 0.42, stones).mul(0.5).add(0.5), wheels = smoothstep(0, 0.75, abs(across.abs().sub(1.5))).oneMinus();
   tar.colorNode = mix(mix(vec3(0.058, 0.06, 0.063).mul(worn.mul(0.7).add(0.65)).mul(stones.mul(0.7).add(0.65)).mul(wheels.mul(0.16).oneMinus()), vec3(0.62), white.mul(chipped)), vec3(0.6, 0.36, 0.05), yellow.mul(chipped)); tar.roughnessNode = float(0.9).sub(wheels.mul(0.1)).sub(max(white, yellow).mul(0.2));
+  // The road over Sognefjellet is so narrow that it has no line in the middle, only short dashes at its edges. Melt water stands where the rules have it.
+  if (stage.walls) {
+    const WIDE = 24, HALF2 = 4.4, many = Math.ceil(road.length), data = new Uint8Array(WIDE * many); for (let j = 0; j < many; j++) for (let i = 0; i < WIDE; i++) data[j * WIDE + i] = Math.round(255 * stage.walls.wet(j + 0.5, ((i + 0.5) / WIDE * 2 - 1) * HALF2)); const pool = new DataTexture(data, WIDE, many, RedFormat); pool.minFilter = pool.magFilter = LinearFilter; pool.needsUpdate = true;
+    const dash = line(3.35).mul(step(fract(at.y.div(2)), 0.5)).mul(chipped), water = smoothstep(0.3, 0.75, texture(pool, vec2(across.div(HALF2).mul(0.5).add(0.5), at.y.div(many))).x.add(stones.sub(0.5).mul(0.35)).add(worn.sub(0.5).mul(0.3))), old = vec3(0.1, 0.101, 0.103).mul(worn.mul(0.6).add(0.7)).mul(stones.mul(0.6).add(0.7)).mul(wheels.mul(0.1).oneMinus());
+    tar.colorNode = mix(old, vec3(0.62), dash).mul(water.mul(0.62).oneMinus()); tar.roughnessNode = mix(float(0.9), float(0.1), water);
+  }
   const post = (kind: InstancedMesh, n: number, s: number, side: number, up = 0) => { const q = road.pointAt(s, side); kind.setMatrixAt(n, new Matrix4().compose(new Vector3(q.x, level(s) + up, q.z), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(q.tx, q.tz)), new Vector3(1, 1, 1))); };
   const posts = (many: number, g: BufferGeometry, m: Material) => { const o = new InstancedMesh(g, m, many); o.castShadow = o.receiveShadow = true; root.add(o); return o; };
 
