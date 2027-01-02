@@ -14,11 +14,34 @@ except ImportError:
 
 if bpy is not None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from af_producer.blender_scene_materials import Nodes, backed_glazing, lamp_group, LAMPS, srgb_to_linear
+    from af_producer.blender_scene_materials import Nodes, backed_glazing, glazing_edge_coverage, lamp_group, LAMPS, srgb_to_linear
 
 
 @unittest.skipIf(bpy is None, "requires Blender's embedded Python")
 class BackedGlazing(unittest.TestCase):
+    def test_frost_band_numeric_contract(self):
+        class ScalarNodes:
+            def math(self, operation, a, b):
+                return {"MAXIMUM": max, "MINIMUM": min, "DIVIDE": lambda x, y: x / y,
+                        "SUBTRACT": lambda x, y: x - y}[operation](a, b)
+
+            def add(self, a, b): return a + b
+            def mul(self, a, b): return a * b
+
+        n = ScalarNodes()
+        def coverage(distance, size, corner=1, cold=1, grain=1, needles=1):
+            return glazing_edge_coverage(n, distance, size, corner, grain, needles, cold)
+
+        self.assertEqual(coverage(0, 1, cold=0), 0)
+        self.assertAlmostEqual(coverage(0, 1), 0.45)
+        for size in (0.02, 0.1, 1.0, 4.0):
+            self.assertEqual(coverage(size / 2, size), 0)
+            self.assertEqual(coverage(size * 0.12, size), 0)
+        self.assertGreater(coverage(0.02, 1, corner=1), coverage(0.02, 1, corner=0))
+        self.assertEqual(coverage(0.04, 1, cold=0.5), 0)
+        values = [coverage(i / 1000, 1) for i in range(100)]
+        self.assertTrue(all(0 <= b <= a <= 0.45 for a, b in zip(values, values[1:])))
+
     def test_shader_links_optics_backing_and_emission(self):
         material = bpy.data.materials.new("test-backed-glazing")
         material.use_nodes = True
@@ -38,6 +61,10 @@ class BackedGlazing(unittest.TestCase):
             self.assertTrue(any(node.type == "VECT_MATH" and node.operation == "DOT_PRODUCT"
                                 for node in n.tree.nodes))
             self.assertTrue(any(node.type == "MATH" and node.operation == "POWER"
+                                for node in n.tree.nodes))
+            self.assertTrue(any(node.type == "UVMAP" and node.uv_map == "UVMap"
+                                for node in n.tree.nodes))
+            self.assertTrue(any(node.type == "MATH" and node.operation == "MODULO"
                                 for node in n.tree.nodes))
         finally:
             bpy.data.materials.remove(material)

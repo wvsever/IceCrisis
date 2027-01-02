@@ -15,6 +15,7 @@ import bpy
 import numpy as np
 
 from .scene_light import ABSORPTION_WATER, describe
+from .air_column import ray_air_between
 from .structures.surfaces import SURFACES
 from .structures.kit import PANE
 
@@ -337,7 +338,7 @@ class Library:
         spec = self.surfaces[index]
         uv = n.new("ShaderNodeUVMap", uv_map="UVMap")
         base = self.tap(n, spec, "baseColor", uv, box=False)
-        _, rough, _ = n.split(self.tap(n, spec, "orm", uv, box=False))[:3]
+        _, rough, mapped_metal = n.split(self.tap(n, spec, "orm", uv, box=False))[:3]
         if name in PAINTED:
             holds = self.tap(n, spec, "paint", uv, box=False)
             bared = n.mul(n.mul(n.math("POWER", wear, 2.0), n.ramp(n.noise(5), 0.35, 0.7)), 0.8)
@@ -354,9 +355,18 @@ class Library:
         # Only faces that could hold snow carry its mask; on upright ones the channel means something else.
         lies = n.math("GREATER_THAN", n.upward(normal), UPRIGHT)
         cover = n.mul(n.ramp(n.add(n.add(settled, -0.5), n.mul(n.add(n.noise(0.7, 5, 0.65), -0.5), 0.8)), -0.06, 0.06), lies)
-        snow, packed, _ = self.snow_look(n)
-        metal = n.mul(n.math("SUBTRACT", 1.0, cover), 1.0 if name == "brushed-stainless" else 0.8) if name in {"metal", "brushed-stainless"} else 0.0
-        return principled(n, n.mix(cover, look, snow), n.blend(cover, rough, packed), bump, metallic=metal), None
+        snow, packed, snow_height = self.snow_look(n)
+        # Match the runtime's exposed-metal factors, while honouring the
+        # material table's packed metalness channel and dielectric coatings.
+        metal = structure_metalness(n, name, mapped_metal, dirt)
+        rough = n.math("ADD", rough, n.mul(dirt, 0.2), clamp=True)
+        # On inclined surfaces use small granular relief instead of stretching
+        # large snowfield ridges across thin deposits.
+        lie = n.ramp(n.upward(normal), 0.80, 0.97)
+        grains = n.mul(n.noise(0.055, 3, 0.65), 0.006)
+        snow_normal = bumped(n, n.blend(lie, grains, n.mul(snow_height, 0.5)))
+        return snow_covered_surface(n, cover, look, rough, bump, metal,
+                                    snow, packed, snow_normal), None
 
     def mean(self, spec):
         """Mean linear luminance of a base colour map."""
@@ -364,6 +374,27 @@ class Library:
         pixels = np.empty(len(image.pixels), np.float32)
         image.pixels.foreach_get(pixels)
         return float((np.clip(pixels.reshape(-1, 4)[:, :3], 0, 1) ** 2.2 @ np.float32((0.2126, 0.7152, 0.0722))).mean())
+
+
+def structure_metalness(n, name, mapped_metal, dirt):
+    """Only exposed metal surfaces use ORM metalness; coatings stay dielectric."""
+    factor = {"metal": 0.8, "brushed-stainless": 1.0}.get(name, 0.0)
+    if not factor:
+        return 0.0
+    clean = n.math("SUBTRACT", 1.0, n.mul(dirt, 0.6), clamp=True)
+    return n.mul(n.mul(mapped_metal, factor), clean)
+
+
+def snow_covered_surface(n, cover, colour, rough, normal, metal, snow, packed, snow_normal):
+    """Mix separate surface closures, not a fictional white metallic substrate.
+
+    Partial cover represents an area fraction, not a transparent snow layer.
+    Snow has its own microgeometry instead of reflecting metal scratches.
+    """
+    exposed = principled(n, colour, rough, normal, metallic=metal)
+    deposit = principled(n, snow, packed, snow_normal,
+                         subsurface=(0.25, (0.03, 0.045, 0.06)))
+    return n.new("ShaderNodeMixShader", (cover, exposed, deposit))
 
 
 def srgb_to_linear(n, colour):
@@ -374,6 +405,44 @@ def srgb_to_linear(n, colour):
         high = n.math("POWER", n.mul(n.add(value, 0.055), 1 / 1.055), 2.4)
         channels.append(n.blend(n.math("GREATER_THAN", value, 0.04045), low, high))
     return n.new("ShaderNodeCombineColor", channels)
+
+
+def glazing_edge_coverage(n, distance, short_side, corner, grain, needles, cold):
+    """Same bounded edge-band arithmetic as the runtime glazing optics."""
+    def unit(value):
+        return n.math("MAXIMUM", 0.0, n.math("MINIMUM", 1.0, value))
+    band = n.mul(n.add(0.008, n.mul(unit(corner), 0.045)), n.add(0.7, n.mul(unit(grain), 0.6)))
+    band = n.math("MINIMUM", band, n.mul(n.math("MAXIMUM", 0.0, short_side), 0.12))
+    exposure = unit(cold)
+    reach = n.mul(band, exposure)
+    ratio = n.math("DIVIDE", n.math("MAXIMUM", distance, 0.0), n.math("MAXIMUM", reach, 1e-6))
+    fade = n.math("SUBTRACT", 1.0, unit(ratio))
+    return n.mul(n.mul(n.mul(fade, fade), n.add(0.5, n.mul(unit(needles), 0.5))), n.mul(exposure, 0.45))
+
+
+def glazing_frost(n, mask, width, wear, optical):
+    """Decode pane-local coordinates from the imported contract UV and AFMASK."""
+    # The importer flips V: recover glTF coordinates before decoding 16 m cells.
+    uv = n.new("ShaderNodeUVMap", uv_map="UVMap")
+    xyz = n.new("ShaderNodeSeparateXYZ", (uv,)).node.outputs
+    u, v = xyz[0], n.math("SUBTRACT", 1.0, xyz[1])
+    cell = [n.math("FLOOR", n.mul(coord, 1 / 16)) for coord in (u, v)]
+    x, y = [n.add(coord, n.mul(n.add(c, 0.5), -16)) for coord, c in zip((u, v), cell)]
+    packed = n.math("ROUND", n.mul(n.split(mask)[2], 255))
+    height = n.mul(n.math("FLOOR", n.mul(packed, 0.5)), PANE / 127)
+    land = n.math("MODULO", packed, 2)
+    edge_x, edge_y = [n.math("MAXIMUM", 0.0, n.add(n.mul(size, 0.5), n.mul(n.math("ABSOLUTE", coord), -1)))
+                      for size, coord in ((width, x), (height, y))]
+    bottom = n.math("MAXIMUM", 0.0, n.add(n.mul(height, 0.5), n.mul(y, -1)))
+    corner = n.math("EXPONENT", n.mul(n.add(edge_x, bottom), -9))
+    chance = n.math("FRACT", n.mul(n.math("SINE", n.add(n.add(n.mul(cell[0], 127.1), n.mul(cell[1], 311.7)), 6)), 43758.5453))
+    cold = n.mul(n.mul(n.math("SUBTRACT", 1.0, n.mul(wear, 5), clamp=True), n.add(0.3, n.mul(chance, 0.7))), land)
+    # Cycles uses its own procedural grain rather than the runtime noise texture.
+    grain = n.noise(0.34, 3, offset=0.37)
+    needles = n.math("SUBTRACT", 1.0, n.math("ABSOLUTE", n.add(n.mul(n.noise(0.34, 3, offset=1.37), 2), -1)))
+    coverage = glazing_edge_coverage(n, n.math("MINIMUM", edge_x, edge_y),
+                                     n.math("MINIMUM", width, height), corner, grain, needles, cold)
+    return n.mul(coverage, optical)
 
 
 def backed_glazing(n, mask, encoded, paint, wear):
@@ -412,10 +481,13 @@ def backed_glazing(n, mask, encoded, paint, wear):
 
     glow = n.tree.nodes.new("ShaderNodeGroup")
     glow.node_tree = bpy.data.node_groups[LAMPS]
-    strength = n.mul(n.mul(wear, glow.outputs[0]), attenuation)
+    frost = glazing_frost(n, mask, width, wear, optical)
+    strength = n.mul(n.mul(n.mul(wear, glow.outputs[0]), attenuation), n.add(1.0, n.mul(frost, -0.6)))
     light_colour = n.mix(signal, rgba((1, 0.62, 0.30)), paint)
     colour = n.mix(optical, n.grey(0.12, paint), n.grey(attenuation, backing))
-    return principled(n, colour, n.blend(optical, 0.03, 0.07), None,
+    colour = n.mix(frost, colour, rgba((0.74, 0.78, 0.82)))
+    roughness = n.blend(frost, n.blend(optical, 0.03, 0.07), 0.65)
+    return principled(n, colour, roughness, None,
                       emission=(light_colour, strength), ior=n.blend(optical, 1.9, GLASS_IOR))
 
 
@@ -533,10 +605,11 @@ def set_air(light, sun):
     n = Nodes(tree)
     source, out = tree.nodes.new("NodeGroupInput"), tree.nodes.new("NodeGroupOutput")
     length = n.new("ShaderNodeLightPath", output="Ray Length")
-    # Air thins out with height. Approximate its density halfway up to the
-    # surface, but never extrapolate exponentially below sea level.
-    altitude = n.math("MAXIMUM", n.height(), 0.0)
-    density = n.math("EXPONENT", n.mul(altitude, -0.5 / light.haze_height))
+    # Integrate the actual camera segment in the engine's exponential air model.
+    # Geometry.Incoming points towards the ray origin; Blender is Z-up.
+    incoming = n.new("ShaderNodeNewGeometry", output="Incoming")
+    incoming_up = n.new("ShaderNodeSeparateXYZ", (incoming,), output=2)
+    density = ray_air_between(n.math, n.height(), incoming_up, length, light.haze_height)
     distance_share = n.math("SUBTRACT", 1.0, n.math("EXPONENT", n.mul(n.mul(length, density), -light.haze_per_metre)), clamp=True)
     # This is a camera tint, not a volume. Let all non-camera rays evaluate
     # the original BSDF, including shadow rays through water and glass.
@@ -544,7 +617,7 @@ def set_air(light, sun):
     # emission, and the same haze can be counted repeatedly along a path.
     camera = length.node.outputs["Is Camera Ray"]
     share = n.mul(camera, distance_share)
-    view = n.new("ShaderNodeVectorMath", {0: n.new("ShaderNodeNewGeometry", output="Incoming"), "Scale": -1.0}, operation="SCALE")
+    view = n.new("ShaderNodeVectorMath", {0: incoming, "Scale": -1.0}, operation="SCALE")
     colour = n.mix(facing_sun(n, view, sun), rgba(light.haze), rgba(light.haze_sunward))
     glow = n.new("ShaderNodeEmission", (colour, 1.0))
     tree.links.new(n.new("ShaderNodeMixShader", (share, source.outputs[0], glow)), out.inputs[0])
@@ -623,8 +696,8 @@ def set_light(profile, instances=()):
     clouded = n.mix(cover, base, shade)
     n.tree.links.new(clouded, emission.node.inputs[0])
     set_air(light, sun)
-    from .yard_lights import plan_yard_lights
-    fixtures = plan_yard_lights(instances, light.model, light.lamp_exposure)
+    from .yard_lights import plan_photographic_lights
+    fixtures = plan_photographic_lights(instances, light.model, light.lamp_exposure)
     for item in fixtures:
         position = Vector((item["position"][0], -item["position"][2], item["position"][1]))
         target = Vector((item["target"][0], -item["target"][2], item["target"][1]))

@@ -80,3 +80,20 @@ Isolated local CPU benchmark, NumPy 2.3.5, 2048 × 2048 float32 regular coordina
 | fBm (1 pair, preliminary) | 1.93054 | 1.60973 | 461.76 | 221.84 |
 
 All six gradient outputs matched SHA-256 `eb1b2859a3d0e2ce5d07337839da5e76d5f97ec5571e1ec7279259bfc942d704`; both fBm outputs matched `796cc03997b9fb5d8a5211a174d4103027aafaf62c68974326c28a4d5614a86a`. A standalone local reproduction passed 648 byte comparisons (324 gradient and 324 fBm) across six shapes, two dtypes, three lattice sizes, three salts and three layouts. Repository regression coverage also includes non-grid, broadcast and read-only input cases. Full repository tests, complete material library hashes, Claude Cloud qualification and matched original screenshots remain outstanding. These synthetic field measurements are not full-scene timing or photographic acceptance evidence.
+
+
+### AFR-11 follow-up: full material-library benchmark
+
+Use the paired [benchmark harness](../tests/benchmark_materials.py) to measure the combined effect of PRs #1278, #1315, #1339, #1390 and #1416 on actual AF-MATERIAL-001 and AF-MATERIAL-002 production. Both variants use the exact same candidate Git snapshot, including current photographic recipes, source scans and material inventory. Only `materials_noise.py` and `materials_png.py` are restored from pre-optimization commit `01e98b0d3157df5b2ad52fc6856b3cc368484f9c` in the baseline variant. This is a controlled module comparison, not a comparison of two complete historical Factory releases.
+
+From the repository root, with Python 3.11 (current patch version) and NumPy installed:
+
+```sh
+python arctic-factory/tests/benchmark_materials.py --profile full --threads 2 --repeats 3 --out /tmp/afr11-materials.json
+```
+
+Use a new report path for each run. Run in Claude Code Cloud with an actual CPU-only checkout for cloud-specific qualification. The existing pinned CI-compatible NumPy 1.26.4 can be used for a comparable run; record the actual Python, NumPy and zlib versions instead of mixing them. The dedicated optional [material benchmark workflow](../../.github/workflows/arctic-factory-material-benchmark.yml) runs a single full-profile pair per library when the harness changes, and supports manual fixture/full runs with one to three repetitions and bounded worker counts. It requires no GPU or paid external service and does not add a full material benchmark to every unrelated PR.
+
+Each producer invocation starts in a fresh process, with identical seed, profile, thread count and single-threaded numerical-library settings; no producer cache. Wall time includes process startup and generation; hash verification runs afterward. Peak RSS is measured inside each producer process and includes its worker threads (not the whole runner). Repeated runs alternate variant order; one pair is preliminary. Reports retain exact source/module identities, actual timings, output file sizes, complete SHA-256 inventories, differences, per-variant medians and incomplete status when a run fails. Both libraries must match across every run, including manifests, before claiming byte-preserving full-library output. The report is stored outside Git; generated benchmark textures are temporary and not visual acceptance evidence.
+
+Current evidence status: the full-library harness and focused tests are submitted, but neither an actual full-library run nor the new repository harness tests have been executed in the connector-only implementation session. Do not extrapolate earlier microbenchmarks into combined production savings. Obtain the actual CI report and a separate Claude Cloud run; matched original screenshots and geometry/LOD/scene-level performance remain separate outstanding work.

@@ -11,7 +11,7 @@ import { STRUCTURE_MATERIAL } from './structure.js';
 import { createSun, shadowReceiver } from './shadows.js';
 import { createAtmosphere } from './sky.js';
 import { createWater } from './water.js';
-import { planYardLights } from './yard-lights.js';
+import { planPhotographicLights } from './yard-lights.js';
 import { validateWaterOpticalProfile } from './water-optics.js';
 
 SunLight.registerNode(SunLightNode);
@@ -70,7 +70,7 @@ export async function createRuntime(pkg, options) {
     };
     const selectYardLights = profile => {
       owned.clearYardLights();
-      yardPlan = planYardLights(pkg.scene.instances, profile.sky.model, exposureFromEv100(profile.lampExposureEv100));
+      yardPlan = planPhotographicLights(pkg.scene.instances, profile.sky.model, exposureFromEv100(profile.lampExposureEv100));
       for (const item of yardPlan) {
         const lamp = new SpotLight(0xffffff, item.intensity, item.range, item.angle, item.penumbra, 2);
         lamp.name = `photographic-${item.id}`;
@@ -208,7 +208,7 @@ export async function createRuntime(pkg, options) {
         return {
           state, backend, waterOpticalProfile, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, lampExposure: exposureFromEv100(current.profile.lampExposureEv100), sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
           lod: { method: 'scene descriptor policy per instance; terrain review refines by actual screen-space error', pixelThreshold, terrainReviewMaxErrorPixels: TERRAIN_REVIEW_MAX_ERROR_PIXELS, summary: summarizeLods(current.lods), instances: current.lods },
-          localFixtures: { method: 'photographic yard spotlights', castShadows: false, lights: yardPlan },
+          localFixtures: { method: 'photographic yard and entrance spill spotlights', castShadows: false, lights: yardPlan },
           reflection: { method: 'planar mirror pass', size: [water.reflectionTarget.width, water.reflectionTarget.height] },
           shadows: { method: 'fitted cascades', cascades: 4, mapSize: shadowMapSize,
             subjectDistanceMetres: sun.shadow.subjectDistance, splitDistancesMetres: sun.shadow.splitDistances,

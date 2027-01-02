@@ -782,6 +782,63 @@ class ChosenTest(unittest.TestCase):
                 chosen((HOUSES, PROPS), [wrong])
 
 
+class ShipBridgeBackingTest(unittest.TestCase):
+    def test_backing_partitions_clear_pane_without_overlaps(self):
+        from af_producer.structures.ships_details import bridge_backing
+        k = Kit(3, 0, "bridge")
+        screens = 0
+        for j in range(64):
+            key = ("bridge-front", j)
+            patches = list(bridge_backing(k, key))
+            self.assertLessEqual(len(patches), 11)
+            self.assertGreaterEqual(len(patches), 7)
+            area = 0.0
+            for i, (bounds, tint, light) in enumerate(patches):
+                x0, y0, x1, y1 = bounds
+                self.assertTrue(0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1)
+                self.assertTrue(np.all((np.asarray(tint) >= 0) & (np.asarray(tint) <= 1)))
+                area += (x1 - x0) * (y1 - y0)
+                for other, _, _ in patches[:i]:
+                    a, b, c, d = other
+                    overlap = max(0, min(c, x1) - max(a, x0)) * max(0, min(d, y1) - max(b, y0))
+                    self.assertLess(overlap, 1e-12)
+                if light:
+                    screens += 1
+                    self.assertLess(y1, .24)
+                    self.assertLess((x1 - x0) * (y1 - y0), .02)
+                    self.assertLess(light, .1)
+            self.assertAlmostEqual(area, 1.0, places=12)
+        self.assertGreater(screens, 0)
+        self.assertLess(screens, 64)
+
+    def test_adjacent_windows_share_sightlines_and_map_to_tapered_pane(self):
+        from af_producer.structures.ships_details import bridge_backing, pane_view
+        k = Kit(3, 0, "bridge")
+        q = np.array([[0, 0, -.11], [1, 0, -.11], [1.2, 1.4, -.11], [-.1, 1.4, -.11]])
+        def sightlines(patches):
+            # Two brighter far-window regions per side; the adjacent panes
+            # share their horizontal bands even with different post positions.
+            return sorted({(b[1], b[3]) for b, t, light in patches if t[0] > .20 and t[2] - t[0] > .07 and not light})
+        first = list(bridge_backing(k, ("bridge-front", 0)))
+        self.assertEqual(len(sightlines(first)), 2)
+        for j in range(1, 8):
+            patches = list(bridge_backing(k, ("bridge-front", j)))
+            self.assertEqual(sightlines(first), sightlines(patches))
+        def polygon_area(p):
+            return abs(np.sum(np.cross(p, np.roll(p, -1, axis=0))[:, 2])) / 2
+        for mode in ("bridge", "cabin"):
+            key = ("bridge-front", 1)
+            a = list(pane_view(k, q, key, mode))
+            b = list(pane_view(k, q, key, mode))
+            self.assertEqual(len(a), len(b))
+            for (p, t, l), (p2, t2, l2) in zip(a, b):
+                np.testing.assert_array_equal(p, p2)
+                np.testing.assert_array_equal(t, t2)
+                self.assertEqual(l, l2)
+                np.testing.assert_allclose(p[:, 2], -.11)
+            self.assertAlmostEqual(sum(polygon_area(p) for p, _, _ in a), polygon_area(q), places=12)
+
+
 class ShipWiperTest(unittest.TestCase):
     def test_pantograph_linkage_and_clear_glass(self):
         from af_producer.structures.ships_details import pantograph_layout

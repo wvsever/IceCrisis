@@ -19,3 +19,14 @@ export function slushSurfaceWeights(coverage, saturation, grains, interpolate = 
   const share = interpolate(0, grains, coverage);
   return { clods: interpolate(0, saturation, share), liquid: interpolate(saturation, 0, share) };
 }
+
+/** Existing sea-ice roughness distinguishes clear windows from frosty crust.
+ * Scale relative optical path and diffuse scattering only on exposed dry tops.
+ * Coefficients are artistic, not a measured brine/bubble transport model.
+ */
+export function seaIceOpticalFactors(clarity, exposure, interpolate = (a, b, t) => a + (b - a) * t) {
+  return {
+    pathScale: interpolate(1, interpolate(0.80, 1.35, clarity), exposure),
+    scatterScale: interpolate(1, interpolate(1.05, 0.72, clarity), exposure),
+  };
+}

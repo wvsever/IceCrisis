@@ -57,3 +57,19 @@ Wouter: "I'm driving with a keyboard. It's very difficult and sound is strange t
 - `src/sim/help.ts` takes the gas off and brakes when a bend comes too fast, and adds wheel that is missing. It never turns against the player and can be switched off in the menu. It does not touch a gamepad.
 - The engine loses less of its power by blows.
 - The simulated person shows that a stage can be driven with such hands. It cannot tell whether that is fun.
+
+### The gearbox and the time beside the road
+
+The same driver showed two more things. The automatic gearbox changed up and down all the time when the wheels spun: 68 times a minute on Trollstigen, often twice within a second. That was heard as a nervous engine. Its limits no longer overlap, and now it changes about ten times a minute. And a car that had left the road spent up to 40 seconds in the deep snow, while being put back costs five. After four seconds beside the road the game says that R helps, and after twelve it puts the car back.
+
+`node e2e/person.mjs <folder> --gpu` drives the built game in the same way with real key presses, for a computer with a graphics card.
+
+### After the first drives with real keys on the laptop
+
+Six stages with `e2e/person.mjs` showed a fault that no test had: a car that only touched a wall or railing stopped dead, from 58 to 13 km/h, and then pushed against it. Walls are rows of pieces, and the nose caught on the next one. Pieces that go on in one another now push straight away from the wall (`joined` in `arctic-engine/sim/solid.ts`), so a car slides along: 72 km/h at 9 degrees keeps 68.
+
+- The eye behind the car is higher and farther, so the road and the next bend are seen over the roof.
+- While the front wheels lock, the brake key lets go for a moment, so the car still steers. It costs up to an eighth more way, or a little more on ice.
+- A car that creeps against something counts as stuck. Being put back mends half of the damage to engine and steering.
+
+The simulated person then drove 13 stages with hardly a blow. Strynefjellsvegen is the one that still catches them.

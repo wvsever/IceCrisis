@@ -38,6 +38,33 @@ class IndustrialTest(unittest.TestCase):
             for have, want in zip(box(parts[name].design), (low, high)):          # as the Python parts measured
                 np.testing.assert_allclose(have, want, atol=.02, err_msg=name)
 
+    def test_detailed_pump_preserves_envelope_and_coarse_geometry(self):
+        from af_producer.structures.platforms import pump
+
+        def draw(detail, detailed):
+            k = Kit(11, detail, "pump-test")
+            pump(k, 0, 0, "test", detailed=detailed)
+            p = np.concatenate([c[0] for c in k.chunks])
+            return p, sum(len(c[6]) for c in k.chunks)
+
+        counts = []
+        for detail in range(3):
+            old, before = draw(detail, False)
+            new, after = draw(detail, True)
+            np.testing.assert_array_equal(new, draw(detail, True)[0])
+            self.assertTrue(np.isfinite(new).all())
+            # No changes to the skid, outer pipe routing or overall envelope.
+            np.testing.assert_allclose(new.min(0), old.min(0), atol=.02)
+            np.testing.assert_allclose(new.max(0), old.max(0), atol=.02)
+            if detail == 2:
+                np.testing.assert_array_equal(new, old)
+                self.assertEqual(after, before)
+            else:
+                self.assertGreater(after, before)
+            counts.append(after)
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
     def test_a_yard_is_level_and_its_lanes_are_ploughed(self):
         parts = {p.name: p for p in parts_of("AF-INDUSTRY-001")}
         low, high = box(parts["ground_works"].design, 1)
@@ -110,6 +137,42 @@ changes: {remove: [bay-1], set: {bay-2: {height: 6, open: 1}}}
                     t = c[0][c[6]]; m = t.mean(1)                # seen from the front, x runs to the left
                     closed = (np.abs(t[:, :, 2] + 8).max(1) < .1) & (np.abs(m[:, 0] + 5) < 1.8) & (m[:, 1] > .5) & (m[:, 1] < 3.8)
                     self.assertFalse(closed.any(), (detail, c[4][0]))
+
+    def test_gas_sphere_supports_are_opt_in_and_lod_bounded(self):
+        library = defs.library()
+        terminal = library.resolve("gas-terminal")
+        self.assertTrue(all(c.detailed for c in terminal.components if c.type == "sphere-tank"))
+        def variant(enabled):
+            value = "true" if enabled else "false"
+            return self.library(f"""
+extends: gas-terminal
+changes:
+  set:
+    sphere: {{detailed: {value}}}
+    sphere-2: {{detailed: {value}}}
+    sphere-3: {{detailed: {value}}}
+""").resolve("extra")
+
+        def draw(design, detail):
+            k = Kit(11, detail, design.part)
+            design.draw(k)
+            return np.concatenate([c[0] for c in k.chunks]), sum(len(c[6]) for c in k.chunks)
+
+        old, new = variant(False), variant(True)
+        for detail in range(3):
+            with self.subTest(detail=detail):
+                a, n0 = draw(old, detail)
+                b, n1 = draw(new, detail)
+                np.testing.assert_array_equal(b, draw(new, detail)[0])
+                self.assertTrue(np.isfinite(b).all())
+                np.testing.assert_allclose(b.min(0), a.min(0), atol=.02)
+                np.testing.assert_allclose(b.max(0), a.max(0), atol=.02)
+                if detail == 2:
+                    np.testing.assert_array_equal(a, b)
+                    self.assertEqual(n0, n1)
+                else:
+                    self.assertGreater(n1, n0)
+                    self.assertLess(n1 - n0, 12000)
 
     def test_seeded_sets_are_stable_and_differ(self):
         again = defs.Library(defs.ROOT)

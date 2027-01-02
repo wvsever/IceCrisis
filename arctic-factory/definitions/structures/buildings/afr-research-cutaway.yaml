@@ -1,0 +1,20 @@
+schemaVersion: 1
+id: afr-research-cutaway
+title: Fictional Arctic research station interior cutaway
+generator: interior-cutaway
+part: {asset: AF-STATION-002}
+parameters: {width: 7.6, depth: 6.8, height: 2.7, ceiling_depth: 1.8}
+materials:
+  floor: {surface: moulded, tint: [0.46, 0.49, 0.49], wear: 0.05}
+  wood: {surface: moulded, tint: [0.78, 0.80, 0.78], wear: 0.03}
+  frame: {surface: painted-steel, tint: [0.31, 0.36, 0.39], wear: 0.04}
+components:
+  - {id: laboratory, type: interior-lab-bench, position: [-2.0, 0, 1.85]}
+  - {id: rack, type: interior-equipment-rack, position: [1.7, 0, 2.0]}
+  - {id: storage, type: interior-lockers, position: [-2.1, 0, -1.6]}
+  - {id: analysis, type: interior-desk, position: [1.45, 0, -0.5]}
+  - {id: seat, type: interior-chair, position: [1.45, 0, -1.45], rotation: {yaw: 180}}
+  - {id: light, type: interior-ceiling-light, position: [-1.6, 2.7, 2.65]}
+provenance:
+  source: original-design
+  notes: [Original fictional research station layout for inspection, not a reconstruction.]
