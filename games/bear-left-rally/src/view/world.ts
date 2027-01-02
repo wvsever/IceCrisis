@@ -1,5 +1,5 @@
 /** The stage as it is seen: light, sky, snow, the fjord around it, and what the car does to the snow. */
-import { DirectionalLight, Group, HemisphereLight, MathUtils, type InstancedMesh, Mesh, PointLight, Scene, SphereGeometry, Vector3, type PerspectiveCamera } from 'three';
+import { DirectionalLight, Group, HemisphereLight, MathUtils, type InstancedMesh, Mesh, type Object3D, PointLight, Scene, SphereGeometry, Vector3, type PerspectiveCamera } from 'three';
 import { length, mix, positionWorld, smoothstep, uniform } from 'three/tsl';
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import { finished, hazed } from '../../../../arctic-engine/client/finish.ts';
@@ -79,7 +79,7 @@ export class World {
   /** The river that falls down the wall, where the stage has it. */ private fall: Waterfall | null = null;
   /** The waterfalls and the village across the fjord, where the stage has them. */ private afar: Geiranger | null = null;
   /** The trees, where the stage has them. */ woods: Woods | null = null;
-  /** Bushes and loose stones beside a gravel road: too small to be missed in the water. */ private low: Group | null = null;
+  /** Bushes and loose stones beside a gravel road: too small to be missed in the water. */ private low: Group | null = null; private all = false;
   /** Lakes among the hills, where the stage has them. */ private lakes: Lakes | null = null;
   /** Open water, where the stage has it. */ sea: Sea | null = null;
   ground!: SnowGround; private passing: PassingPicture | null = null; private close: NearLand | null = null; private opened: Landscape | null = null; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0; /** Seconds of this picture. */ private beat = 0; /** How much snow the wheels have thrown up from deep snow lately, 0 to about 1. */ private thick = 0;
@@ -97,7 +97,7 @@ export class World {
     const flat = Math.min(NEAR, NEAR * light.sun.y + 13); Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: flat, bottom: -flat, near: 1, far: 260 }); sun.shadow.camera.layers.enable(SHADE); /* With a layer of its own it does not take over those of the eye, and so it sees the plain shape of the car. */ scene.add(sun, sun.target, this.fill);
     note('Ploughing the road…'); await breathe(); const { around: all, own, line } = stage.hills ?? {}, plain = landOf(stage, !!openLand || islands, !!openLand && islands), land = all && own ? { ...plain, afar: ownAfar(own, all, light.sun, line) } : plain; void land.ground.grid; await breathe();
     const where = { still: light.sun, now: NOW.sun }; this.ground = new SnowGround(land, where); scene.add(this.ground.root); await breathe();
-    const over = pictureOf(renderer); this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never, ...(stage.gravel ? { dust: DUST } : stage.hills?.thawed ? { dust: EARTH } : {}) }), over?.over ? (ahead) => over.reveals(ahead) : null); scene.add(this.powder.root); this.beside = new Roadside(stage); this.ghost.clear = 0; scene.add(this.beside.root, this.car.root, this.ghost.root); seeFar(camera);
+    const over = pictureOf(renderer); this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never, ...(stage.gravel ? { dust: DUST } : stage.hills?.thawed ? { dust: EARTH } : {}) }), over?.over ? (ahead, soft) => over.reveals(ahead, soft) : null); scene.add(this.powder.root); this.beside = new Roadside(stage); this.ghost.clear = 0; scene.add(this.beside.root, this.car.root, this.ghost.root); seeFar(camera);
     if (openLand) {
       note(islands ? 'Loading the islands…' : 'Loading the fjord…'); const { road, ground } = stage, eyes = Array.from({ length: 24 }, (_, n) => { const p = road.pointAt((n / 23) * road.length); return [p.x, ground.height(p.x, p.z) + 2, p.z] as const; });
       // On a frozen sea loose floes have no place; icebergs are frozen in, but not on the stage.
@@ -129,10 +129,12 @@ export class World {
     roof.much.value = car.roofed; roof.light.value.copy(car.around).divideScalar(Math.max(0.01, this.scene.environmentIntensity)); this.fill.intensity *= 1 - 0.8 * car.roofed; this.near.forEach((l, n) => { const from = car.lamps[n]!; l.position.copy(from.at); l.intensity = from.much; l.color.setRGB(from.colour[0]!, from.colour[1]!, from.colour[2]!); });
   }
 
-  /** Draws the first picture with all that stands beside the road in it, also what is out of sight: a shadow or a material that is new while the car drives holds up the picture. */
-  first(draw: () => void) {
-    const all: Mesh[] = []; this.beside.root.traverse((o) => { if (o instanceof Mesh && o.frustumCulled) { o.frustumCulled = false; all.push(o); } });
-    try { draw(); } finally { for (const o of all) o.frustumCulled = true; }
+  /** Draws the first picture with all that stands on the stage in it, also what is out of sight or too far to show: a piece, a shadow or a material that is new while the car drives holds up the picture. Of the great landscapes, which choose for themselves what they load, only what stands beside the road. */
+  first(draw: () => void) { this.all = true; try { draw(); } finally { this.all = false; } }
+  private whole(draw: () => void) {
+    const cut: Mesh[] = [], off: Object3D[] = []; (this.opened ? this.beside.root : this.scene).traverse((o) => { if (o instanceof Mesh && o.frustumCulled) { o.frustumCulled = false; cut.push(o); } });
+    for (const o of [...this.ground.solid.children, ...(this.low?.children ?? [])]) if (!o.visible) { o.visible = true; off.push(o); }
+    try { draw(); } finally { for (const o of cut) o.frustumCulled = true; for (const o of off) o.visible = false; }
   }
   /** The snow is fresh again, and all that fell stands. */
   clear() { this.thick = 0; this.ground.clear(); this.beside.update([], 0, 1, 0); }
@@ -186,5 +188,6 @@ export class World {
   }
   /** How much the lamps are needed. */ get dark() { return Math.max(this.lamps, 0.4 * (this.tunnel?.car.roofed ?? 0)); }
   /** `shown` false: the snow goes on, without a picture. */
-  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.lakes?.reflect(renderer, this.scene, camera, this.sun, [this.powder.root, this.ghost.root, ...(this.low ? [this.low] : [])]); this.sea?.reflect(renderer, this.scene, camera, this.sun, [this.powder.root, this.ghost.root]); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); if (this.all) this.whole(() => this.picture(camera)); else this.picture(camera); }
+  private picture(camera: PerspectiveCamera) { const { renderer } = this; this.lakes?.reflect(renderer, this.scene, camera, this.sun, [this.powder.root, this.ghost.root, ...(this.low ? [this.low] : [])], this.all); this.sea?.reflect(renderer, this.scene, camera, this.sun, [this.powder.root, this.ghost.root]); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
 }

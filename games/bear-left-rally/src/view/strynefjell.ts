@@ -141,9 +141,9 @@ export class Lakes {
   }
   update(time: number) { this.time.value = time; }
   /** Before each picture: the land as it stands in the water. `hidden`: what is not to be seen in it. */
-  reflect(renderer: WebGPURenderer, scene: Scene, eye: PerspectiveCamera, sun: DirectionalLight, hidden: readonly Object3D[]) {
+  reflect(renderer: WebGPURenderer, scene: Scene, eye: PerspectiveCamera, sun: DirectionalLight, hidden: readonly Object3D[], always = false) {
     // The land is drawn a second time for it, so only when such a lake can be in the picture.
-    this.seen.setFromProjectionMatrix(this.look.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse), eye.coordinateSystem, eye.reversedDepth); if (!this.mirrors.some((b) => this.seen.intersectsBox(b))) return;
+    this.seen.setFromProjectionMatrix(this.look.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse), eye.coordinateSystem, eye.reversedDepth); if (!always && !this.mirrors.some((b) => this.seen.intersectsBox(b))) return;
     this.mirror.render(renderer, scene, eye, { hidden: [this.root, ...hidden], lamps: [sun] });
   }
   dispose() { this.mirror.dispose(); this.picture.dispose(); }

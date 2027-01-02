@@ -70,7 +70,7 @@ export class World {
     sun.castShadow = true; sun.shadow.mapSize.set(webgpu ? 4096 : 2048, webgpu ? 4096 : 2048); sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.04; Object.assign(sun.shadow.camera, { left: -NEAR, right: NEAR, top: NEAR, bottom: -NEAR, near: 1, far: 260 }); sun.shadow.camera.layers.enable(FINE); sun.shadow.camera.layers.enable(SHADE); scene.add(sun, sun.target, this.fill);
     note('Clearing the car park…'); await breathe(); const land = landOf(yard, !!openLand); void land.ground.grid; await breathe();
     this.ground = new SnowGround(land, { still: light.sun, now: NOW.sun }); scene.add(this.ground.root); await breathe();
-    const over = pictureOf(renderer), reveals: Reveals = over?.over ? (ahead) => over.reveals(ahead) : null;
+    const over = pictureOf(renderer), reveals: Reveals = over?.over ? (ahead, soft) => over.reveals(ahead, soft) : null;
     this.powder = new Powder(renderer, snowfieldOf(land, light.sun, { shown: shownOf, hazed: hazed as never }), reveals); scene.add(this.powder.root, this.truck.root); seeFar(camera);
     let opened: Landscape | null = null;
     if (openLand) {

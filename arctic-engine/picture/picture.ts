@@ -173,8 +173,11 @@ export class Picture {
 
   /** Distance of a point of the scene, as 1 / metres. */
   private away(at: Spot) { const d = texture(this.scene.depthTexture!).load(at).x; return d.mul(this.depths.x).add(this.depths.y) as unknown as Float; }
-  /** For what is laid over the scene: 1 where it is nearer than what stands at this point of the screen, else 0. `ahead`: its distance along the way the camera looks, in metres. */
-  reveals(ahead: Float) { return select(float(1).div(max(ahead, 1e-4)).greaterThan(this.away(ivec2(screenCoordinate.xy) as unknown as Spot)), 1, 0) as unknown as Float; }
+  /** For what is laid over the scene: 1 where it is nearer than what stands at this point of the screen, else 0. `ahead`: its distance along the way the camera looks, in metres. With `soft` it goes from 1 to 0 over the last so many metres, so that a cloud isn't cut off where it meets the ground or a wall. */
+  reveals(ahead: Float, soft?: Float) {
+    if (soft) return float(1).div(max(this.away(ivec2(screenCoordinate.xy) as unknown as Spot), 1e-5)).sub(ahead).div(max(soft, 1e-3)).clamp(0, 1) as unknown as Float;
+    return select(float(1).div(max(ahead, 1e-4)).greaterThan(this.away(ivec2(screenCoordinate.xy) as unknown as Spot)), 1, 0) as unknown as Float;
+  }
   /** For what is drawn in the scene: how many metres off that was which this point of the screen showed one picture ago. Null when nothing measures it. */
   before() { return this.parts.contact || this.parts.rays ? float(1).div(max(texture(this.near).load(ivec2(screenCoordinate.xy.mul(0.5)) as unknown as Spot).z, 1e-4)) as Float : null; }
   /** Where a point of the small picture lies, as the camera sees it. */

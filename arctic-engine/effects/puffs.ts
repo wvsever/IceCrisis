@@ -63,8 +63,8 @@ export function octagon() {
   const at = new Float32Array(24); for (let n = 0; n < 8; n++) { const a = ((n + 0.5) / 8) * Math.PI * 2, r = 0.5 / Math.cos(Math.PI / 8); at.set([Math.cos(a) * r, Math.sin(a) * r, 0], n * 3); }
   const g = new InstancedBufferGeometry(); g.setAttribute('position', new BufferAttribute(at, 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 7]); return g;
 }
-/** How much of something shows where it is laid over the finished scene, `ahead` metres before the camera. In the scene itself its depth sees to that. */
-export const front = (alpha: Float, ahead: Float, reveals: Reveals): Float => (reveals ? alpha.mul(reveals(ahead)) as unknown as Float : alpha);
+/** How much of something shows where it is laid over the finished scene, `ahead` metres before the camera. In the scene itself its depth sees to that. `soft`: over how many metres it fades before what stands behind it. */
+export const front = (alpha: Float, ahead: Float, reveals: Reveals, soft?: Float): Float => (reveals ? alpha.mul(reveals(ahead, soft)) as unknown as Float : alpha);
 export interface Puff {
   /** The middle, in the world. */ at: Vec3; /** Width in metres. */ size: Float; alpha: Float; /** How it is turned, in radians. */ turn: Float; /** 0 to 1, which cloud it is. */ kind: Float;
   /** Whether the rest of the cloud is between this puff and the sun: -1 on the far side, 1 on the near side. */ facing: Float;
@@ -89,7 +89,7 @@ export function puffMesh(count: number, order: number, field: Snowfield, { at, s
   const look = varying(vec4(solid, over.div(max(wide.mul(0.3), 0.12)), facing.mul(0.42).add(0.08), depthOf(corner as unknown as Vec3))) as unknown as Vec4;
   const m = new NodeMaterial(); m.transparent = true; m.depthWrite = false; m.fog = false; m.name = 'Snow dust';
   m.positionNode = corner;
-  const back = texture(rest, cell).toVar(), lit = dot(texture(sides, cell), four).add(dot(back.xy as unknown as Vec2, two)).mul(0.85).add(look.z).smoothstep(-0.1, 1), mask = front(back.w.mul(look.x).mul(smoothstep(0, 1, look.y)) as unknown as Float, look.w as unknown as Float, reveals).toVar();
+  const back = texture(rest, cell).toVar(), lit = dot(texture(sides, cell), four).add(dot(back.xy as unknown as Vec2, two)).mul(0.85).add(look.z).smoothstep(-0.1, 1), mask = front(back.w.mul(look.x).mul(smoothstep(0, 1, look.y)) as unknown as Float, look.w as unknown as Float, reveals, varying(wide.mul(0.35).max(0.15)) as unknown as Float).toVar();
   m.maskNode = mask.greaterThan(0.004); m.colorNode = vec4(mix(shade, day, lit), mask);
   const g = octagon(); g.setAttribute('cutA', cut[0]!); g.setAttribute('cutB', cut[1]!); g.instanceCount = count; const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = order; return mesh;
 }
