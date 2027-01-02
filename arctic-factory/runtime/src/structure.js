@@ -102,7 +102,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
   // For glass x and y are the width and height of the window.
   const code = mask.b.mul(255).round(), upright = attribute('normal', 'vec3').y.lessThan(UPRIGHT), onLand = code.mod(2), level = floor(code.div(2)).div(127);
   const causeOf = varying(select(id.equal(INDEX.glass), vec3(mask.r.mul(PANE), level.mul(PANE), onLand),
-    vec3(select(upright, level.oneMinus().sub(0.5).mul(REACH), select(onLand.greaterThan(0.5), 4, mask.b.mul(-0.9).add(1.1))), select(upright, mask.r.oneMinus().mul(REACH), REACH), onLand)));
+    vec3(select(upright, level.oneMinus().sub(0.5).mul(REACH), select(onLand.greaterThan(0.5), 4, level.mul(-0.9).add(1.1))), select(upright, mask.r.oneMinus().mul(REACH), REACH), onLand)));
   // Lamps are warm unless the tint is a signal colour.
   const signal = tint.r.max(tint.g).max(tint.b).sub(tint.r.min(tint.g).min(tint.b)).greaterThan(0.45);
   const lit = varying(vec4(select(signal, sRGBTransferEOTF(tint.rgb), vec3(1, 0.62, 0.30)), select(signal, 1, 0))), flat = varying(select(upright, 0, 1));
@@ -314,10 +314,15 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
               .max(ribbed.mul(mix(smoothstep(0.02, -0.02, ridge.sub(0.13).add(fine.r.sub(0.5).mul(0.12))), float(0.3), smoothstep(0.25, 0.42, spread))).mul(0.48)));
           });
 
-          const wet = slime.max(damp.mul(0.45)).max(mask.b.mul(land.oneMinus()).mul(flat)).toVar();
-          albedo.assign(mix(now, vec3(0.80, 0.82, 0.84), rime).mul(mix(float(1), float(0.7), wet)));
-          rough.assign(mix(mix(filtered, float(0.9), rime), mix(float(0.25), float(0.55), slime), wet));
-          metallic.assign(is('metal').mul(0.8).add(is('brushed-stainless')).mul(cover.max(rime).oneMinus()).mul(dirt.mul(0.6).oneMinus()));
+          // Recover the flat water-exposure level from the decoded vertex height.
+          // The packed B low bit is land, not part of the wetness scalar.
+          const waterExposure = height.negate().add(1.1).div(0.9).saturate().mul(land.oneMinus()).mul(flat);
+          const wet = slime.max(damp.mul(0.45)).max(waterExposure).toVar();
+          // Wetness modifies the exposed substrate, never the pale frost deposited over it.
+          albedo.assign(mix(now.mul(mix(float(1), float(0.7), wet)), vec3(0.80, 0.82, 0.84), rime));
+          rough.assign(mix(mix(filtered, mix(float(0.25), float(0.55), slime), wet), float(0.9), rime));
+          // Sequential area fractions: rime first, then the snow blend below.
+          metallic.assign(is('metal').mul(0.8).add(is('brushed-stainless')).mul(rime.oneMinus()).mul(dirt.mul(0.6).oneMinus()));
         });
       };
 
@@ -352,6 +357,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
         const flicker = smoothstep(0.42, 0.3, snow.roughness).mul(0.85).oneMinus();        // tilted glints read as dark specks on a lit slope
         albedo.assign(mix(albedo, mix(vec3(0.888, 0.90, 0.912).mul(fine.b.mul(0.07).add(0.955)), snow.color, lie), cover)); rough.assign(mix(rough, snow.roughness, cover));
         bump.assign(mix(bump, mix(lumps, snow.bump.mul(flicker).add(lumps.mul(0.35)), lie), cover)); ao.assign(mix(ao, float(1), cover));
+        metallic.assign(metallic.mul(cover.oneMinus()));
       });
     };
 
@@ -388,7 +394,11 @@ export function createSimpleStructureMaterial({ colour, relief }, { shadowPositi
   const rough = select(isGlass, mix(float(0.12), float(0.07), optical), select(isIce, 0.3, select(isSnow, 0.9, roughRows.element(id.toInt()))));
   const paint = varying(vec4(select(isSnow, vec3(0.888, 0.90, 0.912), select(isIce, vec3(0.62, 0.69, 0.74), select(isGlass, glassPaint, own))), layer)).toVar(), kind = varying(vec4(row.xyz, row.w)).toVar();
   const windowOptics = varying(optical).toVar();
-  const onLand = varying(mask.b.mul(255).round().mod(2));
+  // Decode before interpolation: the packed byte's low bit is categorical.
+  const code = mask.b.mul(255).round(), landFlag = code.mod(2);
+  const wetVertex = floor(code.div(2)).div(127).mul(landFlag.oneMinus()).mul(select(upright, 0, 1))
+    .mul(isGlass.or(isSnow).or(isIce).not().toFloat());
+  const weather = varying(vec2(landFlag, wetVertex)), onLand = weather.x, wet = weather.y;
   // How much settled snow there is, shelter, roughness, and the light behind a window.
   const facts = varying(vec4(select(upright, 0, mask.r), mask.g, rough, select(isGlass, tint.a, 0))).toVar(), c = texture(colour, uv()).depth(paint.w.add(0.5).toInt()).toVar(), shade = c.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).mul(kind.w).toVar();
   const material = new StructureMaterial({ name: SIMPLE_STRUCTURE }), textured = mix(c.rgb.mul(paint.rgb), paint.rgb.mul(mix(float(1), shade, kind.z)), kind.y), built = mix(paint.rgb, textured, kind.x);
@@ -396,8 +406,8 @@ export function createSimpleStructureMaterial({ colour, relief }, { shadowPositi
   const attenuation = mix(float(1), glazingTransmission(cosine), windowOptics);
   const snow = smoothstep(0.42, 0.58, facts.x.add(shade.sub(1).mul(0.12).mul(kind.x))).mul(smoothstep(0.3, 0.55, N.y));
   const haze = condensationCoverage(condensation, windowOptics.mul(onLand), float(0.5), float(0.5), float(0));
-  material.colorNode = mix(mix(built.mul(attenuation), vec3(0.62, 0.66, 0.68), haze), vec3(0.888, 0.90, 0.912), snow); material.roughnessNode = mix(mix(facts.z, 0.42, haze), 0.9, snow);
-  material.glazed = windowOptics.mul(snow.oneMinus()); material.metalnessNode = varying(id.equal(INDEX['brushed-stainless']).toFloat()).mul(snow.oneMinus()); material.aoNode = facts.y; material.receivedShadowPositionNode = shadowPosition;
+  material.colorNode = mix(mix(built.mul(attenuation).mul(mix(float(1), float(0.7), wet)), vec3(0.62, 0.66, 0.68), haze), vec3(0.888, 0.90, 0.912), snow); material.roughnessNode = mix(mix(mix(facts.z, 0.25, wet), 0.42, haze), 0.9, snow);
+  material.glazed = windowOptics.mul(snow.oneMinus()); material.metalnessNode = varying(id.equal(INDEX.metal).toFloat().mul(0.8).add(id.equal(INDEX['brushed-stainless']).toFloat())).mul(snow.oneMinus()); material.aoNode = facts.y; material.receivedShadowPositionNode = shadowPosition;
   material.emissiveNode = vec3(1, 0.62, 0.30).mul(facts.w).mul(attenuation).mul(haze.mul(0.5).oneMinus()).mul(420).mul(exposure); material.userData.exposure = exposure; material.userData.condensation = condensation;
   return material;
 }
