@@ -108,6 +108,24 @@ def cellular(u, v, nx, ny, seed, salt, jitter=0.9):
     px = (hash_grid(nx, ny, seed, salt) - 0.5) * np.float32(jitter) + 0.5
     py = (hash_grid(nx, ny, seed, salt + 7919) - 0.5) * np.float32(jitter) + 0.5
     px, py = px.ravel(), py.ravel()
+    # Material grids are two-dimensional. Keep the existing path for other
+    # shapes (including broadcast coordinates), and share the feature lattice
+    # across blocks. Each texel is independent of every other texel.
+    if u.ndim == 2 and u.shape == v.shape and u.shape[0] > 64:
+        result = None
+        for start in range(0, u.shape[0], 64):
+            stop = min(start + 64, u.shape[0])
+            block = _cellular_block(u[start:stop], v[start:stop], nx, ny, px, py)
+            if result is None:
+                result = tuple(np.empty(u.shape, dtype=a.dtype) for a in block)
+            for target, a in zip(result, block):
+                target[start:stop] = a
+        return result
+    return _cellular_block(u, v, nx, ny, px, py)
+
+
+def _cellular_block(u, v, nx, ny, px, py):
+    """Evaluate the original cell search over one independent coordinate block."""
     x0, _, fx = _cell(u, nx)
     y0, _, fy = _cell(v, ny)
     f1 = np.full(u.shape, 9.0, np.float32)

@@ -44,3 +44,11 @@ export function roomWallShade(noise) {
 export function roomRayProjection(dot, lengthSquared, end) {
   return dot.div(lengthSquared.max(1e-6)).max(0).min(end.max(0));
 }
+
+/** Representative room backing for distant panes, where ray-box details would
+ * be subpixel. Closed blinds retain more backing luminance than deep rooms.
+ * Artistic approximation, not an optical transmission coefficient.
+ */
+export function distantRoomMean(clear) {
+  return clear.clamp(0, 1).mul(-0.30).add(0.85);
+}

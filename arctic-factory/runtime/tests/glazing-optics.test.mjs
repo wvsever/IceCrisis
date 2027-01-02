@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GLASS_IOR, GLASS_F0, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, glazingTransmission, clearPaneWeight, paneOpticalWeight, paneDistortionScale, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection } from '../src/glazing-optics.js';
+import { GLASS_IOR, GLASS_F0, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, glazingTransmission, clearPaneWeight, paneOpticalWeight, paneDistortionScale, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean } from '../src/glazing-optics.js';
 
 // Scalar interpreter for the small TSL arithmetic contract. Exercises the same
 // expressions as the shader; actual node compilation is covered by browser captures.
@@ -87,4 +87,15 @@ test('lamp projection handles non-unit rays and clamps to the visible room segme
   assert.equal(projection(1, 4, -1), 0);
   // Same world point for a ray twice as long and its rescaled room parameter.
   assert.equal(projection(12, 16, 1.5) * 2, projection(6, 4, 3));
+});
+
+test('distant glazing preserves distinct clear and blind backing means', () => {
+  const mean = n => Number(distantRoomMean(s(n)));
+  assert.equal(mean(0), 0.85);
+  assert.ok(Math.abs(mean(1) - 0.55) < 1e-12);
+  assert.ok(Math.abs(mean(0.5) - 0.70) < 1e-12);
+  assert.equal(mean(-1), mean(0));
+  assert.equal(mean(2), mean(1));
+  assert.ok(mean(1) * t(1) < mean(0) * t(1));
+  assert.equal(t(0) * mean(0), 0);
 });
