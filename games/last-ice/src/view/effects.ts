@@ -1,7 +1,9 @@
 import { AdditiveBlending, Box3, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Quaternion, RingGeometry, Sphere, Vector3, type Material } from 'three';
 import { MeshBasicNodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
-import { Pool, smokeAtlas, type Puff } from './light-smoke';
+import { Bursts } from '../../../../arctic-engine/effects/bursts.ts';
+import { airAt, Pool, smokeAtlas, type Puff } from './light-smoke';
+import { float, uniform, varying, vec2 } from './tsl';
 import { chunk } from './terrain';
 
 export function glowTexture(): CanvasTexture {
@@ -23,6 +25,7 @@ export class Effects {
   private readonly soft: Pool; private readonly bright: Pool; private readonly powder: Pool; private readonly vapour: Pool;
   private readonly ring: Mesh; private ringTime = 9;
   private readonly shards: InstancedMesh; private readonly pieces: { p: Vector3; v: Vector3; q: Quaternion; w: Vector3; s: number; left: number }[] = [];
+  /** The splashes of the engine, in the light of the place where the last one was. */ private readonly splashAt = uniform(new Vector3()); private readonly water: Bursts;
   private nextShard = 0;
   private flakes = 0; private dt = 1 / 60; private clock = 0;
   constructor(ice: Material, renderer: WebGPURenderer) {
@@ -34,7 +37,9 @@ export class Effects {
     this.shards.frustumCulled = false; this.shards.castShadow = true;
     const box = new Box3(), ball = new Sphere(); this.shards.userData.whereabouts = () => { box.makeEmpty(); for (const p of this.pieces) if (p.s > 0) box.expandByPoint(p.p); if (box.isEmpty()) return null; box.getBoundingSphere(ball).radius += 1; return ball; };
     for (let n = 0; n < 90; n++) { this.pieces.push({ p: new Vector3(), v: new Vector3(), q: new Quaternion(), w: new Vector3(), s: 0, left: 0 }); this.shards.setMatrixAt(n, new Matrix4().makeScale(0, 0, 0)); }
-    this.group.add(this.vapour.mesh, this.powder.mesh, this.soft.mesh, this.bright.mesh, this.ring, this.shards);
+    // A first one deep down, where nobody sees it: so its program is made together with all others, before the level is shown.
+    this.water = new Bursts({ white: varying(airAt(this.splashAt).mul(0.8)), wind: { way: vec2(1, 0), speed: float(0.4) } } as unknown as ConstructorParameters<typeof Bursts>[0]); this.water.add(0, -90, 0, 1);
+    this.group.add(this.water.soft, this.vapour.mesh, this.powder.mesh, this.soft.mesh, this.bright.mesh, this.ring, this.shards);
   }
   /** A number of things that comes to `rate` each second, whatever the speed of the pictures. */
   private times(rate: number) { const n = rate * this.dt; return Math.floor(n) + (Math.random() < n % 1 ? 1 : 0); }
@@ -50,10 +55,8 @@ export class Effects {
     for (let n = 0; n < 3; n++) this.powder.emit({ at: [at[0] + some(0.1), at[1] + 0.06, at[2] + some(0.1)], v: [x * p * 1.3 + some(0.35), 0.5 * p + Math.random() * 0.5, z * p * 1.3 + some(0.35)], size: 0.22 + Math.random() * 0.2, seconds: 0.7 + Math.random() * 0.7, color: SNOW, weight: 0.6, grow: 0.8, drag: 2, dense: 0.62 });
     for (let n = 0; n < 22 * p; n++) this.grain([at[0] + some(0.09), at[1] + 0.03, at[2] + some(0.09)], [x * p * (0.6 + Math.random() * 2.2) + some(0.6), 0.5 + Math.random() * 1.9 * p, z * p * (0.6 + Math.random() * 2.2) + some(0.6)]);
   }
-  splash(at: V3) {
-    for (let n = 0; n < 16; n++) this.powder.emit({ at: [at[0] + some(0.7), at[1] - 0.05, at[2] + some(0.7)], v: [some(1.4), 1 + Math.random() * 1.8, some(1.4)], size: 0.4 + Math.random() * 0.35, seconds: 0.8 + Math.random() * 0.5, color: SNOW, weight: 2.6, grow: 0.9, drag: 1.4, dense: 0.3 });
-    for (let n = 0; n < 260; n++) { const a = Math.random() * 6.283, r = 0.5 + Math.random() * 1.9; this.soft.emit({ at: [at[0] + Math.cos(a) * 0.5, at[1], at[2] + Math.sin(a) * 0.5], v: [Math.cos(a) * r, 1.6 + Math.random() * 3.9, Math.sin(a) * r], size: 0.01 + Math.random() ** 3 * 0.034, seconds: 0.7 + Math.random() * 0.5, color: Math.random() < 0.6 ? SNOW : WATER, weight: 9.5, drag: 0.25, long: 0.018, dense: 0.9 }); }
-  }
+  /** `at` lies on the water. `size` is about that of what falls in, in metres. */
+  splash(at: V3, size: number) { this.splashAt.value.set(at[0], at[1] + 0.5, at[2]); this.water.add(...at, size); }
   bubbles(at: V3) { if (Math.random() < 0.3) this.soft.emit({ at: [at[0] + some(0.2), at[1], at[2] + some(0.2)], v: [some(0.15), 1.2, some(0.15)], size: 0.04 + Math.random() * 0.05, seconds: 1.4, color: SNOW, dense: 0.5 }); }
   /** One picture's worth of steam that shoots out along a grate `width` metres long. Deadly, so it is dense and white where it burns. */
   steam(at: V3, width: number) {
@@ -102,7 +105,7 @@ export class Effects {
     if (Math.random() < 0.7 * power) this.powder.emit({ at: [at.x + some(9) - push[0], at.y - 2.6 + Math.random() * 1.6, at.z + some(9) - push[2]], v: [push[0] * 5, some(0.3), push[2] * 5], size: 0.9 + Math.random(), seconds: 1.1, color: SNOW, grow: 1.4, dense: 0.13, long: 0.12 });
   }
   update(dt: number) {
-    this.dt = dt; this.clock += dt; this.soft.update(dt, 0.9); this.bright.update(dt, 0.9); this.powder.update(dt, 1); this.vapour.update(dt, 1);
+    this.dt = dt; this.clock += dt; this.water.update(dt); this.soft.update(dt, 0.9); this.bright.update(dt, 0.9); this.powder.update(dt, 1); this.vapour.update(dt, 1);
     this.ringTime += dt;
     const r = this.ringTime / 0.8;
     this.ring.visible = r < 1; this.ring.scale.setScalar(1 + r * 12); (this.ring.material as MeshBasicNodeMaterial).opacity = 0.22 * (1 - r) ** 2;

@@ -198,7 +198,7 @@ function happen(e: Event) {
     case 'land': sound.play('land'); effects.puff(p, 16, 1.3); bear.land(); break;
     case 'grab': case 'climb': case 'push': case 'surface': case 'spotted': sound.play(e.type); break;
     case 'gate': { sound.play('gate'); if (!calm) follow.shake(1.2); const line = game.level.gateLines[e.id]; if (line) tell(line); break; }
-    case 'splash': sound.play('splash'); effects.splash([p[0], p[1] + 0.8, p[2]]); break;
+    case 'splash': sound.play('splash'); effects.splash([p[0], game.waterAt(p)?.max[1] ?? p[1] + 0.8, p[2]], game.under ? 0.5 : 1.6); break;
     case 'roar': sound.play('roar'); effects.roar(p); if (!calm) follow.shake(0.9); break;
     case 'stun': sound.play('stun'); break;
     case 'cub': sound.play('heart'); effects.sparkle(middle, new Color(0xffe2b0), 50); tell('There you are. Stay close to me.'); keep(); break;

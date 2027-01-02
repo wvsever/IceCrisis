@@ -29,7 +29,10 @@ interface Timer { begin(): object | null; end(t: object | null): Promise<{ work:
 /** `when` finds the moment and the bear; `turn` is where the camera looks, seen from the way the bear faces, in radians. */
 interface Case { from: number; when(s: Survival): number; far: number; pitch: number; turn: number; wait?: number }
 const alive = (s: Survival) => s.out.findIndex((o) => !o), mode = (m: string) => (s: Survival) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === m);
+const falls = (s: Survival) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === 'swim' && b.since < 2), splash = { from: 40, when: falls, far: 5, pitch: 0.2, turn: 1.5 };
 const CASES: Record<string, Case> = {
+  // A bear falls into the water: the crown, how it tears, the drops that fall back, and what is left on the water.
+  splash: { ...splash, wait: 7 }, torn: { ...splash, wait: 17 }, drops: { ...splash, wait: 34 }, foam: { ...splash, wait: 90 },
   start: { from: 1, when: alive, far: 7.4, pitch: 0.32, turn: 0 },
   sunward: { from: 9, when: alive, far: 7.4, pitch: 0.16, turn: -99 },
   close: { from: 9, when: alive, far: 3.4, pitch: 0.12, turn: 2.2 },
@@ -64,10 +67,10 @@ async function show() {
   phases.sceneryMs = performance.now() - phaseAt; phaseAt = performance.now();
   const s = newSurvival(SEED, 8), bots = s.bears.map((_, n) => newBot(SEED, n)), run = () => step(s, bots.map((b, n) => think(b, s, n)));
   // The bears are seen from some time before, as water, snow and footprints stay with them.
-  const views = s.bears.map(() => new BearView(models.bear, SIZE, true)); views.forEach((v) => stage.scene.add(v.root));
+  const wet = s.bears.map(() => true), views = s.bears.map(() => new BearView(models.bear, SIZE, true)); views.forEach((v) => stage.scene.add(v.root));
   const storm = () => Math.min(0.72, Math.max(0.08, s.tick / RATE / 280)), eye = new Vector3(), live = () => {
     now = 100 + s.tick / RATE; weather.storm = storm(); stage.ice.update(s.field, s.tick, now, 1 / RATE, false); stage.ice.root.updateMatrixWorld();
-    s.bears.forEach((w, n) => { const v = views[n]!, f = w.on ? floeOf(s.field, w.on) : null; v.root.visible = !(s.out[n] && s.tick - s.out[n]! > 90); v.update(w, w, f ? stage.ice.bob(s.field, f, s.tick, now) : w.mode === 'air' ? 0 : swellAt(w.x, w.z, now), ADULT.climb, 1 / RATE); if (v.root.visible) stage.tracks.follow(v, w, SIZE, stage.ice, s.field, s.tick, 1 / RATE); });
+    s.bears.forEach((w, n) => { const v = views[n]!, f = w.on ? floeOf(s.field, w.on) : null; if ((w.mode === 'swim' || w.mode === 'out') !== wet[n]) { wet[n] = !wet[n]; if (wet[n]) stage.splash(w.x, 0, w.z, 0.95 * SIZE); } v.root.visible = !(s.out[n] && s.tick - s.out[n]! > 90); v.update(w, w, f ? stage.ice.bob(s.field, f, s.tick, now) : w.mode === 'air' ? 0 : swellAt(w.x, w.z, now), ADULT.climb, 1 / RATE); if (v.root.visible) stage.tracks.follow(v, w, SIZE, stage.ice, s.field, s.tick, 1 / RATE); });
     stage.tracks.update(s.field, stage.ice, s.tick, now, eye);
   }; let now = 0;
   const past = () => { run(); if (s.tick > (chosen.from - 30) * RATE) live(); };
