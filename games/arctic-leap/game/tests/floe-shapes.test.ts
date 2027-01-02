@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, test } from 'vitest';
 import { SnowLevel } from '../src/rendering/snow-level';
 import { JUMP, RECOVERY } from '../src/simulation/constants';
+import { floePose, outOfReach, toLocal, type Floe } from '../src/simulation/course';
 import { edgeInfo, FLOE_MODELS, FLOE_SHAPES, ICE_EDGE } from '../src/simulation/shapes';
 import { FLOE_RADIUS } from '../src/world/decoration';
 import { readShape } from './model-files.mjs';
@@ -87,5 +88,21 @@ describe.each(FLOE_MODELS)('%s: the numbers of the rules are those of the ice th
     expect(edgeInfo(outline, 0, 0).inset).toBeGreaterThan(4 * JUMP.uncertainMargin);
     expect(top).toBeGreaterThan(0.24);
     expect(top).toBeLessThan(0.29);
+  });
+});
+
+describe('ice out of reach', () => {
+  test('a floe that is called out of reach is one that nobody could touch at any time', () => {
+    const still = { amplitude: 0, rate: 1, phase: 0 }, margin = JUMP.edgeForgiveness + 1;
+    for (const model of Object.keys(FLOE_SHAPES) as (keyof typeof FLOE_SHAPES)[]) for (const amplitude of [0, 0.4]) {
+      const floe: Floe = { id: 0, model, anchor: { x: 7, z: -3 }, heading: 0.3, driftX: { amplitude, rate: 0.2, phase: 1 }, driftZ: { amplitude: -amplitude, rate: 0.3, phase: 2 }, turn: { ...still, amplitude: 0.3 } };
+      let out = 0;
+      for (let way = 0; way < 360; way += 3) for (let far = 0; far < 12; far += 0.1) {
+        const x = 7 + Math.sin(way * Math.PI / 180) * far, z = -3 + Math.cos(way * Math.PI / 180) * far;
+        if (!outOfReach(floe, x, z, margin)) continue; out++;
+        for (let t = 0; t < 40; t += 8) { const local = toLocal(floePose(floe, t), x, z); expect(edgeInfo(FLOE_SHAPES[model].outline, local.x, local.z).inset).toBeLessThan(-JUMP.edgeForgiveness - 0.5); }
+      }
+      expect(out).toBeGreaterThan(0);
+    }
   });
 });

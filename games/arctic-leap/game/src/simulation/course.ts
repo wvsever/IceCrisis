@@ -56,6 +56,15 @@ export function floeVelocityAt(floe: Floe, t: number, x: number, z: number): Poi
   return { x: swayRate(floe.driftX, t) + spin * (z - p.z), z: swayRate(floe.driftZ, t) - spin * (x - p.x) };
 }
 
+const RADIUS = Object.fromEntries(Object.entries(FLOE_SHAPES).map(([model, { outline }]) => [model, Math.max(...outline.map((p) => Math.hypot(p.x, p.z)))])) as Record<FloeModel, number>;
+/** Whether a place is so far from a floe that no part of it ever comes within `margin` of it. Asked for every floe in every tick of a jump, so without the slow `Math.hypot`. */
+export function outOfReach(f: Floe, x: number, z: number, margin: number): boolean {
+  const dx = x - f.anchor.x, dz = z - f.anchor.z, reach = RADIUS[f.model] + Math.abs(f.driftX.amplitude) + Math.abs(f.driftZ.amplitude) + margin;
+  return dx * dx + dz * dz > reach * reach;
+}
+/** How far from its anchor any part of a floe can ever come: its collision outline and both drift amplitudes. */
+export const sweptRadius = (f: Floe) => RADIUS[f.model] + Math.hypot(f.driftX.amplitude, f.driftZ.amplitude);
+
 export const floeTop = (floe: Floe) => FLOE_SHAPES[floe.model].top;
 
 /** How many fish can be caught. */
