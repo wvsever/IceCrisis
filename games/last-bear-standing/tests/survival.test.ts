@@ -4,7 +4,7 @@ import { digest } from '../../../arctic-engine/core/random.ts';
 import { encode } from '../../../arctic-engine/sim/walker.ts';
 import { newArena, SLOTS } from '../src/sim/arena.ts';
 import { newBot, think } from '../src/sim/bots.ts';
-import { advance, COUNTDOWN, dismiss, hasEscape, iceLeft, newSurvival, packState, packTopology, ranking, step, TUNE, unpack, type Survival } from '../src/sim/survival.ts';
+import { advance, COUNTDOWN, dismiss, freezing, hasEscape, iceLeft, newSurvival, packState, packTopology, ranking, step, TUNE, unpack, type Survival } from '../src/sim/survival.ts';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
 function play(seed: number, count: number, each: (s: Survival) => void = () => {}) { const s = newSurvival(seed, count), bots = s.bears.map((_, n) => newBot(seed, n)); while (!s.over) { step(s, bots.map((b, n) => think(b, s, n))); each(s); } return s; }
@@ -62,6 +62,13 @@ describe('strength', () => {
     const make = (strength: number) => { const s = newSurvival(1, 2); s.tick = 60; s.bears.forEach((b) => { b.stamina = strength; }); return s; }, j = make(100); for (let n = 0; n < 9; n++) step(j, [encode({ jump: true }), 0]); expect(j.bears[0]!.stamina).toBeCloseTo(100 - TUNE.jump, 1); expect(j.bears[1]!.stamina).toBe(100);
     const r = make(50), f = floeOf(r.field, r.bears[0]!.on)!; f.crack = 1; f.due = 1e9; for (let n = 0; n < 60; n++) step(r, [0, 0]); const [slow, usual] = r.bears.map((b) => b.stamina - 50); expect(usual).toBeGreaterThan(1); expect(slow! / usual!).toBeCloseTo(TUNE.uneasy, 1);
   });
+  it('is taken by the cold late in a match, on any ice', () => {
+    const s = newSurvival(1, 2); s.tick = 200 * 60; s.nextFish = 1e9; s.bears.forEach((b) => { b.stamina = 50; }); const ice = s.bears.map((b) => floeOf(s.field, b.on)!); s.field.floes = ice; ice.forEach((f) => { f.crack = 1; f.due = 1e9; }); ice[1]!.crack = ice[1]!.due = 0;
+    expect(freezing(60 * 60)).toBe(false); expect(freezing(s.tick)).toBe(true); step(s, []); const [cracked, sound] = s.bears.map((b) => 50 - b.stamina); expect(sound).toBeGreaterThan(0); expect(cracked).toBeCloseTo(sound!, 6);
+  });
+  it('lets the last bears go one by one more often than together', () => {
+    let together = 0; for (let seed = 200; seed < 212; seed++) { const s = play(seed, 8), last = s.out.filter(Boolean).sort((a, b) => b - a); if (s.tick - last[1]! < 2 * 60) together++; } expect(together).toBeLessThan(6);
+  }, 60000);
   it('can be found: fish appear', () => { let most = 0; play(2, 8, (s) => { most = Math.max(most, s.fish.length); if (s.tick > 60 * 60) s.over = true; }); expect(most).toBeGreaterThan(0); });
   it('comes from a fish once, for the nearest bear', () => {
     const s = newSurvival(1, 2), f = s.field.floes.find((o) => o.id === s.bears[0]!.on)!; s.tick = 60 * 100; const c = centre(s.field, f, s.tick + 1), [a, b] = s.bears; for (const w of [a!, b!]) { w.on = f.id; w.stamina = 50; } a!.x = c.x + 0.9; b!.x = c.x - 0.4; a!.z = b!.z = c.z; s.fish = [{ id: 1, on: f.id, x: 0, z: 0 }]; s.nextFish = 1e9;
