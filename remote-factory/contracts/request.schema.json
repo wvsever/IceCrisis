@@ -120,7 +120,7 @@
               "const": "DEV"
             },
             "scene": {
-              "enum": ["AF-LANDSCAPE-001", "AF-LANDSCAPE-006", "AF-LANDSCAPE-002", "AF-LANDSCAPE-007", "AF-LANDSCAPE-009"]
+              "enum": ["AF-LANDSCAPE-001", "AF-LANDSCAPE-006", "AF-LANDSCAPE-002", "AF-LANDSCAPE-007", "AF-LANDSCAPE-009", "AF-LANDSCAPE-004", "AF-LANDSCAPE-005", "AF-LANDSCAPE-008"]
             },
             "camera": {
               "enum": [
@@ -159,7 +159,33 @@
                 "estate-boat",
                 "estate-lane",
                 "estate-plant",
-                "estate-halls"
+                "estate-halls",
+                "bay-bears",
+                "bay-play",
+                "bay-castle",
+                "bay-arch",
+                "bay-overview",
+                "home-ice",
+                "home-far",
+                "home-ridge",
+                "home-yard",
+                "home-sea",
+                "home-overview",
+                "home-east",
+                "home-office",
+                "home-camp",
+                "harbour-overview",
+                "harbour-boat",
+                "supply-quay-deck",
+                "fishing-quay",
+                "foot-bridge",
+                "south-cove",
+                "village",
+                "office-west",
+                "office-roof",
+                "office-entry",
+                "office-basement",
+                "office-garage"
               ]
             },
             "lighting": {

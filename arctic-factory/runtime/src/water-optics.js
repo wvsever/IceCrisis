@@ -11,6 +11,20 @@ export const WATER_PROFILES = Object.freeze({
  * depth is vertical metres; cosine is the air-side viewing cosine in [0, 1].
  * The result is a two-leg optical path, not gameplay depth or a raycast.
  */
+/** Same flat-interface path as the CPU reference, expressed through TSL scalar nodes. */
+export function waterOpticalPathNode(depth, cosine) {
+  const c = cosine.clamp(0, 1);
+  const refractedCosine = c.mul(c).oneMinus().mul(1 / WATER_IOR ** 2).oneMinus().sqrt();
+  const d = depth.max(0);
+  return d.add(d.div(refractedCosine));
+}
+
+export function validateWaterOpticalProfile(profile) {
+  if (typeof profile !== 'string' || (profile !== 'legacy' && !Object.hasOwn(WATER_PROFILES, profile)))
+    throw new RangeError('Unknown water optical profile');
+  return profile;
+}
+
 export function waterOpticalPath(depth, cosine) {
   if (!Number.isFinite(depth) || depth < 0 || !Number.isFinite(cosine) || cosine < 0 || cosine > 1)
     throw new RangeError('Expected nonnegative finite depth and viewing cosine in [0, 1]');

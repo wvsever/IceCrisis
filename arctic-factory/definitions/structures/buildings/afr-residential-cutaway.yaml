@@ -1,0 +1,20 @@
+schemaVersion: 1
+id: afr-residential-cutaway
+title: Fictional Arctic dwelling interior cutaway
+generator: interior-cutaway
+part: {asset: AF-HOUSE-002}
+parameters: {width: 8.0, depth: 7.5, height: 2.6, ceiling_depth: 1.8}
+materials:
+  upholstery: {tint: [0.46, 0.48, 0.43]}
+  wood: {tint: [0.74, 0.66, 0.53]}
+components:
+  - {id: bed, type: interior-bed, position: [-2.35, 0, 1.65]}
+  - {id: divider, type: interior-partition, position: [-0.2, 0, 1.65], rotation: {yaw: 90}}
+  - {id: sofa, type: interior-sofa, position: [1.85, 0, 2.0]}
+  - {id: kitchen, type: interior-cabinet, position: [2.3, 0, -0.05], width: 1.5, doors: 3}
+  - {id: dining, type: interior-table, position: [1.7, 0, -1.6]}
+  - {id: dining-seat, type: interior-chair, position: [1.7, 0, -2.65], rotation: {yaw: 180}}
+  - {id: light, type: interior-ceiling-light, position: [0, 2.6, 2.9]}
+provenance:
+  source: original-design
+  notes: [Fictional dwelling inspection cutaway, not a reconstruction of any actual building.]

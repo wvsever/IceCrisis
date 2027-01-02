@@ -39,6 +39,13 @@ function rack() {
   }
   return mergeGeometries(parts)!;
 }
+/** Metres from the road beyond which a rack is drawn with its poles and, for each row of fish, a band. */ const AFAR = 45;
+function afar() {
+  const { half, deep, high } = RACK, long = half - 0.2, foot = deep - 0.15, lean = Math.atan2(foot, high), parts: BufferGeometry[] = [];
+  for (let k = 0; k < 5; k++) for (const s of [-1, 1]) parts.push(dyed(box(0.1, high + 0.9, 0.1, 0, 0, 0).rotateZ(s * lean).translate(s * foot * 0.47, high / 2 - 0.1, -long + (k * long) / 2), 0x6d6156));
+  parts.push(dyed(box(0.07, 0.07, long * 2, 0, high - 0.1, 0), 0x6d6156)); for (const y of [1.45, 2.15, 2.8]) for (const s of [-1, 1]) for (let k = 0; k < 12; k++) { const size = 0.42 + 0.2 * chance(k + y * 10 + s, 3); parts.push(dyed(box(0.06, size, 0.42, s * foot * (1 - y / high), y - size / 2, -long + ((k + 0.5) * long) / 6), chance(k + y * 7 + s, 6) < 0.5 ? 0x8d7f67 : 0x74674f)); }
+  return mergeGeometries(parts)!;
+}
 /** The flag of Norway, in its own measures: 22 by 16. */
 export function flag() {
   const c = document.createElement('canvas'); c.width = 352; c.height = 256; const x = c.getContext('2d')!, u = 16, fill = (colour: string, ...r: readonly [number, number, number, number][]) => { x.fillStyle = colour; for (const [a, b, w, h] of r) x.fillRect(a * u, b * u, w * u, h * u); };
@@ -59,7 +66,7 @@ export function norway({ road, ground, solid }: Stage, wind: { readonly x: numbe
   const pile = mergeGeometries(Array.from({ length: 15 }, (_, n) => { const row = n < 6 ? 0 : n < 11 ? 1 : n < 14 ? 2 : 3, in2 = [6, 5, 3, 1][row]!, a = ((n * 6.2832) / in2) + row, r = [0.4, 0.27, 0.14, 0][row]!, size = [0.34, 0.3, 0.27, 0.25][row]!; return boulder(n + 2).scale(size, size * 0.8, size).rotateY(n).translate(Math.cos(a) * r, 0.12 + row * 0.36, Math.sin(a) * r); }))!, red = new MeshStandardMaterial({ color: 0xc01f16, roughness: 0.7 }), sign = mergeGeometries([new BoxGeometry(0.34, 0.09, 0.02).translate(0, 0.14, 0), new BoxGeometry(0.1, 0.34, 0.02)])!.translate(0, 0.72, 0.5);
   for (const b of of('cairn')) { const p = road.pointAt(b.s), g = new Group(); g.add(still(new Mesh(pile, stone)), new Mesh(sign, red)); g.position.set(b.x, lowest(b, 0.5), b.z); g.rotation.y = Math.atan2(p.x - b.x, p.z - b.z); root.add(g); }
 
-  const racks = of('rack'); if (racks.length) { const shape = rack(); for (const b of racks) { const p = road.pointAt(b.s), m = still(new Mesh(shape, coloured)); m.position.set(b.x, lowest(b, 2), b.z); m.rotation.y = Math.atan2(p.tx, p.tz); root.add(m); } }
+  const racks = of('rack'); if (racks.length) { const shape = rack(), light = racks.some((b) => Math.abs(b.side) > AFAR) ? afar() : shape; for (const b of racks) { const m = still(new Mesh(Math.abs(b.side) > AFAR ? light : shape, coloured)); m.position.set(b.x, lowest(b, 2), b.z); m.rotation.y = Math.atan2(b.ax, b.az); root.add(m); } }
 
   // Cabins, each with its flag in the wind.
   const homes = of('cabin'); if (homes.length) {

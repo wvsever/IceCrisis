@@ -24,7 +24,7 @@ drawScene(graphics.renderer, scene, camera); // with the last pass if this rende
 
 Snow in the air is soft and thin, and so are the drops of a boat's spray. Drawn with the four samples of the scene it cost 12.5 ms of a storm on the laptop below, and with one sample 0.5. So with the setting `over`, `draw` takes things (`How.over`) that come after the scene into a picture of their own with one sample; the last pass lays that over the scene before it develops both. Such a material asks `Picture.reveals` whether it stands before the scene, and must not be thinner than about 1.5 to 2 points of the picture. `?debug&over=0` draws them in the scene again.
 
-## Fewer points, several pictures (trial)
+## Fewer points, several pictures
 
 With the setting `steady` ([`steady.ts`](steady.ts)) a scene has one sample for each point in place of four, and a part of the width and height (`share`). Each is drawn a part of a point further on, and the whole picture is built from several of them: temporal anti-aliasing with upscaling. Off unless a game asks; today only Charge Rage does, behind its flag `steady`. WebGL 2 has no last pass and so none of this.
 

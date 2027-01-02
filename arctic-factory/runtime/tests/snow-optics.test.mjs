@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { snowStateFactors } from '../src/snow-optics.js';
+import { snowStateFactors, slushSurfaceWeights } from '../src/snow-optics.js';
 
 test('dry unconsolidated snow retains the prior optical response', () => {
   assert.deepEqual(snowStateFactors(0, 0), { albedo: 1, roughnessReduction: 0, relief: 1, glint: 1 });
@@ -28,5 +28,30 @@ test('wetness suppresses relief and sparkle without doubling wet albedo or rough
     assert.ok(wet.glint < dry.glint);
     assert.ok(Math.abs(wet.relief - 0.4) < 1e-12);
     assert.ok(Math.abs(wet.glint - 0.1) < 1e-12);
+  }
+});
+
+test('slush does not create snow on bare wet ice or on dry surfaces', () => {
+  assert.deepEqual(slushSurfaceWeights(0, 0.8, 1), { clods: 0, liquid: 0.8 });
+  assert.deepEqual(slushSurfaceWeights(1, 0, 1), { clods: 0, liquid: 0 });
+  assert.deepEqual(slushSurfaceWeights(1, 1, 1), { clods: 1, liquid: 0 });
+});
+
+test('liquid and clod weights are continuous, bounded and conserve visual coverage', () => {
+  for (let i = 0; i <= 20; i++) {
+    for (let j = 0; j <= 20; j++) {
+      for (let k = 0; k <= 20; k++) {
+        const coverage = i / 20, wet = j / 20, grains = k / 20;
+        const { clods, liquid } = slushSurfaceWeights(coverage, wet, grains);
+        assert.ok(clods >= 0 && clods <= wet + 1e-12);
+        assert.ok(liquid >= 0 && liquid <= wet + 1e-12);
+        assert.ok(Math.abs(clods + liquid - wet) < 1e-12);
+        if (i > 0) {
+          const prior = slushSurfaceWeights((i - 1) / 20, wet, grains);
+          assert.ok(clods >= prior.clods - 1e-12);
+          assert.ok(liquid <= prior.liquid + 1e-12);
+        }
+      }
+    }
   }
 });

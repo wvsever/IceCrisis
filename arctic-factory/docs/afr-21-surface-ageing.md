@@ -135,3 +135,36 @@ marine equipment photographs before tuning the artistic estimates.
 The connector session did not execute the full test suite or either
 renderer. No photographic improvement or physical GPU performance
 is claimed.
+
+
+## Iteration 4 — architectural metalwork comparison conditions
+
+The terrace-office generator accepts reference (default), new, maintained
+and aged comparison conditions. The exact Aguilonius reconstruction keeps
+its authored reference finishes and its definition is not changed. The
+alternative conditions are hypothetical DEV inspection inputs only, not
+claims about the real building's age, drainage history or maintenance.
+Their scope is restricted to painted steel, which already responds to
+the ranked paint-loss and runoff masks.
+
+Roof flashing and solar roof framing use the lower-contact roof profile.
+Vent pipes, rainwater brackets, garage canopy posts and terrace edges use
+the more exposed runoff profile; garage door/joints and stair strings use
+a higher-contact profile. Colours, material IDs, openings, positions and
+dimensions are unchanged. Nonpainted cladding, PVC rain pipes, concrete
+sills, plinths, glazing and stainless railings keep their authored values.
+The current runtime's dirt/runoff for many nonpainted surfaces does not
+respond to the numeric wear channel; extending that response and matching
+it in Cycles is a separate task, not a claimed improvement here.
+
+For controlled comparisons resolve the same terrace-office definition
+and set its ageing parameter on a separate DEV inspection candidate,
+keeping the exact reference untouched. The producer's regression checks
+exercise the real office plan, original default and selected roof/vent
+draw paths at every LOD, compare geometry, UVs and tint RGB, and assert
+ordered, bounded painted-steel severity and deterministic repeat.
+No full local checkout or renderer was available in the connector session.
+The earlier REF rejection is still not screenshot evidence. No new
+originals or real reference photographs were inspected in this iteration.
+Use matched original captures from both CPU Cycles and software WebGPU
+before selecting any non-reference condition for the real landmark.

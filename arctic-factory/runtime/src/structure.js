@@ -6,7 +6,7 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector4 } from 'three/webgpu';
 import { Fn, If, attribute, cameraPosition, cross, exp, float, floor, fract, log2, max, min, mix, normalWorldGeometry, normalize, pow, positionWorld, property, sRGBTransferEOTF, select, sin, smoothstep, specularColorBlended, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { createNoiseTexture } from './noise.js';
-import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean } from './glazing-optics.js';
+import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage } from './glazing-optics.js';
 
 export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structure/simple';
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
@@ -188,7 +188,16 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       const rimmed = cause.xy.mul(0.5).sub(pane.abs()).sub(0.05).toVar(), chill = wear.mul(5).oneMinus().saturate().mul(dice(6).mul(0.7).add(0.3)).mul(land).toVar();   // ships heat theirs
       const sill = cause.y.mul(0.5).sub(pane.y).sub(0.05).toVar(), corner = exp(rimmed.x.max(0).add(sill.max(0)).mul(-9)), needles = fine.g.mul(2).sub(1).abs().oneMinus().toVar();
       const creepIn = min(rimmed.x, min(rimmed.y, sill)).sub(chill.mul(corner.mul(0.075).add(0.012)).mul(needles.mul(1.1).add(fine.r.mul(0.7)))).toVar();
-      const frost = smoothstep(0.003, -0.003, creepIn).mul(smoothstep(0, -0.03, creepIn).mul(0.4).add(0.35)).mul(needles.mul(0.5).add(0.5)).mul(step(0.01, chill)).mul(behind).toVar();
+      const legacyFrost = smoothstep(0.003, -0.003, creepIn).mul(smoothstep(0, -0.03, creepIn).mul(0.4).add(0.35)).mul(needles.mul(0.5).add(0.5)).mul(step(0.01, chill)).mul(behind);
+      // The rectangular bounds are a proxy, not the actual outline of curved panes.
+      // Measure from the packed pane edge without a fixed 5 cm inset. Prefer
+      // lower corners, and limit frost reach relative to small pane dimensions.
+      const edge = cause.xy.mul(0.5).sub(pane.abs()).max(vec2(0)).toVar();
+      const bottom = cause.y.mul(0.5).sub(pane.y).max(0).toVar();
+      const lowerCorner = exp(edge.x.add(bottom).mul(-9)).toVar();
+      const band = frostBandWidth(min(cause.x, cause.y), lowerCorner, fine.r).toVar();
+      const windowFrost = edgeFrostCoverage(min(edge.x, edge.y), band, chill, needles);
+      const frost = mix(legacyFrost, windowFrost, optical).toVar();
 
       // The tint describes the backing, not a second layer of dark glass. Preserve
       // curtain and signal materials and the existing no-room sentinel for lamps.

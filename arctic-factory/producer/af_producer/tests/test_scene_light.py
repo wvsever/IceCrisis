@@ -9,13 +9,13 @@ from af_producer.scene_light import HAZE_SUNWARD, HORIZON_DECAY, RECIPES, descri
 
 ROOT = Path(__file__).resolve().parents[3]
 LIGHTING = (ROOT / "runtime/src/lighting.js").as_uri()
-PROFILES = [p for scene in ("002", "006") for p in json.loads((ROOT / f"scenes/AF-LANDSCAPE-{scene}.layout.json").read_text("utf-8"))["lighting"]["profiles"]]
+PROFILES = [p for scene in ("001", "002", "006") for p in json.loads((ROOT / f"scenes/AF-LANDSCAPE-{scene}.layout.json").read_text("utf-8"))["lighting"]["profiles"]]
 SCRIPT = """
 const l = await import(process.argv[1]);
 console.log(JSON.stringify(JSON.parse(process.argv[2]).map(raw => {
   const p = l.normalizeLighting(raw), e = l.exposureFromEv100(p.exposureEv100);
   return { model: p.sky.model, sun: l.sunDirection(p.sun.azimuthDegrees, p.sun.elevationDegrees), exposure: e, lampExposure: l.exposureFromEv100(p.lampExposureEv100), zenith: p.sky.zenith.map(v => v * e),
-    horizon: p.sky.horizon.map(v => v * e), sunward: p.sky.sunward.map(v => v * e), sky: l.skyIlluminance(p)[1] * e, cloud: l.cloudRadiance(p).map(v => v * e), sunLux: l.directSunLux(p), cover: p.sky.cloudCover, decay: [l.HORIZON_DECAY, l.HAZE_SUNWARD] };
+    horizon: p.sky.horizon.map(v => v * e), sunward: p.sky.sunward.map(v => v * e), sky: l.skyIlluminance(p)[1] * e, cloud: l.cloudRadiance(p).map(v => v * e), sunLux: l.directSunLux(p), cover: p.sky.cloudCover, haze: [p.haze.extinctionPerMetre, p.haze.scaleHeightMetres], decay: [l.HORIZON_DECAY, l.HAZE_SUNWARD] };
 })));
 """
 
@@ -32,9 +32,25 @@ class SceneLight(unittest.TestCase):
                 self.assertAlmostEqual(ours.lamp_exposure, theirs["lampExposure"], 12)
                 self.assertAlmostEqual(ours.sky_illuminance, theirs["sky"], 9)
                 self.assertEqual(ours.sun_lux, theirs["sunLux"])
+                self.assertEqual([ours.haze_per_metre, ours.haze_height], theirs["haze"])
                 for name in ("sun", "zenith", "horizon", "sunward", "cloud"):
                     for a, b in zip(getattr(ours, name), theirs[name], strict=True):
                         self.assertAlmostEqual(a, b, 12)
+
+    def test_fjord_fog_profiles_isolate_height_and_extinction(self):
+        profiles = json.loads((ROOT / "scenes/AF-LANDSCAPE-001.layout.json").read_text("utf-8"))["lighting"]["profiles"]
+        by_id = {p["id"]: p for p in profiles}
+        baseline = by_id["neutral-overcast"]
+        cases = {"ground-fog": (0.006, 15), "coastal-fog": (0.003, 85), "mountain-mist": (0.0007, 650)}
+        for name, (density, height) in cases.items():
+            with self.subTest(name):
+                raw = by_id[name]
+                self.assertEqual({k: v for k, v in raw.items() if k not in ("id", "weather", "haze")},
+                                 {k: v for k, v in baseline.items() if k not in ("id", "weather", "haze")})
+                self.assertEqual(raw["haze"]["colour"], baseline["haze"]["colour"])
+                light = describe(raw)
+                self.assertEqual((light.haze_per_metre, light.haze_height), (density, height))
+                self.assertEqual(light.haze, describe(baseline).haze)
 
     def test_all_recipes_are_covered(self):
         self.assertEqual({describe(p).model for p in PROFILES}, set(RECIPES))
