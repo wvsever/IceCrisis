@@ -107,7 +107,7 @@ On both courses:
 - A boat that pushes against the ice turns along it by itself.
 - The host chooses how many computer bears join, up to seven; they make room for people. They differ in speed, and one that is far ahead of the nearest player uses less gas until the player is near again, so there is always someone to race. They never get extra speed. One person can race alone too.
 - The race display shows your last and best lap, and the best one ever on this course in this browser.
-- After the finish you watch the first boat that is still racing.
+- After the finish you watch the first boat that is still racing. Once every player is in, the host can go straight to the results with Enter (Y on a gamepad); the computer bears then sail the rest at once.
 - 30 seconds after the first one has finished, the race is over for the others too.
 - Someone who loses the connection or reloads the page gets the same boat back within 2 seconds; after that the boat is out of the race. Several people at one address outside this computer can have up to 40 connections and 10 races at once. Someone who opens the link during a race watches, and is in the next one.
 

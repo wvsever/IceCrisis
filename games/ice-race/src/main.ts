@@ -161,9 +161,13 @@ addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
   sound.start();
   if (e.code === 'KeyM' && !e.repeat) sound.mute(!sound.muted);
+  if (e.code === 'Enter' && !e.repeat) skip();
   if (KEYS[e.code]) { held.press(e.code); if (room?.phase === 'race') e.preventDefault(); }
 });
 let pad = gamepad();
+/** Whether this is the host, and only computer bears are still racing. The server asks the same. */
+const alone = () => { const race = pilot?.race; return !!race && room?.phase === 'race' && room.host === me && room.grid.some((id) => id < 0) && room.grid.every((id, n) => id < 0 || !!race.boats[n]?.finish || !room!.players.some((p) => p.id === id && p.online)); };
+const skip = () => { if (alone()) connection?.send({ t: 'skip' }); };
 const down = (what: string) => [...held.codes].some((k) => KEYS[k] === what), gas = () => (down('brake') ? -1 : down('gas') ? 1 : pad.gas), wheel = () => Number(down('right')) - Number(down('left')) || pad.wheel, space = () => down('space') || pad.space;
 const keys = () => encode(gas(), wheel(), space(), down('boost') || pad.boost, down('back') || pad.back);
 
@@ -186,9 +190,10 @@ function watchedBoat(race: Race, mine: number) {
 }
 /** What someone who watches should know. */
 function telling(race: Race, mine: number, watch: number) {
-  if (watch === mine || room?.phase !== 'race') return '';
+  const ends = alone() ? 'Enter goes to the results.' : '';
+  if (watch === mine || room?.phase !== 'race') return ends;
   const who = room.players.find((p) => p.id === room!.grid[watch])?.name ?? (course.rules ? 'a scooter' : 'a boat'), first = Math.min(...race.boats.map((b) => b.finish || Infinity)), left = Math.ceil((first + LAST_CALL - race.tick) / RATE);
-  return `${mine < 0 ? 'You are in the next race. ' : ''}Watching ${who}.${left < 60 ? ` The race ends in ${Math.max(0, left)} seconds at the latest.` : ''}`;
+  return `${mine < 0 ? 'You are in the next race. ' : ''}Watching ${who}.${left < 60 ? ` The race ends in ${Math.max(0, left)} seconds at the latest.` : ''}${ends && ` ${ends}`}`;
 }
 function around(time: number) {
   if (stage?.snow) return stage.snow.around(camera, time);
@@ -227,7 +232,7 @@ addEventListener('resize', resize); resize();
 function frame(stamp: number) {
   requestAnimationFrame(frame);
   if (capturePaused) return;
-  pad = gamepad(); if (pad.gas || pad.space) sound.start();
+  pad = gamepad(); if (pad.gas || pad.space) sound.start(); if (pad.skip) skip();
   const seconds = Math.min(0.25, Math.max(0, (stamp - last) / 1000)); last = stamp; now += seconds;
   // A graphics card that cannot keep up draws fewer pixels.
   if (!captureMode && document.hasFocus() && drawn && seconds && pace.feed(seconds)) resize();

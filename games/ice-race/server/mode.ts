@@ -52,6 +52,7 @@ export class RaceMatch implements Match {
   state() { const { boats, fish, seed, great } = this.race; return { boats: boats.map(pack), fish, seed, great }; }
   result(players: readonly (Someone | null)[]): Result[] { return ranking(this.race.boats).map((n) => { const p = players[n], b = this.race.boats[n]!; return { id: this.slots[n]!, name: p?.name ?? 'Left the race', color: p?.mark ?? 5, time: b.finish ? b.finish / RATE : null }; }); }
   leave(slot: number) { this.gone.add(slot); }
+  isOut(slot: number) { return !!this.race.boats[slot]!.finish; }
   where(slot: number) { return this.race.boats[slot]!; }
 }
 
@@ -66,7 +67,7 @@ export const WIRE: Wire = {
       case 'ready': return { t: 'loaded', course: m.course };
       case 'course': return { t: 'course', course: m.course };
       case 'computers': return { t: 'bots', count: m.count };
-      case 'start': case 'keys': return m;
+      case 'start': case 'skip': case 'keys': return m;
       default: return null;
     }
   },
