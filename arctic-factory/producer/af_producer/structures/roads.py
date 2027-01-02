@@ -141,13 +141,6 @@ def _low(k, line, half, span=22, girder=1.0, pier=_columns, foot=None, tint=CONC
     _deck(k, line, half, tint=tint, **deck)
 
 
-@family("Low sea bridge", (*ROAD, "boating"), kind="water", snow=.35, length=(20.0, 160.0), height=(3.0, 15.0), width=(5.0, 12.0))
-def beam_bridge(k, length=66.0, height=6.5, width=7.6):
-    """Level concrete beams on pairs of round columns. Along X; `height` is that of the road above the sea."""
-    m = max(1, int(round(length / 22))) * _lod(k, 8, 4, 2) + 1; line = np.zeros((m, 3)); line[:, 0] = np.linspace(-length / 2, length / 2, m); line[:, 1] = height
-    _low(k, line, width / 2)
-
-
 @family("Bridge of the Atlantic road", (*ROAD, "boating"), kind="water", snow=.35, which=survey.BRIDGES, width=(6.0, 9.0))
 def surveyed_bridge(k, which="storseisundet", width=7.6):
     """A bridge on its surveyed line, so that it fits the ground of AF-TERRAIN-003. `survey.place` says where it stands. X runs from its first end to its last."""

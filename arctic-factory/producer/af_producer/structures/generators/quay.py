@@ -103,7 +103,9 @@ def _depth(Y, X, Z, snow, heaps, digs):
         for cx, cz in heaps:                                                                                         # thrown out from the foot of a crane
             h = h + .16 * _bump(np.hypot(x - cx, z - cz), 1.55, .30) * (1 + n(.8, .8, 10)) * (1 - way)
         h = np.where(z > Z - .8, h * smoothstep(Z, Z - .8, z) - .03 * smoothstep(Z - .6, Z, z), h)
-        return _cleared(h, x, z, digs)
+        if snow["slope_end"]:                                                                                        # no bank stands higher than the kerb at the sea end
+            h = np.minimum(h, .16 + .75 * np.maximum(z + Z - .33, 0) * (1 + .5 * n(.7, .7, 11)))
+        return _cleared(h, x, z, digs, .25 * max(1, fall))
     return depth
 
 
@@ -221,9 +223,10 @@ def fits(parameters, components, materials):
            parameters=dict(length=Number(8, 120, 30), width=Number(5, 30, 9), deck=Number(1.6, 5, QUAY), bed=Number(-15, -2, BED), slab=Number(3, 12, 6),
                            face=Choice("concrete", "sheet-pile", default="concrete"),
                            snow=Group(depth=Number(0, 2.5, 1, "times the usual banks"), lane=List(Point(size=2), default=()), turns=List(Point(), default=()),
-                                      cleared=List(Point(), default=()), clear_fittings=Flag(True), puddles=List(Point(size=4), default=()))))
+                                      cleared=List(Point(), default=()), clear_fittings=Flag(True), slope_end=Flag(True), puddles=List(Point(size=4), default=()))))
 def quay(k, parameters, components, materials):
-    """Solid quay with its fittings. `snow.lane` has the middle of the ploughed lane as [z, x], `turns` and `cleared` circles as [x, z, radius], `puddles` [x, z, half width, half length]."""
+    """Solid quay with its fittings. `snow.lane` has the middle of the ploughed lane as [z, x], `turns` and `cleared` circles as [x, z, radius],
+    `slope_end` lets the banks fall to the kerb at the sea end, `puddles` [x, z, half width, half length]."""
     length, width, deck, bed, slab, face, snow = (parameters[n] for n in ("length", "width", "deck", "bed", "slab", "face", "snow")); components = _fittings(components)
     d = k.detail; X, Z, Y = width / 2, length / 2, deck; finish = materials.walls if face == "concrete" else materials.piles
     some = lambda *types: [c for c in components if c.type in types]
