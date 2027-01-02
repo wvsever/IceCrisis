@@ -66,3 +66,9 @@ For the office, nominate stable roof/eave corners outside the feature of interes
 ## Assisted landmark proposals (third increment)
 
 The optional [CPU OpenCV helper](../photography/README.md) consumes the same specification before manual landmarks are supplied. It checks capture and reference integrity, suggests ORB mutual-ratio matches filtered by RANSAC and spatial spread, and writes separate JSON evidence. Inspect candidates and independently annotate holdouts before using the existing comparison command. No automatic fit or photographic acceptance is applied. Actual headquarters qualification remains outstanding.
+
+## Masked perceptual diagnostics (fourth increment)
+
+The separate perceptual section preserves older tile statistics and adds Gaussian-weighted luminance SSIM (11×11 window, sigma 1.5, population covariance, data range 255, K1=.01/K2=.03), CIEDE2000 (sRGB to CIELAB D65, unit weighting), and central-difference luminance gradient vector error. The fixed stride-4 grid bounds CPU work; this is sampled rather than dense SSIM. Every support pixel must be valid; no padding or excluded-pixel leakage. Global and 64px tile means include separate valid sample counts; no valid samples means null, not zero. Tiles are assigned by sample centre. Thin defects may be missed. Compare only under identical mask, grid, alignment and camera conditions. Pixel colour is not calibrated material reflectance; shadows, exposure and perspective can affect all three measures. None is a causal classifier or quality gate.
+
+Methods: Wang et al. (2004), DOI 10.1109/TIP.2003.819861; Sharma, Wu and Dalal (2005), DOI 10.1002/col.20070. Tests include published Lab pairs and synthetic masked/shifted images. No additional dependencies. Actual headquarters comparison remains unverified.

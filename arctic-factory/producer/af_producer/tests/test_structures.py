@@ -124,6 +124,7 @@ class OfficeTest(unittest.TestCase):
             for c, (x0, z0, x1, z1) in zip(surface, hq.paving.areas):
                 xyz = c[0]
                 self.assertTrue(np.all(np.isfinite(xyz)))
+                self.assertTrue(np.all(c[4] == INDEX["concrete-paving"]))
                 self.assertTrue(np.allclose(xyz[:, 1], hq.paving.top))
                 np.testing.assert_allclose(xyz[:, [0, 2]].min(axis=0), (x0, z0))
                 np.testing.assert_allclose(xyz[:, [0, 2]].max(axis=0), (x1, z1))
@@ -176,7 +177,10 @@ class OfficeTest(unittest.TestCase):
         self.assertGreater(float(hq.drive.outside(hq.half - hq.door.recess, hq.drive.z)), 0)
 
     def test_retaining_snow_cap_has_supported_continuous_crown(self):
-        from af_producer.structures.components.access import retaining_snow_profile, RETAINING_WALL_WIDTH
+        from af_producer.structures.components.access import (
+            retaining_snow_profile, RETAINING_WALL_WIDTH,
+            RETAINING_SNOW_SHOULDER, RETAINING_SNOW_BURIAL,
+        )
         drive = landmark.headquarters().drive
         top = .10
         for detail in (0, 1):
@@ -190,7 +194,16 @@ class OfficeTest(unittest.TestCase):
                     profile = g[::-way]  # inner lip -> crown -> outer lip
                     self.assertTrue(np.all(np.isfinite(g)))
                     np.testing.assert_allclose(profile[0, :, 1], top - .025)
-                    np.testing.assert_allclose(profile[-1, :, 1], top - .11)
+                    np.testing.assert_allclose(profile[-1, :, 1], top - RETAINING_SNOW_BURIAL - .04)
+                    np.testing.assert_allclose(profile[-2, :, 1], top - RETAINING_SNOW_BURIAL)
+                    # On the headquarters apron, away from its remote outer
+                    # boundary, the terrain height is at least -0.08 m.
+                    # The shoulder must pass below it, not end in open air.
+                    self.assertLess(float(profile[-2, :, 1].max()), -.08)
+                    self.assertGreater(RETAINING_SNOW_SHOULDER, .75 * .30 + .03 + .30)
+                    # The shoulder must descend monotonically beyond the
+                    # coping, rather than form another raised strip.
+                    self.assertTrue(np.all(np.diff(profile[-4:-1, :, 1], axis=0) <= 0))
                     # Verify every transverse row on the wall's nominal width.
                     # At both ends it still covers the coping, not a zero-height
                     # taper buried in it.
@@ -203,7 +216,7 @@ class OfficeTest(unittest.TestCase):
                     x, z = drive.at(s, way * drive.half)
                     np.testing.assert_allclose(profile[1, :, 0], x)
                     np.testing.assert_allclose(profile[1, :, 2], z)
-                    x, z = drive.at(s, way * (drive.half + .38))
+                    x, z = drive.at(s, way * (drive.half + RETAINING_SNOW_SHOULDER))
                     np.testing.assert_allclose(profile[-2, :, 0], x)
                     np.testing.assert_allclose(profile[-2, :, 2], z)
                     # Exercise actual triangulation and upward top winding.
@@ -680,6 +693,71 @@ class YardLampTest(unittest.TestCase):
         self.assertGreater(counts[1], counts[2])
 
 
+class FenceGateTest(unittest.TestCase):
+    def test_gate_frame_and_ground_track_keep_nominal_span(self):
+        from af_producer.structures import landmark as lm
+        counts = []
+        for detail in (0, 1, 2):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "gate-leaf")
+                lm._sliding_gate_leaf(k)
+                self.assertTrue(all(np.isfinite(c[0]).all() for c in k.chunks))
+                frame = np.concatenate([c[0] for c in k.chunks
+                                        if np.allclose(c[3][0, :3], lm.GATE_FRAME)])
+                self.assertAlmostEqual(float(frame[:, 0].min()), 0., places=6)
+                self.assertAlmostEqual(float(frame[:, 0].max()), 6., places=6)
+                self.assertGreater(float(frame[:, 1].max()), 1.46)
+                track = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.GATE_TRACK)
+                         and np.ptp(c[0][:, 0]) > 5.9]
+                self.assertTrue(track)
+                self.assertTrue(all(np.allclose(c[5], 0) for c in track))
+                self.assertAlmostEqual(max(float(c[0][:, 1].max()) for c in track), .012, places=6)
+                wheels = [c[0] for c in k.chunks
+                          if np.allclose(c[3][0, :3], lm.GATE_ROLLER)]
+                self.assertEqual(bool(wheels), detail < 2)
+                if wheels:
+                    p = np.concatenate(wheels)
+                    self.assertAlmostEqual(float(p[:, 1].min()), .012, places=6)
+                    self.assertGreater(float(np.ptp(p[:, 0])), 4.4)
+                counts.append(sum(len(c[6]) for c in k.chunks))
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
+    def test_gate_guide_pair_straddles_leaf_and_receiver(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "guides")
+            lm._sliding_gate_guides(k)
+            if detail == 2:
+                self.assertFalse(k.chunks)
+                continue
+            rollers = [c[0] for c in k.chunks if np.allclose(c[3][0, :3], lm.GATE_ROLLER)]
+            self.assertTrue(rollers)
+            p = np.concatenate(rollers)
+            self.assertTrue(np.all(np.abs(p[:, 2]) >= .0325 - 1e-6))
+            self.assertTrue(np.any(p[:, 2] > 0) and np.any(p[:, 2] < 0))
+            self.assertLess(float(p[:, 1].min()), 1.46)
+            self.assertGreater(float(p[:, 1].max()), 1.46)
+            catcher = [c[0] for c in k.chunks if float(c[0][:, 0].min()) > 5.9]
+            self.assertTrue(catcher)
+            self.assertTrue(all(np.allclose(c[5], 0) for c in k.chunks))
+
+    def test_fence_connections_attach_at_both_rail_heights(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "rail-shoes")
+            lm._fence_connections(k)
+            if detail == 2:
+                self.assertFalse(k.chunks)
+                continue
+            brackets = np.concatenate([c[0] for c in k.chunks
+                                       if np.allclose(c[3][0, :3], lm.FENCE_BRACKET)])
+            self.assertLess(float(brackets[:, 0].min()), .06)
+            self.assertGreater(float(brackets[:, 0].max()), .06)
+            self.assertLess(float(brackets[:, 1].min()), .16)
+            self.assertGreater(float(brackets[:, 1].max()), 1.38)
+
+
 DRAWN = tuple(asset for asset in MODULES if asset not in (*ITEMS, *DEFINED))  # test_items and test_definitions build the others
 
 
@@ -842,6 +920,27 @@ class AssetTest(unittest.TestCase):
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_paving_has_no_cast_wall_relief_and_preserves_dielectric_channels(self):
+        from af_producer.structures.textures import build_surface
+        from af_producer.structures.textures_recipes import Grid, concrete_paving
+
+        self.assertEqual(INDEX["concrete-paving"], 19)
+        for size in (128, 512, 1024):
+            with self.subTest(size=size):
+                albedo, height, rough, cavity, hold = concrete_paving(Grid(size, 11, 4.0))
+                self.assertTrue(np.all(np.isfinite(height)))
+                self.assertLess(float(np.ptp(height)), .006)
+                self.assertLess(float(np.ptp(albedo)), .25)
+                self.assertTrue(np.all((rough >= .65) & (rough <= .90)))
+                self.assertIsNone(hold)
+                maps = build_surface("concrete-paving", size, 11, 4.0)
+                self.assertEqual(int(maps["orm"][..., 2].max()), 0)
+                self.assertEqual(int(maps["paint"].min()), 255)
+                self.assertGreater(int(maps["normal"][..., 2].min()), 235)
+                for key, pixels in build_surface("concrete-paving", size, 11, 4.0).items():
+                    np.testing.assert_array_equal(pixels, maps[key])
+
+
     def test_solar_cells_are_dark_beneath_smooth_dielectric_glass(self):
         from af_producer.structures.textures import build_surface
         from af_producer.structures.textures_recipes import Grid, solar

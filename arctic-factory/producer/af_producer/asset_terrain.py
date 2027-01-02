@@ -159,7 +159,7 @@ def make(out, t, prof, seed, base, clock, workers=1, split=False):
     def uv(v):
         return np.stack([(v % W) * F(t.d), (v // W) * F(t.d)], 1).astype(F)
     levels = [grid_level(g, k, TERRAIN, lambda ix, iz: f"tile_{ix:02d}_{iz:02d}", "af-rock", t.masks, uv, n,
-                         g.tile_errors(k)) for k in range(LEVELS)]
+                         g.tile_errors(k, tile_local=True)) for k in range(LEVELS)]
     clock("terrain.lod_mesh_and_error")
     blocks = add_shore(t, levels, points, prof, seed, workers); clock("terrain.shore")
     files = _emit(out, TERRAIN, "terrain", levels, split_tiles=split); clock("terrain.write")

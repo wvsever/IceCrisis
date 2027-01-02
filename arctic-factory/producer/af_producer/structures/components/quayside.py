@@ -144,11 +144,34 @@ def crane(k, p, yaw, **settings):
         pedestal_crane(k, **settings)
 
 
+# A pressed, alternating diamond pattern on a steel valve cover.
+HATCH_TREAD_GRID = 8
+HATCH_TREAD_HALF_LENGTH = .045
+HATCH_TREAD_HALF_WIDTH = .012
+HATCH_TREAD_RISE = .003
+
+
+def _hatch_tread(k, x, y, z):
+    """Raised diamond ridges fused visually to the plate; no gameplay relief."""
+    a, b, rise = HATCH_TREAD_HALF_LENGTH, HATCH_TREAD_HALF_WIDTH, HATCH_TREAD_RISE
+    for i in range(HATCH_TREAD_GRID):
+        for j in range(HATCH_TREAD_GRID):
+            cx, cz = x + (i - 3.5) * .12, z + (j - 3.5) * .12
+            dx, dz = (a, b) if (i + j) % 2 == 0 else (b, a)
+            corners = [(cx - dx, y, cz), (cx, y, cz + dz),
+                       (cx + dx, y, cz), (cx, y, cz - dz)]
+            tip = (cx, y + rise, cz)
+            # Facets face up and out. Their base is on the existing cover.
+            for u, v in zip(corners, corners[1:] + corners[:1]):
+                k.poly([u, v, tip], "metal", (.39, .38, .36), .65)
+
+
 def hatch(k, p, yaw):
     """Chequer plate over a valve pit, flush in a frame."""
     with _turned(k, p, yaw) as (x, y, z):
         k.box((x, y + .004, z), (1.1, .02, 1.1), "metal", (.34, .33, .32), .7, skip="-y", cell=.3)
         if k.detail == 0:
+            _hatch_tread(k, x, y + .014, z)
             for a, b, w, l in ((0, -.55, 1.18, .05), (0, .55, 1.18, .05), (-.55, 0, .05, 1.18), (.55, 0, .05, 1.18)):
                 k.box((x + a, y + .008, z + b), (w, .02, l), "painted-steel", RUST, .8, skip="-y", cell=.3)
 

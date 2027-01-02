@@ -1,7 +1,7 @@
 // The four contract materials as TSL node materials. World-space projection keeps texel density constant
 // on cliffs and across tiles, LODs and instances, so nothing here depends on UV layout.
 import { formationTint } from './rock-domains.js';
-import { snowStateFactors } from './snow-optics.js';
+import { snowStateFactors, slushSurfaceWeights, seaIceOpticalFactors } from './snow-optics.js';
 import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL, createSimpleStructureMaterial, createStructureMaterial, imageBlob } from './structure.js';
 import {
   DataTexture, DataUtils, DoubleSide, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, MeshSSSNodeMaterial, MeshStandardNodeMaterial,
@@ -641,7 +641,10 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
     const slush = smoothstep(0.25, 0.7, mask.b).mul(smoothstep(0.80, 0.95, N.y)).mul(smoothstep(0.03, 0.10, p.y)).toVar();
     // Soaked grains stand out of a film of melt water.
     const lumps = texture(noise, p.xz.div(3.1).add(0.6)).r, grains = texture(noise, p.xz.div(0.9).add(0.2)).g, crumbs = texture(noise, p.xz.div(0.21).add(0.9)).b;
-    const clods = smoothstep(0.44, 0.56, lumps.mul(0.4).add(grains.mul(0.35)).add(crumbs.mul(0.25))).mul(slush).toVar();
+    const grainCoverage = smoothstep(0.44, 0.56, lumps.mul(0.4).add(grains.mul(0.35)).add(crumbs.mul(0.25)));
+    // Wet bare ice is not a source of snow grains. Partition the existing slush field between surviving snow and liquid film.
+    const wetSurface = slushSurfaceWeights(smoothstep(0.08, 0.65, mask.r), slush, grainCoverage, mix);
+    const clods = wetSurface.clods.toVar(), liquid = wetSurface.liquid.toVar();
     // The sea keeps a hand's breadth of the wall wet whatever the vertices say; above it spray and melt leave a damp band.
     const reach = p.y.add(layers.a.sub(0.5).mul(0.16)).add(patch.b.sub(0.5).mul(0.12)).toVar();
     const soaked = smoothstep(0.20, 0.11, reach).mul(slush.oneMinus()).toVar(), damp = smoothstep(0.38, 0.14, reach).mul(wall).toVar();
@@ -650,10 +653,15 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
     const onWall = f => sides.map((plane, i) => f(plane, plane.uv(p).div(4.8).add(0.3)).mul([weights.x, weights.z][i].div(lean))).reduce((x, y) => x.add(y));
     const crystal = onWall((plane, uv) => texture(glassy.baseColor, uv).rgb).toVar(), facets = onWall((plane, uv) => plane.bump(unpack(texture(glassy.normal, uv)))).toVar();
     // Clear layers and the thin ice at the water pass light on, so it gathers colour there.
-    const path = pow(mask.a, 1.5).mul(ICE_PATH_METRES).mul(patch.g.add(0.5)).add(soaked.mul(3.5)).add(smoothstep(0.52, 0.62, layers.b).mul(wall).mul(k1).mul(2.2)).add(slush.mul(2.5)).toVar();
+    // Low roughness in the existing sea-ice recipe identifies clearer windows; frost and bubbles shorten the effective path.
+    // Keep the new contrast off snow, wet surfaces and broken walls, which have separate optical treatments.
+    const clarity = smoothstep(0.55, 0.22, s.roughness);
+    const exposed = wall.oneMinus().mul(smoothstep(0.15, 0.65, mask.r).oneMinus()).mul(mask.b.oneMinus().saturate());
+    const optics = seaIceOpticalFactors(clarity, exposed, mix);
+    const path = pow(mask.a, 1.5).mul(ICE_PATH_METRES).mul(patch.g.add(0.5)).mul(optics.pathScale).add(soaked.mul(3.5)).add(smoothstep(0.52, 0.62, layers.b).mul(wall).mul(k1).mul(2.2)).add(slush.mul(2.5)).toVar();
     const absorbed = exp(vec3(...s.spec.scalars.absorptionPerMetre).add(vec3(0.02, 0.004, 0.012)).mul(path).negate()).toVar(); // brine and algae turn the blue greenish
     const tone = layers.r.sub(0.5).mul(wall).mul(0.5).add(large.tone.sub(0.5).mul(k1).mul(mix(0.22, 0.34, wall))).add(small.tone.sub(0.5).mul(k2).mul(0.16)).add(1).mul(mix(1, large.face.mul(0.25).add(0.75), k1)).toVar();
-    const bare = mix(s.color, crystal, wall).mul(tone).mul(absorbed).mul(mix(1, 0.34, soaked)).mul(mix(1, 0.74, damp)).mul(mix(1, 0.62, slush));
+    const bare = mix(s.color, crystal, wall).mul(tone).mul(absorbed).mul(mix(1, 0.34, soaked)).mul(mix(1, 0.74, damp)).mul(mix(1, 0.62, liquid));
     const mush = mix(bare, snow.color.mul(vec3(0.72, 0.80, 0.84)), clods);
     // Crust: grey-blue where the wind has thinned or the sea has soaked it, clean and faintly warm in the drifts.
     const thin = smoothstep(0.70, 0.30, mask.r.mul(0.5).add(patch.r.mul(0.35)).add(macro(37, 'b').mul(0.25))).toVar();
@@ -664,12 +672,12 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
       .mul(slush.oneMinus()).mul(soaked.oneMinus()).toVar();
     const sharp = normalize(mix(N, face, crease.mul(0.85).add(0.06)));
     const material = finish(new MeshSSSNodeMaterial({ name, ior: s.spec.scalars.ior }), {
-      color: mix(mush, crust, cover), roughness: mix(mix(mix(s.roughness, float(s.spec.scalars.wetRoughness), soaked.max(slush.mul(0.9)).max(damp.mul(0.5))), float(0.5), clods), snow.roughness, cover),
+      color: mix(mush, crust, cover), roughness: mix(mix(mix(s.roughness, float(s.spec.scalars.wetRoughness), soaked.max(liquid.mul(0.9)).max(damp.mul(0.5))), float(0.5), clods), snow.roughness, cover),
       normal: normalize(mix(sharp, N, cover.mul(0.5))),
-      bump: mix(mix(s.bump, facets, wall).add(large.bump.mul(k1).mul(mix(0.55, 1.9, wall))).add(small.bump.mul(k2).mul(mix(0.4, 1.3, wall))).add(vec3(0, layers.r.sub(0.5).mul(wall).mul(k1).mul(0.8), 0)).mul(slush.mul(0.85).oneMinus()).add(snow.bump.mul(clods.mul(1.5))), snow.bump.add(drifted.mul(0.9)), cover),
+      bump: mix(mix(s.bump, facets, wall).add(large.bump.mul(k1).mul(mix(0.55, 1.9, wall))).add(small.bump.mul(k2).mul(mix(0.4, 1.3, wall))).add(vec3(0, layers.r.sub(0.5).mul(wall).mul(k1).mul(0.8), 0)).mul(slush.mul(0.85).oneMinus()).add(snow.bump.mul(clods.mul(0.65))), snow.bump.add(drifted.mul(0.9)), cover),
       ao: mask.g.mul(mix(s.orm.r, float(1), cover)),
     });
-    return scatter(material, s.spec, absorbed.mul(luminance(s.color)), cover.mul(0.8).oneMinus().mul(mix(1, 0.45, soaked)));
+    return scatter(material, s.spec, absorbed.mul(luminance(s.color)), cover.mul(0.8).oneMinus().mul(mix(1, 0.45, soaked)).mul(optics.scatterScale));
   };
 
   const glacier = (() => {

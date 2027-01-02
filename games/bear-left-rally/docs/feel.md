@@ -19,6 +19,14 @@ What changed for that, in the engine's `sim/car.ts`:
 - The help with slides looks 0.3 s ahead. It meets a slide that is growing and lets go of one that ends. Before, it was always late, and with a driver who is also late the tail swung wider each time.
 - The help is off while the handbrake is pulled, and smaller while the driver steers on into the turn with the tail far out.
 
+## After the first drive by a person, 2 January 2027
+
+The owner drove with keys and found it "an oil tanker". The numbers above had been met and still were not enough: they asked for a car that does not swing, not for one that answers. On packed snow at 79 km/h a held key moved the car 0.42 m sideways in the first half second; now about twice as much.
+
+- A key turns the whole wheel in an eighth of a second (`src/keys.ts`), not in more than a quarter.
+- The tyres hold 1.35 times better sideways (`corner`), as studs bite in the snow, and the nose turns in with the wheel and not only after the front tyres have pulled it round (`nimble`, both in the engine's `sim/car.ts`).
+- The camera follows a turn in about a tenth of a second, and looks more along the nose.
+
 ## Test drive
 
 For whoever has a computer with a real graphics card. It takes about ten minutes.
@@ -40,3 +48,18 @@ And answer, in a word or two each:
 | Speed | Does 100 km/h feel like 100 km/h? |
 | Notes | Too early, too late, or right? |
 | Sound | What is missing, and what annoys? |
+
+### The second version: keys and trouble
+
+Wouter: "I'm driving with a keyboard. It's very difficult and sound is strange too." `tests/person.ts` drives all twelve stages as a person with keys does: a key is down or up, the eyes are 0.24 to 0.3 s late, the hands change a key at most five to seven times a second, and bends are misjudged by up to 30%.
+
+- What cost most was not the clock but being stuck: pushing against ice or a bank for minutes, in third gear, with nobody saying that R helps. A car that pushes for three seconds without moving is now put back, and the gearbox goes down when the car stands.
+- `src/sim/help.ts` takes the gas off and brakes when a bend comes too fast, and adds wheel that is missing. It never turns against the player and can be switched off in the menu. It does not touch a gamepad.
+- The engine loses less of its power by blows.
+- The simulated person shows that a stage can be driven with such hands. It cannot tell whether that is fun.
+
+### The gearbox and the time beside the road
+
+The same driver showed two more things. The automatic gearbox changed up and down all the time when the wheels spun: 68 times a minute on Trollstigen, often twice within a second. That was heard as a nervous engine. Its limits no longer overlap, and now it changes about ten times a minute. And a car that had left the road spent up to 40 seconds in the deep snow, while being put back costs five. After four seconds beside the road the game says that R helps, and after twelve it puts the car back.
+
+`node e2e/person.mjs <folder> --gpu` drives the built game in the same way with real key presses, for a computer with a graphics card.

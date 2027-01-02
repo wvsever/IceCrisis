@@ -1,3 +1,4 @@
+import { packSurfaceLayers } from './surface-packing.js';
 // The `af-structure` material: one material for everything built, so a house or a ship is a single draw.
 // Vertex attributes choose the surface and its paint. `_afmask`: R settled snow, G ambient occlusion, B wetness,
 // A index of the surface. `_aftint`: RGB paint colour (sRGB), A wear, or for glass the light from inside.
@@ -6,13 +7,13 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector4 } from 'three/webgpu';
 import { Fn, If, attribute, cameraPosition, cross, exp, float, floor, fract, log2, max, min, mix, normalWorldGeometry, normalize, pow, positionWorld, property, sRGBTransferEOTF, select, sin, smoothstep, specularColorBlended, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { createNoiseTexture } from './noise.js';
-import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean } from './glazing-optics.js';
+import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage } from './glazing-optics.js';
 
 export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structure/simple';
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
 export const SURFACES = [['painted-boards', true], ['timber', true], ['painted-steel', true], ['corrugated', true], ['concrete', true],
   ['roofing', true], ['masonry', true], ['metal', true], ['moulded', true], ['glass', false], ['snow', false], ['ice', false],
-  ['brick', true], ['solar', true], ['foliage', true], ['asphalt', true], ['facade-coating', true], ['coated-aluminium', true], ['brushed-stainless', true]];
+  ['brick', true], ['solar', true], ['foliage', true], ['asphalt', true], ['facade-coating', true], ['coated-aluminium', true], ['brushed-stainless', true], ['concrete-paving', true]];
 /** Surfaces without a set lie in the middle of the table; the layers of the textures go on behind them. */
 const PLAIN = SURFACES.filter(([, textured]) => !textured).length, BEHIND = SURFACES.findLastIndex(([, textured]) => !textured);
 const INDEX = Object.fromEntries(SURFACES.map(([name], i) => [name, i]));
@@ -28,7 +29,7 @@ const MAPS = ['baseColor', 'normal', 'orm', 'paint'];
 const LOOK = {
   'painted-boards': { pieces: [0, 28], jitter: 0.15, paint: 0.58, show: 0.42 }, timber: { pieces: [0, 26], jitter: 0.22 },
   'painted-steel': { pieces: [2, 3], jitter: 0.09, paint: 0.42, show: 0.06 }, corrugated: { pieces: [4, 2], jitter: 0.10, paint: 0.46, show: 0.15 },
-  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {}, asphalt: {}, 'facade-coating': {}, 'coated-aluminium': {}, 'brushed-stainless': {},
+  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {}, asphalt: {}, 'facade-coating': {}, 'coated-aluminium': {}, 'brushed-stainless': {}, 'concrete-paving': {},
 };
 
 /** Validates the surface table: every textured surface once, at its index, all of one resolution. */
@@ -36,7 +37,7 @@ export function normalizeSurfaces(json) {
   const list = json.materials, full = SURFACES.filter(([, textured]) => textured);
   // Immutable older packages keep the exact historical prefix and marker.
   const layout = json.surfaceLayout;
-  const count = layout === undefined ? 13 : layout === 'facade-coating-v1' ? 14 : layout === 'architectural-metals-v1' ? 16 : 0;
+  const count = layout === undefined ? 13 : layout === 'facade-coating-v1' ? 14 : layout === 'architectural-metals-v1' ? 16 : layout === 'architectural-paving-v1' ? 17 : 0;
   if (!count) throw new Error('Unknown surface layout');
   const wanted = full.slice(0, count);
   if (!Array.isArray(list) || list.length !== wanted.length) throw new Error(`Surface table needs ${wanted.length} surfaces`);
@@ -54,32 +55,18 @@ export const imageBlob = bytes => new Blob([bytes], { type: bytes[0] === 0x52 ? 
 
 async function pixels(bytes, size, name) {
   const image = await createImageBitmap(imageBlob(bytes), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  if (image.width !== size || image.height !== size) throw new Error(`${name} is ${image.width}x${image.height}, not ${size}`);
-  const context = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
-  context.drawImage(image, 0, 0); image.close();
-  return context.getImageData(0, 0, size, size).data;
+  try {
+    if (image.width !== size || image.height !== size) throw new Error(`${name} is ${image.width}x${image.height}, not ${size}`);
+    const context = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0);
+    return context.getImageData(0, 0, size, size).data;
+  } finally { image.close(); }
 }
 
-const LINEAR = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-
-/**
- * Packs four maps per surface into two texture arrays: colour + paint cover, and slopes + roughness + occlusion.
- * `grime` is one small noise map for streaks. relief.userData.surfaces holds each surface's mean luminance and variance of slope.
- */
+/** Packs full-resolution maps in bounded batches; no texture resampling or channel changes. */
 export async function createSurfaceTextures(surfaces, read, anisotropy = 1) {
-  const size = surfaces[0].resolution, layer = size * size * 4;
-  const colour = new Uint8Array(layer * surfaces.length), relief = new Uint8Array(layer * surfaces.length);
-  const measured = await Promise.all(surfaces.map(async ({ name, maps }, i) => {
-    const [base, normal, orm, paint] = await Promise.all(MAPS.map(key => pixels(read(maps[key]), size, `${name}/${key}`)));
-    let luminance = 0, variance = 0;
-    for (let p = 0, o = layer * i; p < layer; p += 4, o += 4) {
-      colour[o] = base[p]; colour[o + 1] = base[p + 1]; colour[o + 2] = base[p + 2]; colour[o + 3] = paint[p];
-      relief[o] = normal[p]; relief[o + 1] = normal[p + 1]; relief[o + 2] = orm[p + 1]; relief[o + 3] = orm[p];
-      const x = normal[p] / 127.5 - 1, y = normal[p + 1] / 127.5 - 1;
-      luminance += LINEAR[base[p]] * 0.2126 + LINEAR[base[p + 1]] * 0.7152 + LINEAR[base[p + 2]] * 0.0722; variance += x * x + y * y;
-    }
-    return { name, luminance: luminance / (size * size), variance: variance / (2 * size * size) };
-  }));
+  const size = surfaces[0].resolution;
+  const { colour, relief, measured } = await packSurfaceLayers(surfaces, (path, size, name) => pixels(read(path), size, name));
   const arrays = Object.fromEntries([['colour', colour, SRGBColorSpace], ['relief', relief, NoColorSpace]].map(([name, data, space]) => {
     const t = new DataArrayTexture(data, size, size, surfaces.length);
     t.name = `structures/${name}`; t.colorSpace = space; t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = anisotropy;
@@ -188,7 +175,16 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       const rimmed = cause.xy.mul(0.5).sub(pane.abs()).sub(0.05).toVar(), chill = wear.mul(5).oneMinus().saturate().mul(dice(6).mul(0.7).add(0.3)).mul(land).toVar();   // ships heat theirs
       const sill = cause.y.mul(0.5).sub(pane.y).sub(0.05).toVar(), corner = exp(rimmed.x.max(0).add(sill.max(0)).mul(-9)), needles = fine.g.mul(2).sub(1).abs().oneMinus().toVar();
       const creepIn = min(rimmed.x, min(rimmed.y, sill)).sub(chill.mul(corner.mul(0.075).add(0.012)).mul(needles.mul(1.1).add(fine.r.mul(0.7)))).toVar();
-      const frost = smoothstep(0.003, -0.003, creepIn).mul(smoothstep(0, -0.03, creepIn).mul(0.4).add(0.35)).mul(needles.mul(0.5).add(0.5)).mul(step(0.01, chill)).mul(behind).toVar();
+      const legacyFrost = smoothstep(0.003, -0.003, creepIn).mul(smoothstep(0, -0.03, creepIn).mul(0.4).add(0.35)).mul(needles.mul(0.5).add(0.5)).mul(step(0.01, chill)).mul(behind);
+      // The rectangular bounds are a proxy, not the actual outline of curved panes.
+      // Measure from the packed pane edge without a fixed 5 cm inset. Prefer
+      // lower corners, and limit frost reach relative to small pane dimensions.
+      const edge = cause.xy.mul(0.5).sub(pane.abs()).max(vec2(0)).toVar();
+      const bottom = cause.y.mul(0.5).sub(pane.y).max(0).toVar();
+      const lowerCorner = exp(edge.x.add(bottom).mul(-9)).toVar();
+      const band = frostBandWidth(min(cause.x, cause.y), lowerCorner, fine.r).toVar();
+      const windowFrost = edgeFrostCoverage(min(edge.x, edge.y), band, chill, needles);
+      const frost = mix(legacyFrost, windowFrost, optical).toVar();
 
       // The tint describes the backing, not a second layer of dark glass. Preserve
       // curtain and signal materials and the existing no-room sentinel for lamps.
@@ -230,8 +226,8 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
         const sunny = smoothstep(-0.3, 0.9, N.dot(SOUTH)).toVar(), open = smoothstep(0.45, 0.9, mask.g).toVar();
         const splash = smoothstep(0.75, 0, height.add(grimeAt.g.sub(0.5).mul(0.6))).mul(smoothstep(-1.2, -0.1, height).mul(0.6).add(0.4)).mul(land).mul(wall).toVar();
         // Each board, plate or sheet has faded in its own way.
-        const coating = is('facade-coating').add(is('coated-aluminium')).add(is('brushed-stainless')).add(is('solar')).toVar();
-        const vary = chance.sub(0.5).mul(piece.z).mul(smoothstep(1, 0.75, spread)).add(patchy.sub(0.5).mul(0.20)).add(large.sub(0.5).mul(0.16)).mul(mix(float(1), float(0.22), coating)).toVar();
+        const coating = is('facade-coating').add(is('coated-aluminium')).add(is('brushed-stainless')).add(is('solar')).toVar(), paving = is('concrete-paving').toVar();
+        const vary = chance.sub(0.5).mul(piece.z).mul(smoothstep(1, 0.75, spread)).add(patchy.sub(0.5).mul(0.20)).add(large.sub(0.5).mul(0.16)).mul(mix(float(1), float(0.22), coating)).mul(mix(float(1), float(0.45), paving)).toVar();
         const shade = c.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).div(stats.x).toVar();
         // Roofs that a person could climb: grit and dust grey their covering. A spire sheds both and stays as dark as its slate.
         const pitched = smoothstep(0.57, 0.67, N.y).toVar(), felt = roofing.mul(pitched).toVar(), ribbed = sheet.mul(pitched).toVar();
@@ -273,7 +269,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
           // Dirt keeps to sheltered corners and joints, and runs down walls from their edges.
           const sheltered = mask.g.oneMinus().mul(0.75).add(r.w.oneMinus().mul(0.35)).mul(grimeAt.g.mul(0.9).add(0.45)).toVar();
           const finger = smoothstep(0.38, 0.66, grimeAt.b.mul(0.7).add(fine.r.mul(0.3))).toVar();
-          const dirt = sheltered.add(streak.mul(0.18)).add(runs.mul(finger).mul(mix(float(0.22), float(1), stone))).add(splash.mul(0.42)).saturate().mul(mix(float(1), float(0.35), coating)).toVar();
+          const dirt = sheltered.add(streak.mul(0.18)).add(runs.mul(finger).mul(mix(float(0.22), float(1), stone))).add(splash.mul(0.42)).saturate().mul(mix(float(1), float(0.35), coating)).mul(mix(float(1), float(0.6), paving)).toVar();
           const now = built.mul(mix(vec3(1), vec3(0.42, 0.385, 0.34), dirt)).toVar(), rust = float(0).toVar(), bloom = float(0).toVar(), slime = float(0).toVar(), damp = float(0).toVar();
           If(steel.add(sheet).add(stone).mul(wall).greaterThan(0), () => {
             // Rust weeps from edges and fittings of steel, and from the iron in concrete: an orange film that thins out downwards.
@@ -348,7 +344,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
         // way to lumps and grains that follow the surface.
         const lie = smoothstep(0.80, 0.97, N.y).toVar();
         // Thin films on level paving are visually compacted, not fresh drifts. Mask R is coverage, not measured density.
-        const packed = smoothstep(0.2, 0.85, mask.r).oneMinus().mul(is('asphalt').max(is('concrete'))).mul(lie).toVar();
+        const packed = smoothstep(0.2, 0.85, mask.r).oneMinus().mul(is('asphalt').max(is('concrete')).max(is('concrete-paving'))).mul(lie).toVar();
         const snow = snowSurface(field, packed);
         const lumps = T.mul(fine.r.sub(0.5)).add(B.mul(fine.g.sub(0.5))).mul(snowy.mul(0.11).add(0.05)).add(T.mul(grimeAt.b.sub(0.5)).add(B.mul(grimeAt.a.sub(0.5))).mul(snowy).mul(0.16)).toVar();
         const flicker = smoothstep(0.42, 0.3, snow.roughness).mul(0.85).oneMinus();        // tilted glints read as dark specks on a lit slope
@@ -386,7 +382,8 @@ export function createSimpleStructureMaterial({ colour, relief }, { shadowPositi
   const neutral = own.dot(vec3(0.2126, 0.7152, 0.0722)).max(GLASS_BACKING_FLOOR);
   const backing = mix(own, mix(own, vec3(neutral), GLASS_BACKING_NEUTRAL_SHARE), clear).mul(distantRoomMean(clear));
   const glassPaint = mix(vec3(0.05, 0.06, 0.07), backing, optical);
-  const rough = select(isGlass, mix(float(0.12), float(0.07), optical), select(isIce, 0.3, select(isSnow, 0.9, select(id.equal(INDEX.solar), 0.23, row.y.mul(-0.3).add(0.88)))));
+  const roughRows = uniformArray(SURFACES.map(([name, textured]) => textured && !LOOK[name].paint ? measured.get(name)?.roughness ?? 0.88 : LOOK[name].paint ? 0.58 : 0.88));
+  const rough = select(isGlass, mix(float(0.12), float(0.07), optical), select(isIce, 0.3, select(isSnow, 0.9, roughRows.element(id.toInt()))));
   const paint = varying(vec4(select(isSnow, vec3(0.888, 0.90, 0.912), select(isIce, vec3(0.62, 0.69, 0.74), select(isGlass, glassPaint, own))), layer)).toVar(), kind = varying(vec4(row.xyz, row.w)).toVar();
   const windowOptics = varying(optical).toVar();
   // How much settled snow there is, shelter, roughness, and the light behind a window.

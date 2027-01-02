@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { newCar, PICKUP, type Car } from '../../../arctic-engine/sim/car.ts';
+import { newCar, PICKUP, slideOf, type Car } from '../../../arctic-engine/sim/car.ts';
 import { autopilot } from '../src/sim/driver.ts';
 import { newDrift, turned } from '../src/sim/donut.ts';
 import { check, pack, Recorder, unpack } from '../src/sim/replay.ts';
-import { COUNTDOWN, DT, IDLE, LONG, newRun, over, POINTS, step, type Keys, type Run } from '../src/sim/run.ts';
+import { CHAIN, COUNTDOWN, DT, IDLE, LONG, newRun, over, POINTS, step, type Keys, type Run } from '../src/sim/run.ts';
 import { yard as made } from '../src/sim/yard.ts';
+import { plays } from './person.ts';
 
 const yard = made();
 /** A truck on rails: the turns that count when it goes along `path`, with its nose so far inside the way it goes. */
@@ -28,9 +29,20 @@ const play = (run: Run, keys: (r: Run) => Keys, ticks: number, record?: Recorder
 /** The truck at a place, in a run that has begun. */
 function at(x: number, z: number, yaw: number, speed: number) { const r = newRun(yard, 1); play(r, () => IDLE, COUNTDOWN + 1); const c = (r.car = newCar(PICKUP, yard.floor, x, z, yaw)); c.vx = Math.sin(yaw) * speed; c.vz = Math.cos(yaw) * speed; for (const w of c.wheels) w.spin = speed / PICKUP.wheel.radius; return r; }
 describe('a run', () => {
-  it('lets anybody hold a donut with the gas and the wheel', () => { const r = play(at(6, -6, 0, 6), () => ({ ...IDLE, gas: 1, wheel: 1 }), 900); expect(r.best).toBeGreaterThanOrEqual(3); expect(r.score).toBeGreaterThanOrEqual(3 * POINTS.turn); });
+  it('lets anybody hold a donut with the gas and the wheel', () => { const r = play(at(6, -6, 0, 6), () => ({ ...IDLE, gas: 1, wheel: 1 }), 900); expect(r.best).toBeGreaterThanOrEqual(3); expect(r.score).toBeGreaterThanOrEqual(2 * POINTS.turn); });
+  it('goes straight on after a tap, and drives out of a donut when the wheel is let go', () => {
+    const tap = play(at(-5, -14, 0, 8), (r) => ({ ...IDLE, gas: 1, wheel: r.tick < 14 ? 1 : 0 }), 90); expect(Math.abs(slideOf(tap.car))).toBeLessThan(0.05); expect(Math.abs(tap.car.wy)).toBeLessThan(0.1);
+    const out = play(at(6, -6, 0, 6), (r) => ({ ...IDLE, gas: 1, wheel: r.tick < 180 ? 1 : 0 }), 230); expect(Math.abs(slideOf(out.car))).toBeLessThan(0.1); expect(Math.abs(out.car.wy)).toBeLessThan(0.15);
+  });
+  it('goes round the other way soon after the other key', () => { const r = play(at(0, -3, 0, 6), (o) => ({ ...IDLE, gas: 1, wheel: o.tick < 150 ? 1 : -1 }), 210); expect(r.car.wy).toBeGreaterThan(0.8); });
+  it('pays for a round from charger to charger, and not for one key that is held', () => {
+    const held = newRun(yard, 1); play(held, () => ({ ...IDLE, gas: 1, wheel: 1 }), COUNTDOWN + LONG); expect(held.score).toBeLessThan(1500);
+    const played = [1, 2, 3, 5].map((day) => plays(yard, { late: 0.2, hand: 0.1, patient: 2, wrong: 1.5, seed: 7 + day }, day).run); expect(Math.min(...played.map((r) => r.score))).toBeGreaterThan(held.score * 2); expect(played.reduce((sum, r) => sum + r.felled, 0)).toBeGreaterThan(16);
+  }, 30_000);
+  it('loses the multiplier after five seconds without a donut', () => { const r = at(0, -3, 0, 0); r.chain = 3; r.holds = CHAIN.hold; play(r, () => IDLE, CHAIN.hold - 2); expect(r.chain).toBe(3); play(r, () => IDLE, 4); expect(r.chain).toBe(1); });
+  it('puts back who is stuck in the snow outside', () => { const r = at(-20, 24, 0, 0); play(r, () => ({ ...IDLE, gas: 1 }), 400); expect(yard.beyond(r.car.x, r.car.z)).toBeLessThan(0); });
   it('gives nothing for a charger that is simply run over, and hears about it', () => {
-    const [x, z] = [yard.chargers[1]!.x, yard.chargers[1]!.z], r = at(x, z - 7, 0, 9); let told = 0; for (let n = 0; n < 60; n++) { step(yard, r, { ...IDLE, gas: 1 }); told += r.news.filter((w) => w.what === 'charger' && !w.counted).length; }
+    const [x, z] = [yard.chargers[1]!.x, yard.chargers[1]!.z], r = at(x, z - 7, 0, 9); let told = 0; for (let n = 0; n < 150; n++) { step(yard, r, { ...IDLE, gas: 1 }); told += r.news.filter((w) => w.what === 'charger' && !w.counted).length; }
     expect(r.chargers[1]!.state).toBe('down'); expect(told).toBe(1); expect(r.score).toBe(0);
   });
   it('only bends a charger that is nudged', () => { const { x, z } = yard.chargers[1]!, r = at(x, z - 3.6, 0, 2); play(r, () => IDLE, 60); expect(r.chargers[1]!.state).toBe('leaning'); });

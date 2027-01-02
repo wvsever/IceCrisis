@@ -29,6 +29,7 @@ import time
 from pathlib import Path
 
 import build_landscape as b
+from review_cache import package_identity, inspect_picture, restore_picture, sha
 
 ROOT = b.ROOT
 RUNTIME = ROOT / "runtime"
@@ -126,13 +127,15 @@ def review(a) -> dict:
         raise b.BuildError(f"the earlier pictures are {before['size']}, not {a.size}")
     directory = None if a.no_cache else b.cache_directory(a.cache)
     camera_plan = getattr(a, "camera_plan", None)
-    if a.package and camera_plan:
-        raise b.BuildError("--camera-plan requires a new package; cannot alter an existing revision")
+    decoration_plan = getattr(a, "decoration_plan", None)
+    if a.package and (camera_plan or decoration_plan):
+        raise b.BuildError("a camera or decoration plan requires a new package; cannot alter an existing revision")
     if a.package:
         package, built = a.package.resolve(), None
         out.mkdir(parents=True, exist_ok=True)
     else:
-        built = b.build(out / "landscape", "full", a.allow_dirty, a.scene, directory, camera_plan=camera_plan)
+        built = b.build(out / "landscape", "full", a.allow_dirty, a.scene, directory, camera_plan=camera_plan,
+                        **({"decoration_plan": decoration_plan} if decoration_plan is not None else {}))
         (out / "landscape" / "build-report.json").write_text(json.dumps(built, indent=2) + "\n", encoding="utf-8")
         package = out / "landscape" / "package"
     from af_producer.cache import Cache, _files, digest, forget
@@ -140,25 +143,37 @@ def review(a) -> dict:
     for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS"):     # Cycles and the browser may use every CPU
         run.environment.pop(name)
     run.environment["PYTHONPATH"] = str(ROOT / "contracts")
-    scene, looks = contents(package)
+    scene, _ = contents(package)
+    identity = package_identity(package)
+    commit = b.git("rev-parse", "HEAD")
+    run.environment["AF_COMMIT"] = commit
     cases = plan(scene, a.cases or CASES.get(scene["sceneId"], ""))
-    browser = run(["node", "--input-type=module", "-e", "import { loadPlaywright } from './tools/browser.mjs';"
-                   "console.log(process.env.AF_CHROMIUM || loadPlaywright().chromium.executablePath())"], RUNTIME).strip()
-    tools = {"cycles": lambda: {"blender": run([blender(), "-b", "--version"], ROOT).splitlines()[0], "settings": cycle_settings(a)},
-             "webgpu": lambda: {"viewer": digest(tuple(f for name in VIEWER for f in _files(RUNTIME / name))), "browser": browser}}
+    renderers = a.renderers.split(",")
+    browser = (run(["node", "--input-type=module", "-e", "import { loadPlaywright } from './tools/browser.mjs';"
+                    "console.log(process.env.AF_CHROMIUM || loadPlaywright().chromium.executablePath())"], RUNTIME).strip()
+               if "webgpu" in renderers else None)
+    tools = {"cycles": lambda: {"blender": run([blender(), "-b", "--version"], ROOT).splitlines()[0],
+                               "binarySha256": sha(Path(blender())), "settings": cycle_settings(a)},
+             "webgpu": lambda: {"viewer": digest(tuple(f for name in VIEWER for f in _files(RUNTIME / name))),
+                               "browser": browser, "binarySha256": sha(Path(browser)),
+                               "node": run(["node", "--version"], RUNTIME).strip()}}
 
     def keys(renderer):
         forget()
         tool = tools[renderer]()
-        return {case: cache.key("picture", ["blender_scene"] if renderer == "cycles" else [], renderer=renderer, tool=tool, size=a.size,
-                                camera=camera, light=light, looks=looks) for case, camera, light in cases}
-    renderers, pictures, seconds = a.renderers.split(","), {}, {"build": built["totalSeconds"] if built else 0}
+        return {case: cache.key("picture-exact-v1", ["blender_scene"] if renderer == "cycles" else [],
+                                renderer=renderer, tool=tool, size=a.size, camera=camera, light=light,
+                                package=identity, sceneRevision=scene["revision"], commit=commit) for case, camera, light in cases}
+    pictures, seconds = {}, {"build": built["totalSeconds"] if built else 0}
+    expected = {"identity": identity, "revision": scene["revision"], "commit": commit,
+                "size": a.size, "settings": cycle_settings(a)}
     inputs = {case: (camera, light) for case, camera, light in cases}
 
     def photograph(renderer):
         start, folder = time.perf_counter(), out / renderer
         folder.mkdir()
-        kept = {case for case, key in wanted[renderer].items() if cache.get(key, folder)}
+        kept = {case for case, key in wanted[renderer].items()
+                if restore_picture(cache, key, folder, case, renderer, **expected)}
         missing = [case for case in wanted[renderer] if case not in kept]
         if missing:
             DRAW[renderer](run, package, out / f".{renderer}", missing, a)
@@ -168,6 +183,7 @@ def review(a) -> dict:
             shutil.rmtree(out / f".{renderer}")
         pictures[renderer] = [{"renderer": renderer, "case": case, "image": f"{renderer}/{names(case)[0]}", "key": key, "reused": case in kept}
                               | {"camera": inputs[case][0], "lighting": inputs[case][1]}
+                              | inspect_picture(folder, case, renderer, **expected)
                               for case, key in wanted[renderer].items()]
         seconds[renderer] = round(time.perf_counter() - start, 1)
         print(f"{renderer:<11}{seconds[renderer]:>8.2f} s  {len(missing)} drawn, {len(kept)} from the cache", flush=True)
@@ -175,12 +191,14 @@ def review(a) -> dict:
     wanted = {renderer: keys(renderer) for renderer in renderers}
     for renderer in renderers:                                  # in turn: each of them keeps every CPU busy
         photograph(renderer)
+        if package_identity(package) != identity:
+            raise b.BuildError("package changed during review; refusing to publish cache entries")
         if keys(renderer) == wanted[renderer]:                  # nobody changed the renderer while it was being used
             for p in pictures[renderer]:
                 if not p["reused"]:
                     cache.put(p["key"], out / renderer, names(p["case"]), f"{renderer} {p['case']}")
     cache.trim()
-    result = {"scene": scene["sceneId"], "sceneRevision": scene["revision"], "commit": b.git("rev-parse", "HEAD"), "size": a.size,
+    result = {"scene": scene["sceneId"], "sceneRevision": scene["revision"], "commit": commit, "packageIdentity": identity, "cacheMode": "exact-revision", "size": a.size,
               "samples": a.samples, "cyclesSettings": cycle_settings(a), "before": str(a.before.resolve()) if before else None, "seconds": seconds, "pictures": [p for renderer in renderers for p in pictures[renderer]]}
     (out / "review.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     start = time.perf_counter()
@@ -198,6 +216,7 @@ def main() -> int:
     parser.add_argument("--scene", choices=b.SCENES, default=b.SCENES[0])
     parser.add_argument("--package", type=Path, help="photograph this package instead of building one")
     parser.add_argument("--camera-plan", type=Path, help="append explicit cameras when building a new scene package")
+    parser.add_argument("--decoration-plan", type=Path, help="append baseline-bound decorative proposals to a new DEV review package")
     parser.add_argument("--cases", help="camera:light,...; default one close view")
     parser.add_argument("--quality", choices=QUALITY, default="preview", help="Cycles path-tracing profile")
     parser.add_argument("--size", help="WIDTHxHEIGHT for both renderers; defaults to the chosen profile")
@@ -216,7 +235,7 @@ def main() -> int:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
         result = review(a)
-    except (b.BuildError, subprocess.CalledProcessError, OSError) as error:
+    except (b.BuildError, subprocess.CalledProcessError, OSError, ValueError, KeyError, TypeError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     print(f"total      {result['seconds']['total']:>8.2f} s\n{a.out / 'sheet.png'}")

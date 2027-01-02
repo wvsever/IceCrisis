@@ -3,7 +3,7 @@ import { rolling } from '../../../../arctic-engine/core/rolling.ts';
 import type { Area } from '../../../../arctic-engine/sim/ground.ts';
 import type { Hills } from './courses.ts';
 import { APRON } from './found.ts';
-import type { Extra, Places } from './solid.ts';
+import { ROCK, type Extra, type Places } from './solid.ts';
 
 /** Metres between two places where a tree may stand, and the farthest from the road that one does: beyond that the haze and the others hide it. */
 const STEP = 6.2, FAR = 110;
@@ -50,6 +50,7 @@ export function sceneryOf({ road, ground, edge, start, finish, tunnel, built }: 
     // Near the road the young ones stand; the plough and the saw keep the rest away.
     const tall = wood ? Math.max(2, Math.min(11, wood.tall * (0.6 + 0.5 * some(i, j, 4)))) : (far < edge + 8 ? 3.5 : 6) + (far < edge + 8 ? 4 : 9) * some(i, j, 4); all.push({ kind: 'tree', s, side: side < 0 ? -far : far, r: 0.1 + tall * 0.014, high: tall });
   }
+  if (hills.boulders) for (const [x, z, r] of hills.boulders) { const { s, side, far } = road.locate(x, z); if (far > edge + r + 1.2 && s > 4 && s < road.length - 4 && clear(x, z, r + 0.3)) all.push({ kind: 'rock', s, side, r, high: ground.height(x, z) + ROCK * r, at: [x, z, 0, 0] }); }
   if (hills.found) {
     const { houses, trees, racks, deck = [] } = hills.found, put = (kind: Extra['kind'], x: number, z: number, ax: number, az: number, r: number, high: number) => { const { s, side } = road.locate(x, z); all.push({ kind, s, side, r, high, at: [x, z, ax, az] }); };
     // The walls of a house, or the edge of its deck, as far from the road as a car gets before it is put back.

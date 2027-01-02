@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GLASS_IOR, GLASS_F0, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, glazingTransmission, clearPaneWeight, paneOpticalWeight, paneDistortionScale, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean } from '../src/glazing-optics.js';
+import { GLASS_IOR, GLASS_F0, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, glazingTransmission, clearPaneWeight, paneOpticalWeight, paneDistortionScale, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage } from '../src/glazing-optics.js';
 
 // Scalar interpreter for the small TSL arithmetic contract. Exercises the same
 // expressions as the shader; actual node compilation is covered by browser captures.
@@ -98,4 +98,33 @@ test('distant glazing preserves distinct clear and blind backing means', () => {
   assert.equal(mean(2), mean(1));
   assert.ok(mean(1) * t(1) < mean(0) * t(1));
   assert.equal(t(0) * mean(0), 0);
+});
+
+test('edge frost band is size-bounded with deeper lower corners', () => {
+  const band = (size, corner, grain) => Number(frostBandWidth(s(size), s(corner), s(grain)));
+  for (const size of [0, 0.02, 0.1, 0.5, 1, 4]) {
+    const straight = band(size, 0, 0.5), lower = band(size, 1, 0.5);
+    assert.ok(straight >= 0 && lower >= straight && lower <= size * 0.12);
+  }
+  assert.ok(band(1, 1, 0.5) > band(1, 0, 0.5));
+  assert.ok(band(1, 1, 1) < 0.07);
+});
+
+test('frost vanishes with zero exposure and leaves the pane centre clear', () => {
+  const frost = (distance, width, cold, grain) => Number(edgeFrostCoverage(s(distance), s(width), s(cold), s(grain)));
+  assert.equal(frost(0, 0.05, 0, 1), 0);
+  assert.equal(frost(0, 0.05, 1, 1), 0.45);
+  assert.equal(frost(0.05, 0.05, 1, 1), 0);
+  assert.equal(frost(0.03, 0.05, 0.5, 1), 0);
+  assert.ok(frost(0, 0.05, 0.001, 1) < 0.001);
+  for (const size of [0.02, 0.1, 1, 4]) {
+    const width = Number(frostBandWidth(s(size), s(1), s(1)));
+    assert.equal(frost(size / 2, width, 1, 1), 0);
+  }
+  let previous = 0.45;
+  for (let i = 0; i <= 100; i++) {
+    const coverage = frost(i * 0.001, 0.05, 1, 1);
+    assert.ok(Number.isFinite(coverage) && coverage >= 0 && coverage <= previous);
+    previous = coverage;
+  }
 });

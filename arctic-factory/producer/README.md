@@ -35,7 +35,7 @@ Each asset gets one folder with `<name>-lod0.glb` to `-lod2.glb` and a JSON file
 
 - **Terrain:** 12 x 12 tiles of 1 km, cut from a 3.9 m working grid. Triangles concentrate on cliffs near the channel; ground that cannot be seen from the water is coarser. Ledges are shifted sideways, so `heightAt` undoes that shift and is approximate under overhangs. The outer edges are open.
 - **Borders:** all levels of a tile share its LOD0 border vertices, normals and masks. Any mix of levels closes without skirts.
-- **LOD error:** `geometricErrorMetres` is the largest exact distance from an LOD0 vertex, boulders included, to the triangles of the coarser surface, per tile. Ice parts are measured the same way.
+- **LOD error:** `geometricErrorMetres` is the largest exact distance from an LOD0 vertex, boulders included, to the triangles of the coarser surface, per tile. Terrain measures against the owning tile's triangles only, including the search for the pruning upper bound, so neighbouring LOD choices cannot hide its error. The glacier retains whole-surface measurement for overlapping front shells. Sea-ice parts are measured independently.
 - **Rock structure:** bed thickness, dip, faults and lateral pinch-out all vary, and chutes cut through the ledges. `fields.facets` breaks faces into blocks with sharp joints and drops stones of 15 to 34 m spacing on the aprons. The 3.9 m grid cannot hold smaller blocks; the runtime material adds them.
 - **Cliffs:** on a 7.8 m grid, `_cliffs` lets water and frost cut the walls back. Hard beds hold slopes of about 70 degrees, soft beds weather to benches, and drainage cuts chutes between buttresses, which end in debris cones at the water. Ground within about 150 m of a gentle shore is left alone, so landings and settlements keep their heights. Inside the fjord the lower walls also step back and forth along the shore (coves, headlands, clefts), and scree lies only in separate heaps, with rock between them down to the water.
 - **Creases:** `mesh.creases` gives a vertex one normal per face group where rock turns by more than 40, 50 or 60 degrees (LOD0, 1, 2). Without it broken rock looks like wax. Beyond 900 to 1600 m from the fjord axis the angle grows by 25 degrees, which leaves fewer doubled vertices where nobody comes close. On the foreshore it is 36 degrees, because its blocks are flatter. Rims of tiles keep single normals, and every face of a stone has its own. Positions do not change.
@@ -104,6 +104,30 @@ blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blen
 
 Compare the same package and settings before/after with `review_landscape.py --scene AF-LANDSCAPE-006 --cases office-front:clear-daylight,office-entry:neutral-overcast --quality inspection` and a new external output directory for each run. Also examine a ship bridge and coloured navigation lamps. Do not equate this optical approximation or a passing graph test with verified photographic improvement; inspect original paired PNGs first.
 
+### AFR-23: camera-only atmospheric haze
+
+The distance-based haze group is a photographic approximation, not a physical volume. Apply its emission/attenuation mixture only to Cycles camera rays. Diffuse, glossy, transmission and shadow rays retain the original material shader; in particular the sea shader's shadow-ray treatment is no longer mixed with atmospheric emission. Clamp the altitude used for atmospheric density at sea level, avoiding unphysical exponential growth on submerged geometry. The approximation does not account for atmospheric scattering along reflected or refracted paths, and no new volumetric transport is introduced.
+
+From `producer/`, run:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blender_haze.py
+```
+
+For visual review, capture matched fjord and office scenes with the existing paired review loop under overcast and clear daylight; inspect distant mountains, foreground contact shadows, shaded architecture, reflections and submerged objects. Keep the same package, camera, light, resolution and Cycles quality settings across revisions. The graph regression checks the camera-ray gate, not rendered illumination or photographic quality.
+
+### AFR-23: structural metallic surfaces and snow cover
+
+The CPU Cycles material converter consumes the existing ORM metalness channel for exposed galvanized metal and brushed stainless steel, retaining the runtime's respective 0.8 and 1.0 material factors. Dirt reduces exposed metalness and increases roughness. Painted steel, coated aluminium and other dielectric surfaces remain non-metallic. Settled snow mixes a separate non-metallic, subsurface-scattering material closure with the substrate, rather than interpolating a single metallic BSDF or borrowing its normal map. Snow uses its own height-derived normal on level surfaces and fine granular relief on inclined surfaces.
+
+From `producer/`, run:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blender_metal_snow.py
+```
+
+Compare original paired images of the same office and maritime packages using identical cameras, lighting, quality settings and resolution. Inspect exposed stainless railings, galvanized metal, painted or coated aluminium and partially snow-covered surfaces. The graph regression checks the material separation and ORM wiring; it does not establish photographic acceptance or CPU render performance.
+
 ## Structures
 
 **AFR-17 — fictional station interior proxies (DEV):** `structures/interior_proxy.py` replaces
@@ -143,6 +167,21 @@ These are review commands, not a record of execution. This is a new fictional pa
 previous geometry to compare; preserve its first actual originals as the baseline for later
 revisions. Match the camera, lighting and backend when comparing future captures.
 The cutaway is not an exact interior of the Aguilonius office.
+
+**Furnished dwelling (AFR-17):** `afr_residential_cutaway` in `AF-HOUSE-002` adds
+a fictional bedroom, lounge, dining area and kitchen cabinetry using the same declarative
+cutaway generator. New configurable component types are `interior-bed`, `interior-sofa`,
+`interior-table`, `interior-cabinet` and `interior-partition`. The latter supports an
+open doorway or a solid divider; it does not implement a moving door or collision.
+The design reuses the chair and visible ceiling fixture from the office cutaway.
+Furniture dimensions, finishes and positions are defined in YAML; small accessories
+are simplified at distant LODs. Existing building shells and game placements are untouched.
+
+Review the first original renders of the new dwelling with the same commands above,
+substituting `afr_residential_cutaway` for `afr_office_cutaway` and fresh output directories.
+Run `python -m unittest af_producer.tests.test_definitions.ResidentialCutawayTest` from
+`producer/`. No original render, photographic comparison or full test execution has
+been verified in the connector-only submission; this is a fictional DEV experiment.
 
 Residential extension: the same proxy is used for rectangular LOD0 windows of lived-in
 fictional houses when curtains are not fully closed. A 5-by-5 vertex grid adds depth cues

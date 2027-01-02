@@ -127,3 +127,17 @@ test('shared software WebGPU scene captures two cameras and rejects a failed swi
     assert.match(failed.errors.join('; '), /Unknown camera/);
   });
 });
+
+test('experimental fjord optical profile is rendered and identified in capture receipts', { timeout: 600000 }, async () => {
+  const out = join(work, 'webgpu-optical-fjord');
+  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases', 'fjord-coast:clear-daylight,fjord-waterline:clear-daylight', '--size', '320x180', '--water-optical-profile', 'fjord', '--reuse-scene', '--no-build']), dist });
+  assert.equal(summary.passed, true);
+  assert.equal(summary.waterOpticalProfile, 'fjord');
+  for (const id of ['fjord-coast--clear-daylight', 'fjord-waterline--clear-daylight']) {
+    const record = JSON.parse(await readFile(join(out, id + '.json')));
+    assert.equal(record.receipt.waterOpticalProfile, 'fjord');
+    assert.equal(record.receipt.backend.actual, 'webgpu');
+    assert.deepEqual(record.problems, []);
+  }
+  assert.notEqual(summary.cases[0].imageSha256, summary.cases[1].imageSha256);
+});

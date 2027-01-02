@@ -1,6 +1,6 @@
 # AFR-19 — Industrial infrastructure photographic baseline
 
-Status: industrial definitions and estate composition exist in DEV. Original industrial screenshots were reported by their implementer; this connector session has not independently retrieved or inspected them. No visual acceptance. Initial source inspection at `a13c2ac21df96e1d50d2b3daa40b108bac4392d1`.
+Status: industrial definitions and estate composition exist in DEV. Original industrial estate baseline retrieved and independently inspected from PR #1403. Candidate visual acceptance pending. Initial source inspection at `a13c2ac21df96e1d50d2b3daa40b108bac4392d1`.
 
 2027-01-02: tanks, containers, the radio mast and the wellhead platform come from [YAML definitions](../definitions/structures/industrial/README.md), proven triangle for triangle against the Python they replace. Halls, silos, process and power plant, a substation and an aggregate plant are new, in AF-INDUSTRY-001. Two faults were corrected after the proof: the sign of the large tank was narrower than its text, and the separator of the wellhead platform hung 0.23 m above its deck. The gravity and jack-up platforms are still Python.
 
@@ -15,7 +15,7 @@ Status: industrial definitions and estate composition exist in DEV. Original ind
 
 [#1372](https://github.com/wvsever/IceCrisis/pull/1372), [#1379](https://github.com/wvsever/IceCrisis/pull/1379) and [#1383](https://github.com/wvsever/IceCrisis/pull/1383) establish configurable industrial structures and the DEV industrial estate `AF-LANDSCAPE-009`. Reuse these existing definitions and components.
 
-The five existing fixed estate cameras are exposed through the proposed REF extension: `estate-overview`, `estate-boat`, `estate-lane`, `estate-plant`, `estate-halls`. They cover composition, shore silhouette, pedestrian-height detail, process equipment and hall facades. A scene-only layout PR uses those same five views with daylight through the existing bounded PR review. The REF operation remains single-view per request, with unchanged quotas, backend validation and trust boundaries. No new geometry or camera placement in this increment.
+The five existing fixed estate cameras are exposed through the merged REF extension: `estate-overview`, `estate-boat`, `estate-lane`, `estate-plant`, `estate-halls`. They cover composition, shore silhouette, pedestrian-height detail, process equipment and hall facades. An estate-specific review PR uses those same five views with daylight through the existing bounded PR review. The REF operation remains single-view per request, with unchanged quotas, backend validation and trust boundaries. No new geometry or camera placement in this increment.
 
 For a matched local baseline, from `arctic-factory/scenes`:
 
@@ -25,7 +25,13 @@ source ~/.local/share/arctic-factory/env.sh
 # After a source change, repeat with identical cases/settings and --before /tmp/afr19-estate-base.
 ```
 
-The previous industrial implementer reports original software WebGPU captures in project files; retrieve those exact originals before making photographic claims. The current REF ledger already shows DAILY_REQUEST_LIMIT rejections on 2 January 2027, so no additional REF request is submitted in this increment.
+The earlier implementer reported additional software WebGPU captures in project files. Use the independently retrieved PR #1403 baseline below for this mechanical increment. No additional REF request was necessary.
+
+## Inspected baseline and first mechanical increment (2027-01-02)
+
+Original PR artifact [18466531220](https://github.com/wvsever/IceCrisis/actions/runs/53298670954/artifacts/18466531220), run 53298670954, commit `467430e06f65591173508814394db43234d16dfa`, scene revision `r-58b70b75a10d63d95d5cff7ad46b1e44`. All five original 1920x1080 PNG and receipt SHA-256 values were independently checked against captures.json; actual backend WebGPU (SwiftShader). All five originals opened. The process view image SHA-256 is `91dedfe5e8333f9f2de444c69039c9120049fa205dded2a6589a2fb842529a94`. This is PR evidence, not a REF terminal receipt or PRD acceptance.
+
+Visible defect: motors in the foreground of estate-plant have circumferential ribs resembling bellows, flat end faces and little visible support or coupling detail. Compare the generic mounting arrangement to [ASHRAE centrifugal pumps, chapter 44](https://handbook.ashrae.org/handbooks/S24/SI/s24_ch44/S24_Ch44_si.aspx). Introduce opt-in pump details only for the process plant definition; preserve the legacy offshore geometry by default. Keep skid, pipe endpoints, placement, coarse LOD and gameplay unchanged. Review the same five daylight cases on the candidate PR, especially estate-plant; inspect before claiming improvement. No engineering or safety certification implied.
 
 ## Original baseline, before geometry edits
 
@@ -58,4 +64,4 @@ These are prospective comparison references, not claims of rendered visual defec
 
 ## Limitations of this increment
 
-This GitHub-connected session has no local checkout or Blender executable. The estate capture route and new contract tests are proposed; no new original baseline, candidate render, full local build, test execution or visual comparison is claimed by this session. Do not merge on a claim of local verification or change geometry before actual baseline inspection.
+This GitHub-connected session has no local checkout or Blender executable. The original estate baseline was inspected, but the new pump geometry and regression test have not been executed locally. Candidate screenshots and CI results must be inspected before claiming visual improvement. No production acceptance or gameplay change.
