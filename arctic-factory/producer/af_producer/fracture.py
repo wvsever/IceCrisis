@@ -40,11 +40,11 @@ def noise3(p, size, seed):
     q = [p[..., a] / F(b) for a, b in enumerate(size)]
     i = [np.floor(v).astype(np.int32) for v in q]
     f = [v - k for v, k in zip(q, i)]; f = [(v * v * (3 - 2 * v)).astype(F) for v in f]
-    out = 0
+    out = 0; table = _table(seed, 1)[0]; own = i[0] * 73 + i[1] * 1571 + i[2] * 3907             # the numbers of ``_solid``, one sum for all corners
     for dx in (0, 1):
         for dy in (0, 1):
             w = (f[0] if dx else 1 - f[0]) * (f[1] if dy else 1 - f[1])
-            a, b = (_solid((i[0] + dx, i[1] + dy, i[2] + dz), seed, 1)[0] for dz in (0, 1))
+            a, b = (table[(own + (dx * 73 + dy * 1571 + dz * 3907)) & 8191] for dz in (0, 1))
             out = out + w * (a + (b - a) * f[2])
     return 2.6 * out - F(1.3)
 
@@ -102,8 +102,9 @@ class Breaks:
         for s in range(0, len(p), 400000):
             part = slice(s, s + 400000); q = p[part] / self.size; base = flat[part]; n = len(q)
             best = [np.full(n, 99, F), np.full(n, 99, F)]; who = [np.zeros(n, np.int32), np.zeros(n, np.int32)]
+            own = [q[:, a].copy() for a in range(3)]; columns = [m2[:, a].copy() for a in range(3)]
             for o in off:
-                c = where[base + o]; d = q - m2[c]; d = d[:, 0] * d[:, 0] + d[:, 1] * d[:, 1] + d[:, 2] * d[:, 2]; i = ice[c]
+                c = where[base + o]; x, y, z = (a - b[c] for a, b in zip(own, columns)); d = x * x + y * y + z * z; i = ice[c]
                 for side in (0, 1):
                     k = (d < best[side]) & (i if side else ~i); best[side][k] = d[k]; who[side][k] = c[k]
             g = (m2[who[1]] - m2[who[0]]) / self.size; w = np.sqrt((g * g).sum(1)) + F(1e-6)

@@ -45,9 +45,14 @@ class Solid:
         pond = self.f.pond(q); scour = soft(-.35, .25, perlin(q[:, 0] / 3.3 + self.f.ox[1], q[:, 1] / 2.1, self.seed + 31) + .5 * perlin(q[:, 0] / 1.1, q[:, 1] / .9, self.seed + 32))
         return ((.05 + .16 * self.s * scour + 1.15 * self.f.drift(q)) * (1 - pond) - .05).astype(F), pond
 
-    def parts(self, p):
+    def ground(self, p):
+        """What depends on x and z only, and is most of the work of ``parts``."""
+        flat = p[:, [0, 2]]
+        return self.jagged(p), *self.cover(flat), self.f.ridge(flat).astype(F), .45 + .5 * perlin(flat[:, 0] / 2.9 + self.f.ox[0], flat[:, 1] / 2.9, self.seed + 30)
+
+    def parts(self, p, ground=None):
         """(ice without its breaks, snow) as metres inside each."""
-        q, y = self.jagged(p), p[:, 1]; flat = p[:, [0, 2]]; deep, pond = self.cover(flat); ridge = self.f.ridge(flat).astype(F); free = self.f.free
+        q, deep, pond, ridge, wander = ground or self.ground(p); y = p[:, 1]; free = self.f.free
         ice, snow, inner = np.full(len(p), -9, F), np.full(len(p), -9, F), np.full(len(p), -9, F)
         for raft, group in ((0, self.plates), (1, self.rafts)):
             for n, d, c, off, tilt in group:
@@ -64,24 +69,29 @@ class Solid:
                 lie = deep * soft(.02, .55 + 1.5 * deep, e) * np.sqrt(np.clip(e / (.25 + deep), 0, 1)) + F(.5 * self.f.crest_height) * ridge * (1 - raft)
                 snow = np.maximum(snow, np.minimum(np.minimum(e - .02, (top + lie - y) * F(.9)), y - top + .12))
         # the thinner sheet that holds the plates together reaches out under water
-        R = self.f.R; keel = free * 6.5; edge = inner + F(min(1, R / 6)) * (.45 + .5 * perlin(flat[:, 0] / 2.9 + self.f.ox[0], flat[:, 1] / 2.9, self.seed + 30)) * soft(.05, -.45, y)
+        R = self.f.R; keel = free * 6.5; edge = inner + F(min(1, R / 6)) * wander * soft(.05, -.45, y)
         sheet = np.minimum(np.minimum(edge, -.01 - y), y + F(.25) + F(keel) * soft(-.8, .5 * R, edge))
         return np.maximum(ice, sheet), snow
 
     def rubble(self, p):
-        out = np.full(len(p), -9, F)
+        out = np.full(len(p), -9, F); order = np.argsort(p[:, 0], kind="stable"); x = p[order, 0]     # only a strip of points can touch a block
         for m, r, n, d in self.blocks:
-            k = np.flatnonzero((np.abs(p - m) < r + .3).all(1))
+            i, j = np.searchsorted(x, (m[0] - r - .31, m[0] + r + .31)); k = order[i:j]; k = np.sort(k[(np.abs(p[k] - m) < r + .3).all(1)])
             if len(k):
                 out[k] = np.maximum(out[k], (d - p[k] @ n.T).min(1))
         return out
 
     def field(self, p):
-        ice = numeric(lambda q: self.parts(q)[0], p, .04); y = p[:, 1]
+        h = .04; y = p[:, 1]; under = self.ground(p); at = self.parts(p, under); slope = np.empty((2, len(p), 3), F)   # as ``numeric`` does, but ice and snow at once
+        for k in range(3):
+            q = p.copy(); q[:, k] += F(h)
+            for s, v, w in zip(slope, at, self.parts(q, under if k == 1 else None)):
+                s[:, k] = (w - v) / F(h)
+        ice, snow = ((v.astype(F), s) for v, s in zip(at, slope))
         share = soft(-.3, .3, noise3(p, (2.6, 2.6, 2.6), self.seed + 92)) * soft(-.35, -.1, y)
         v, g = blend(ice, self.breaks.field(p, lambda q: self.parts(q)[0] > .10 * self.s), .9 * share, .42 * self.s)
-        for other in (lambda q: self.parts(q)[1], self.rubble):
-            w, h = numeric(other, p, .04); k = w > v; v, g = np.where(k, w, v), np.where(k[:, None], h, g)
+        for w, h in (snow, numeric(self.rubble, p, h)):
+            k = w > v; v, g = np.where(k, w, v), np.where(k[:, None], h, g)
         return v + F(.012) * noise3(p, (.5, .5, .5), self.seed + 93), g
 
     def levels(self, step, tolerances):
@@ -89,8 +99,10 @@ class Solid:
         low, high = np.array([-reach, -6.5 * self.f.free - .7, -reach]), np.array([reach, top, reach])
         def grid(x, y, z):
             shape_ = np.broadcast_shapes(x.shape, y.shape, z.shape); a = np.stack(np.broadcast_arrays(x, y, z), -1).reshape(-1, 3).astype(F); v = np.empty(len(a), F)
+            plan = np.broadcast_shapes(x.shape, z.shape); flat = np.stack(np.broadcast_arrays(x, F(0), z), -1).reshape(-1, 3).astype(F)   # heights share what lies under them
+            under = self.ground(flat); which = np.broadcast_to(np.arange(len(flat)).reshape(plan), shape_).reshape(-1)
             for s in range(0, len(a), 1 << 19):
-                q = a[s:s + (1 << 19)]; v[s:s + (1 << 19)] = np.maximum(np.max(self.parts(q), axis=0), self.rubble(q))
+                q, i = a[s:s + (1 << 19)], which[s:s + (1 << 19)]; v[s:s + (1 << 19)] = np.maximum(np.max(self.parts(q, [u[i] for u in under]), axis=0), self.rubble(q))
             return v.reshape(shape_)
         p, tri, inside = contour(grid, self.field, low, high, step, .45 * self.s + 1.5 * step); p, tri = largest(p, tri, max(60, len(tri) // 8))
         look = openness(inside, low, step, (.35, 1.3)); out = []
