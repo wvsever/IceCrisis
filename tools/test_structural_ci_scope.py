@@ -1,6 +1,7 @@
 """Real Git histories for conservative isolated-development lifecycle routing."""
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -117,6 +118,16 @@ class ScopeTests(unittest.TestCase):
             classify(self.root, "0"*40, self.base, "pull_request")
         with self.assertRaises(subprocess.CalledProcessError):
             classify(self.root, self.base, "0"*40, "pull_request")
+
+    def test_starts_from_the_root_as_in_the_workflow(self):
+        here = Path(__file__).resolve().parent
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=here, text=True).strip()
+        out = self.root / "report.json"
+        printed = subprocess.check_output([sys.executable, str(here / "structural_ci_scope.py"), "--head", head,
+                                           "--base", "", "--event", "workflow_dispatch", "--out", str(out)],
+                                          cwd=here.parent, text=True)
+        self.assertIn("run_lifecycle=true", printed)
+        self.assertTrue(out.is_file())
 
 
 if __name__ == "__main__":
