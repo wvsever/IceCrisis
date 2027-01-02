@@ -224,7 +224,8 @@ class Lods(Fixture):
                 q = np.concatenate([m.positions[m.indices] for m in level])
                 for m in sorted(level, key=lambda m: -m.extras["geometricErrorMetres"])[:6]:
                     p, e = fine[m.name.split("/")[1]].positions, m.extras["geometricErrorMetres"]
-                    self.assertAlmostEqual(lod.measured_error(p, q), e, delta=.06 * e + .01, msg=m.name)
+                    surface = m.positions[m.indices] if asset == b.TERRAIN else q
+                    self.assertAlmostEqual(lod.measured_error(p, surface), e, delta=.06 * e + .01, msg=m.name)
 
     def test_grid_requires_whole_tiles(self):
         with self.assertRaises(ValueError):
@@ -235,6 +236,33 @@ class Lods(Fixture):
             q = m.positions[m.indices]
             up = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])[:, 1]
             self.assertGreater((up > 0).mean(), .97)
+
+
+class TileLocalLod(unittest.TestCase):
+    def test_adjacent_slope_cannot_hide_terrain_error(self):
+        # A peak in the left tile disappears from its coarse surface; the
+        # nearby steep right tile must not reduce the left tile's error.
+        r, c = np.mgrid[0:5, 0:9].astype(np.float32)
+        p = np.stack([c, np.maximum(c - 4, 0) * 5, r], -1)
+        p[2, 3, 1] = 10
+        for points, tile in ((p, (0, 0)), (p.transpose(1, 0, 2).copy(), (0, 0))):
+            with self.subTest(shape=points.shape):
+                g = lod.GridLod(points, 4)
+                fine = np.ones(points.shape[:2], bool)
+                coarse = fine.copy()
+                coarse[(2, 3) if points.shape[1] == 9 else (3, 2)] = False
+                # One finest-level midpoint removed; every tile border stays.
+                g.active = [fine, coarse]
+                local = g.tile_errors(1, tile_local=True)
+                shared = g.tile_errors(1)
+                self.assertAlmostEqual(local[tile], 10.0, places=6)
+                self.assertAlmostEqual(shared[tile], 15 / np.sqrt(26), places=6)
+                self.assertEqual(np.count_nonzero(local), 1)
+                np.testing.assert_array_equal(g.tile_errors(0, tile_local=True), np.zeros_like(local))
+                ids, tris = g.triangles(1)
+                flat = points.reshape(-1, 3)
+                peak = flat[np.argmax(flat[:, 1] * (flat[:, 0] < 4))]
+                self.assertAlmostEqual(lod.measured_error(peak[None], flat[tris[ids == 0]]), local[tile], places=6)
 
 
 class Landscape(Fixture):
