@@ -34,5 +34,14 @@ describe('after the graphics card is lost', () => {
     const t = tab(), p = t.open('auto', 'webgpu'); t.tell('pagehide'); p.lost('closing'); expect(p.said).toEqual([]); expect(t.kept.size).toBe(0);
     t.tell('pageshow'); expect(p.said).toEqual([['closing', true]]); p.lost('more'); expect(p.said).toHaveLength(1);
   });
+  it('does not count what a phone takes from a page that is put aside, and waits until it is back', () => {
+    const t = tab();
+    for (let n = 0; n < 4; n++) { const p = t.open('auto', 'webgpu'); expect(p.avoid).toBe(''); t.tell('hide'); t.wait(60_000); p.lost('gone'); expect(p.said).toEqual([]); t.tell('show'); expect(p.said).toEqual([['gone', true]]); }
+    // Heard only just after the return.
+    const p = t.open('auto', 'webgpu'); t.tell('hide'); t.tell('pagehide'); t.wait(60_000); t.tell('pageshow'); t.tell('show'); t.wait(500); p.lost('gone'); expect(p.said).toEqual([['gone', true]]); expect(t.kept.size).toBe(0);
+  });
+  it('counts a loss long after a return, and one in the page that was opened after it', () => {
+    const t = tab(), p = t.open('auto', 'webgpu'); t.tell('hide'); t.tell('show'); t.wait(5000); p.lost('gone'); expect(t.open('auto', 'webgpu').avoid).toBe(''); t.open('auto', 'webgpu').lost('gone'); expect(t.open('auto', null).avoid).toBe('repeated-loss');
+  });
   it('is not misled by something else under its name', () => { const t = tab(); t.kept.set('game', '{"a":1}'); expect(t.open('auto', null).avoid).toBe(''); t.kept.set('game', 'x'); expect(t.open('auto', null).avoid).toBe(''); });
 });
