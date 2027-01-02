@@ -2,8 +2,7 @@
 
 The structural workflow remains mandatory where it previously ran. Its exact-head canonical
 inventory validation, npm contract tests and graphics routing guard are unchanged. Only the
-synthetic integrated candidate lifecycle, projection recovery and orphan-ref inventory suite
-is routed selectively.
+synthetic integrated candidate lifecycle suite (`test_candidates.py`) is routed selectively.
 
 The classifier requires the actual checkout to match the event head. Both the merge-base to
 head PR diff and the exact event base to head diff must be nonempty and contain exclusively
@@ -16,8 +15,7 @@ code, as specified by AGENTS.md.
 Every run retains `lifecycle-routing.json` in the structural artifact, with head/base,
 merge-base, path inventory digests, decision and explicit `not-run-unaffected` when omitted.
 A successful structural run does not mean omitted lifecycle tests executed or that any
-artwork is accepted. The full suite remains in structural CI for relevant changes; publication
-CI and its combined main verification are not changed.
+artwork is accepted. The full suite remains in structural CI for relevant changes.
 
 ## Observed baseline
 

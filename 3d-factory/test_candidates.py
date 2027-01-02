@@ -1,8 +1,14 @@
-import json
+"""Candidates: refusals with a fake API, and the whole round in a temporary Git repository."""
 import hashlib
+import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
-import publish_candidate as p
+
+import candidates as p
+import runtime_preview as preview
+import synthetic_candidates as synthetic
 
 MAIN = "a" * 40
 BASE_TREE = "b" * 40
@@ -169,10 +175,85 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Duplicate JSON property"):
             p.describe(files,{"iceberg":ASSET})
 
+    def test_github_itself_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "not published to GitHub"):
+            p.publish(object.__new__(p.API), MAIN, self.files, MANIFEST)
+
     def test_oversized_descriptor(self):
         self.files["candidate.json"] = b"x" * 65537
         with self.assertRaisesRegex(ValueError, "oversized"):
             self.publish()
+
+class RoundTripTests(unittest.TestCase):
+    def test_all_five_kinds_and_immutable_readback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            api = synthetic.LocalGitAPI(root)
+            selection = {}
+            # Rigged wildlife/character model contracts have separate visual fixture tests.
+            supported = [a for a,s in synthetic.SPECS.items() if not s.get("rig")]
+            for asset in supported:
+                rev, files = synthetic.fixture(asset)
+                api.lose_response = asset == "ice-floe-a"
+                receipt = api.install(files)
+                selection[asset] = rev
+                self.assertEqual(receipt["revision"], rev)
+                self.assertFalse(receipt["artisticAcceptance"])
+            self.assertEqual(api.ref_writes, len(supported))
+            source = preview.GitSource(api.main(), root)
+            report, objects = preview.build(source, selection)
+            self.assertEqual({r["kind"] for r in report["assets"]}, {"model","material","effect","audio","ui"})
+            self.assertEqual(set(report["missing"]), {"polar-bear-cub","arctic-fish"})
+            self.assertFalse(report["releaseReady"])
+            first, second = root/"one.zip", root/"two.zip"
+            digest = preview.write_package(first, report, objects)
+            self.assertEqual(preview.write_package(second, report, objects), digest)
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            self.assertEqual(preview.verify_package(first, digest, api.main()), report)
+
+    def test_conflicting_closure_refused_before_any_new_ref(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            api = synthetic.LocalGitAPI(Path(tmp))
+            a, fa = synthetic.fixture("snow", label="First synthetic revision")
+            b, fb = synthetic.fixture("snow", label="Second synthetic revision")
+            api.install(fa)
+            api.install(fb)
+            left, fl = synthetic.fixture("ice", [("snow",a)])
+            right, fr = synthetic.fixture("water", [("snow",b)])
+            api.install(fl)
+            api.install(fr)
+            _, root = synthetic.fixture("game-hud", [("ice",left),("water",right)])
+            count = api.ref_writes
+            with self.assertRaisesRegex(ValueError, "Conflicting dependency revisions"):
+                p.publish(api, api.main(), root, synthetic.MANIFEST)
+            self.assertEqual(api.ref_writes, count)
+            with self.assertRaisesRegex(ValueError, "Conflicting dependency revisions"):
+                preview.build(preview.GitSource(api.main(), Path(tmp)), {"ice":left,"water":right})
+
+    def test_dependency_on_older_root_revision_refused_everywhere(self):
+        # The two root revisions are distinct (ID, revision) pairs, so only a
+        # one-revision-per-ID closure rule can detect this selection.
+        with tempfile.TemporaryDirectory() as tmp:
+            api = synthetic.LocalGitAPI(Path(tmp))
+            older, old_files = synthetic.fixture("game-hud", label="Older synthetic root")
+            api.install(old_files)
+            ice, ice_files = synthetic.fixture("ice", [("game-hud",older)])
+            api.install(ice_files)
+            newer, files = synthetic.fixture("game-hud", [("ice",ice)], label="Newer synthetic root")
+            count = api.ref_writes
+            with self.assertRaisesRegex(ValueError, "Conflicting dependency revisions: game-hud"):
+                p.publish(api, api.main(), files, synthetic.MANIFEST)
+            self.assertEqual(api.ref_writes, count)
+            # Distribution refuses it even if such bytes reached the tree.
+            _, _, path = p.describe(files, synthetic.SPECS)
+            (Path(tmp)/path).mkdir(parents=True)
+            for name, data in files.items():
+                (Path(tmp)/path/name).write_bytes(data)
+            api.git("add", path)
+            api.git("commit", "-m", "Synthetic unpublished candidate")
+            # Its traversal is keyed by asset ID, so the same defect reads as a cycle.
+            with self.assertRaisesRegex(ValueError, "Dependency cycle"):
+                preview.build(preview.GitSource(api.main(), Path(tmp)), {"game-hud":newer})
 
 if __name__ == "__main__":
     unittest.main()
