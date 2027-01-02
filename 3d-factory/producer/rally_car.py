@@ -431,8 +431,8 @@ def driver():
         # belts: over the shoulder, across the lap; each point lies on the suit, as seen from a line through the chest
         def on(v, a, off=.011):
             o, d = np.array([v, .80, -.34]), np.array([0, np.sin(a), np.cos(a)]); return o + d * (max(farthest(b["p"], solid, o + [w, 0, 0], d) for w in (-.011, 0, .011)) + off)
-        turn = np.linspace(-.62, 1.42, 26); mid = x + e * (.030 + .100 * np.linspace(0, 1, 26) ** .8); g = np.array([[on(v + o, a) for v, a in zip(mid, turn)] for o in (-.021, -.0105, 0, .0105, .021)]); m.sheet("seal", g, (g[:-1, :-1] + g[1:, 1:]) / 2 - [x, .80, -.34])
-        g = np.array([[on(x + e * (.02 + .17 * u), -.62 + k - .1 * u) for u in np.linspace(0, 1, 7)] for k in (-.10, 0, .10)]); m.sheet("seal", g, (g[:-1, :-1] + g[1:, 1:]) / 2 - [x, .80, -.34])
+        turn = np.linspace(-.62, 1.42, 26); mid = x + e * (.030 + .100 * np.linspace(0, 1, 26) ** .8); g = np.array([[on(v + o, a) for v, a in zip(mid, turn)] for o in (-.021, -.0105, 0, .0105, .021)]); m.sheet("red", g, (g[:-1, :-1] + g[1:, 1:]) / 2 - [x, .80, -.34])
+        g = np.array([[on(x + e * (.02 + .17 * u), -.62 + k - .1 * u) for u in np.linspace(0, 1, 7)] for k in (-.10, 0, .10)]); m.sheet("red", g, (g[:-1, :-1] + g[1:, 1:]) / 2 - [x, .80, -.34])
     at = on(x, -.62, .008); m.turned("metal", [(0, .030), (.010, .029), (.014, .020), (.014, .0005)], at, AHEAD, 12)
     # helmet: a shell with a round opening and a rubber edge, a stripe and a peak
     size, f = HELMET, TIP; put = lambda *v: h + np.array(v, float); rim, t = np.linspace(FREE, np.pi, 20), np.linspace(0, 2 * np.pi, 49)
