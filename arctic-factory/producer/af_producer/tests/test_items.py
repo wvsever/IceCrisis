@@ -10,6 +10,7 @@ from af_producer.structures import build as b, items, roads
 from af_producer.structures.assets import ITEMS, MODULES, parts_of
 from af_producer.structures.families import COLOUR, FAMILIES, PALETTE, USES, check, family
 from af_producer.structures.kit import Kit
+from af_producer.structures.interior_proxy import window_proxy
 from af_producer.structures.shapes import block, drift, tube
 from af_producer.structures.surfaces import INDEX
 
@@ -85,6 +86,41 @@ class FamilyTest(unittest.TestCase):
                         k = Kit(1, 2, f"{f.name}{i}"); f.make(k, **options)
                     self.assertTrue(all(np.isfinite(c[0]).all() and np.isfinite(c[1]).all() for c in k.chunks) and k.chunks)
                     self.assertLessEqual({n for c in k.chunks for n in np.unique(c[4])}, set(INDEX.values()))
+
+
+class InteriorProxyTest(unittest.TestCase):
+    def pane(self, detail, lit, key="a"):
+        k = Kit(1, detail, "station")
+        window_proxy(k, -.42, -.33, .42, .33, .034, lit=lit, key=key)
+        self.assertEqual(len(k.chunks), 1)
+        return k.chunks[0]
+
+    def test_pane_outline_winding_and_budget(self):
+        for detail, count in ((0, 72), (1, 2)):
+            for lit in (False, True):
+                with self.subTest(detail=detail, lit=lit):
+                    p, n, uv, tint, surface, snow, tri = self.pane(detail, lit)
+                    np.testing.assert_allclose(p.min(axis=0), (-.42, -.33, .034))
+                    np.testing.assert_allclose(p.max(axis=0), (.42, .33, .034))
+                    self.assertEqual(len(tri), count)
+                    self.assertTrue(np.all(n[:, 2] > 0))
+                    self.assertTrue(np.all(np.cross(p[tri[:, 1]] - p[tri[:, 0]],
+                                                    p[tri[:, 2]] - p[tri[:, 0]])[:, 2] > 0))
+                    self.assertTrue(np.all(surface == INDEX["glass"]))
+                    self.assertTrue(np.isfinite(tint).all())
+                    self.assertTrue(np.all((tint >= 0) & (tint <= 1)))
+                    self.assertEqual(bool(np.any(tint[:, 3])), lit)
+
+    def test_seeded_variation_and_dark_windows(self):
+        first = self.pane(0, True)
+        for a, b in zip(first, self.pane(0, True)):
+            np.testing.assert_array_equal(a, b)
+        self.assertGreater(np.ptp(first[3][:, 0]), .05)
+        # Changing a pane key changes the projected room cues, not geometry.
+        other = self.pane(0, True, key="b")
+        np.testing.assert_array_equal(first[0], other[0])
+        self.assertFalse(np.array_equal(first[3], other[3]))
+        self.assertLess(self.pane(0, False)[3][:, :3].max(), .2)
 
 
 class RoadTest(unittest.TestCase):

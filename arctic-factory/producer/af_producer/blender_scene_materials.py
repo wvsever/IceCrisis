@@ -349,7 +349,7 @@ class Library:
         else:
             look = n.tint(base, paint)
         bump = n.new("ShaderNodeNormalMap", {0: 1.0, 1: self.tap(n, spec, "normal", uv, box=False)}, uv_map="UVMap")
-        dirt = n.mul(n.ramp(n.noise(1.4, 5, 0.65, stretch=(1, 1, 0.25)), 0.5, 0.72), 0.3)
+        dirt = n.mul(n.ramp(n.noise(1.4, 5, 0.65, stretch=(1, 1, 0.25)), 0.5, 0.72), 0.10 if name == "facade-coating" else 0.3)
         look = n.grey(n.math("SUBTRACT", 1.0, dirt), look)
         # Only faces that could hold snow carry its mask; on upright ones the channel means something else.
         lies = n.math("GREATER_THAN", n.upward(normal), UPRIGHT)

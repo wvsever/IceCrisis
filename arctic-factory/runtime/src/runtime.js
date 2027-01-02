@@ -137,6 +137,7 @@ export async function createRuntime(pkg, options) {
         camera.fov = spec.verticalFovDegrees; camera.aspect = width / height; camera.near = spec.near; camera.far = spec.far;
         camera.position.fromArray(spec.position); camera.up.set(0, 1, 0); camera.lookAt(new Vector3().fromArray(spec.target));
         camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+        sun.shadow.subjectDistance = Math.hypot(...spec.position.map((v, i) => v - spec.target[i]));
         const light = atmosphere.apply(profile);
         // An unlit sun would still cost four cascades.
         sun.position.fromArray(light.direction); sun.updateMatrixWorld();
@@ -186,7 +187,9 @@ export async function createRuntime(pkg, options) {
           state, backend, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, skyHorizontalLux: current.light.skyHorizontalLux.map(Math.round) },
           lod: { method: 'scene descriptor policy per instance; projected error only where there is none', pixelThreshold, summary: summarizeLods(current.lods), instances: current.lods },
           reflection: { method: 'planar mirror pass', size: [water.reflectionTarget.width, water.reflectionTarget.height] },
-          shadows: { method: 'fitted cascades', cascades: 4, mapSize: shadowMapSize },
+          shadows: { method: 'fitted cascades', cascades: 4, mapSize: shadowMapSize,
+            subjectDistanceMetres: sun.shadow.subjectDistance, splitDistancesMetres: sun.shadow.splitDistances,
+            texelMetres: sun.shadow.texelMetres.value.toArray() },
           sampling, software, viewport: { width, height, dpr: options.dpr ?? 1 }, timingsMs: { ...timings }, frame,
           errors: [...errors],
         };
