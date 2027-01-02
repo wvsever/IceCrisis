@@ -93,3 +93,18 @@ Merged #1496 passed Large files, Arctic Factory and Remote Factory landscape cap
 Compared the four original views against #1419's same camera and light set in a resized contact sheet, without enhancement. Marking mottling is visible in the close-up; no obvious clipping in these views. This is a qualitative assessment of the combined marking changes, not isolated attribution or proof against flicker at all distances. The dry road still reads as broadly uniform; shoulder snow remains abrupt. CPU Cycles and dedicated parking review remain outstanding.
 
 Introduce restrained, sparse resurfacing bands using a continuous survey-chainage tint field. They are procedural visual estimates, not measured repair locations. The field is independent of texture repetition and is shared between pieces, with smooth transitions, modest darkening, and a scale suitable for the existing mesh resolutions. Apply it only to surveyed carriageway asphalt vertices, leaving paint, shoulders, normals, geometry, UVs, wear and snow channels unchanged. No added patch polygons, materials, physics or collision. The nearest-section assignment and vertex interpolation approximate the common field at each LOD; fine crack repairs and lane-local patches remain future separate work. Regression tests exercise the field and the actual Kit geometry at all three LODs, including a transformed frame. New PR test and matched-capture results are not yet verified.
+
+## Increment 8 — restrained sealed cracks in dry asphalt
+
+Merged #1545 passed Large files, Arctic Factory and Remote Factory landscape capture. [Run 53338688992](https://github.com/wvsever/IceCrisis/actions/runs/53338688992), artifact 18482456579, verified archive SHA-256 `f2e70d7be4d9a755a013024e25539010df81795097ae77bdc69374312a115d9c`. Clean exact source `c732c35e124ddad9bdbae9ba958a14cc17fa9990`, scene AF-LANDSCAPE-007, revision `r-94b670b6735f2d50657559f335725a73`. Verified every PNG and receipt SHA-256 against captures.json and compared the unenhanced four-view contact sheet with #1496's matching captures.
+
+| Camera | PNG SHA-256 |
+| --- | --- |
+| road-pedestrian | `66aecddd38582c5b51756f1a9ec95d7f86f652d85f543a3796122b0716ad7f7f` |
+| road-driver | `acd29da871d8cfaaa9bba6ba4eeaae83f1689c9687bbbeb05b0613dd2fb54fd9` |
+| road-detail | `5b4c113b1f85983b9468ec340c8e21f13a875bb67cb7c4e7e1c4af508f477d` |
+| road-overhead | `d000440a194d85245451649674102817b74c543f47ddfa8fcbcd69f14926bd04` |
+
+Pixel comparison: changes are confined to small distant areas in three images; overhead is exactly unchanged. No conspicuous resurfacing boundaries were seen. This is limited evidence of the broad tint field, not proof of visual improvement or of all LOD transitions. A dedicated camera in a representative active resurfacing zone would improve future assessment.
+
+The close asphalt still looks broadly uniform. Extend the existing shared asphalt recipe with sparse narrow sealed portions of its existing hairline crack network, using a distinct slowly varying maintenance gate. Approximate 6 mm seal half-width, resolution-aware attenuation, restrained neutral binder darkening, filled rather than deepened relief and matte dry roughness. Values are artistic estimates, not measured repair widths or actual maintenance locations. No new texture layer, geometry, material index, shader, snow mask, physics or grip changes. The shared recipe also affects parking, so matched parking evidence remains necessary. The tile still repeats; assess the result for repeating seal patterns at road and overhead distances rather than claiming unique repairs. Add CPU mask tests for bounded coverage, seeded repeatability, sparsity and fixture attenuation. New candidate CI and original screenshots remain outstanding.

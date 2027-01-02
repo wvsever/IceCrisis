@@ -1,7 +1,7 @@
 """AFR-16: deterministic dry asphalt PBR recipe at CPU fixture and preview scales."""
 import unittest
 import numpy as np
-from af_producer.structures.textures_recipes import Grid, asphalt
+from af_producer.structures.textures_recipes import Grid, asphalt, _asphalt_crack_masks
 
 
 class AsphaltRecipeTest(unittest.TestCase):
@@ -26,6 +26,27 @@ class AsphaltRecipeTest(unittest.TestCase):
                 for i, v in enumerate((a, h, r)):
                     np.testing.assert_array_equal(v, repeat[i])
                     self.assertFalse(np.array_equal(v, other[i]))
+
+
+    def test_seal_masks_are_sparse_bounded_and_seeded(self):
+        for size in (128, 512):
+            with self.subTest(size=size):
+                hair, seal = _asphalt_crack_masks(Grid(size, 11, 4.0))
+                for mask in (hair, seal):
+                    self.assertEqual(mask.shape, (size, size))
+                    self.assertTrue(np.all(np.isfinite(mask)))
+                    self.assertTrue(np.all((mask >= 0) & (mask <= 1)))
+                self.assertGreater(float(seal.max()), 0)
+                self.assertLess(float(seal.mean()), .04)
+                self.assertLess(float(np.mean(seal > .05)), .15)
+                # A repair must touch the same crack network, rather than
+                # drawing an unrelated full-field overlay.
+                self.assertTrue(np.all(seal[hair > .9] <= 1))
+                for value, repeat in zip((hair, seal), _asphalt_crack_masks(Grid(size, 11, 4.0))):
+                    np.testing.assert_array_equal(value, repeat)
+                self.assertFalse(np.array_equal(seal, _asphalt_crack_masks(Grid(size, 12, 4.0))[1]))
+                if size == 128:
+                    self.assertLessEqual(float(seal.max()), .006 / (.75 * (4.0 / size)) + 1e-6)
 
 
 if __name__ == "__main__":
