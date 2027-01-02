@@ -1,4 +1,4 @@
-import { SPECTRAL_GRID as N, SPECTRAL_PATCH_METRES } from './ocean-spectrum';
+import { SPECTRAL_GRID as N, SPECTRAL_PATCH_METRES } from '../../../../../arctic-engine/water/ocean-spectrum.ts';
 
 /** CPU reference for qualification only; signed world-space normal and height.
  * Layout: row-major Z then X; source stride two (complex inverse FFT),

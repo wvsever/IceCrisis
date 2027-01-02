@@ -1,6 +1,6 @@
 # AE-05A: One last pass
 
-**State.** In progress: a last pass for each renderer merged in [#982](https://github.com/wvsever/IceCrisis/pull/982); [trial with Last Ice](../../../arctic-engine/picture/README.md#trial-with-last-ice) done. Open: timing on a real graphics card, then the speed ideas of #941.
+**State.** In progress: a last pass for each renderer merged in [#982](https://github.com/wvsever/IceCrisis/pull/982); [trial with Last Ice](../../../arctic-engine/picture/README.md) done. Open: timing on a real graphics card, then the speed ideas of #941.
 
 **Objective.** Contact shadow, glare, fog, exposure and film in one pass that games configure, and that costs less than today.
 
