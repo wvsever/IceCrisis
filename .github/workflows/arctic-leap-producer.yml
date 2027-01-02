@@ -80,7 +80,66 @@ jobs:
           set -euo pipefail
           python="$(ls "$BLENDER_DIR"/4.5/python/bin/python3.*)"
           PYTHONDONTWRITEBYTECODE=1 "$python" -m unittest -v test_producer
-          cd producer && PYTHONDONTWRITEBYTECODE=1 "$python" -m unittest -v test_vehicle test_rally_car
+          cd producer && PYTHONDONTWRITEBYTECODE=1 "$python" -m unittest -v test_vehicle test_rally_car test_inspect_vehicle
+      - name: Capture the registered pickup with Cycles CPU
+        if: github.event_name != 'pull_request' && matrix.group == 'all'
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Select the exact model consumed by the game. Descriptors may point
+          # at files in another revision directory; never guess by filename.
+          python3 - <<'PY' > "$RUNNER_TEMP/pickup-inputs.txt"
+          import hashlib, json, re
+          from pathlib import Path
+          root = Path.cwd()
+          pin = re.search(r"'arctic-pickup': '([0-9a-f]{64})'", (root / "games/charge-rage/models.ts").read_text()).group(1)
+          descriptor = json.loads((root / "3d-factory/development/assets/arctic-pickup" / pin / "descriptor.json").read_text())
+          assert descriptor["assetId"] == "arctic-pickup" and descriptor["revision"] == pin
+          for rows in ([f for f in descriptor["files"] if f["role"] == "runtime-glb"],
+                       [f for f in descriptor["files"] if Path(f["path"]).name == "manifest.json"]):
+              assert len(rows) == 1
+              row = rows[0]
+              path = (root / row["path"]).resolve()
+              assert path.is_relative_to(root)
+              data = path.read_bytes()
+              assert len(data) == row["bytes"] and hashlib.sha256(data).hexdigest() == row["sha256"]
+              print(path)
+          print(pin)
+          PY
+          mapfile -t inputs < "$RUNNER_TEMP/pickup-inputs.txt"
+          test "${#inputs[@]}" -eq 3
+          "$BLENDER_DIR/blender" -b --factory-startup --python-exit-code 1 \
+            -P 3d-factory/producer/inspect_vehicle.py -- \
+            --glb "${inputs[0]}" --manifest "${inputs[1]}" \
+            --out "$RUNNER_TEMP/pickup-review" --size 640x360 --samples 16 --threads 4
+          python3 - "${inputs[2]}" <<'PY'
+          import hashlib, json, os, sys
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "pickup-review"
+          receipt = json.loads((root / "receipt.json").read_text())
+          expected = {"front", "front-quarter", "side", "rear", "rear-above", "overhead", "front-detail", "wheel-detail"}
+          assert receipt["renderer"] == "CYCLES" and receipt["device"] == "CPU"
+          assert receipt["size"] == [640, 360] and receipt["samples"] == 16 and receipt["threads"] == 4
+          assert len(receipt["pictures"]) == len(expected)
+          assert {row["name"] for row in receipt["pictures"]} == expected
+          assert {p.name for p in root.glob("*.png")} == {name + ".png" for name in expected}
+          for row in receipt["pictures"]:
+              assert row["path"] == row["name"] + ".png"
+              data = (root / row["path"]).read_bytes()
+              assert len(data) == row["bytes"] and hashlib.sha256(data).hexdigest() == row["sha256"]
+          provenance = {"checkout": os.environ["HEAD_SHA"], "descriptorRevision": sys.argv[1],
+                        "receiptSha256": hashlib.sha256((root / "receipt.json").read_bytes()).hexdigest()}
+          (root / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
+          PY
+      - name: Upload original pickup inspection pictures
+        if: github.event_name != 'pull_request' && matrix.group == 'all'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pickup-cycles-cpu-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/pickup-review
+          if-no-files-found: error
+          retention-days: 14
       - name: Produce and canonically validate assigned assets
         shell: bash
         run: |
