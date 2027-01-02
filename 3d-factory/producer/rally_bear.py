@@ -18,9 +18,9 @@ from rig import Pose, align, rx, two_bone
 ROOT = Path(__file__).resolve().parents[2]
 BEAR = ROOT / "3d-factory/development/assets/polar-bear-cub/adfb15c9786f644c9d24afaec5959d491d88ba716cce2241a1bf509448fc18b8/polar-bear-cub"
 OUT = Path(__file__).with_name("rally_bear.npz")
-SIZE, CHEST, UPRIGHT = 1.18, np.array([0, .870, -.365]), 1.32            # times the bear; where the foot of its neck comes; how far it has stood up
+SIZE, CHEST, UPRIGHT, DOWN = 1.18, np.array([0, .870, -.365]), 1.32, .10  # times the bear; where the foot of its neck comes; how far it has stood up; how far it looks down, to the road ahead
 WHEEL, LEAN, RIM = np.array([0, .930, .27]), .45, .165                   # as STEER and LEAN in rally_car.py, and the radius of the steering wheel
-CUFF, COLLAR, LAP, UNDER = .165, .165, .56, .030                                      # of the bear at rest: height at which a sleeve ends, Z at which the suit does; the height in the car below which nothing shows; and how far the coat goes on under the suit
+CUFF, COLLAR, LAP, UNDER, SHORT = .165, .165, .56, .030, .050                                      # of the bear at rest: height at which a sleeve ends, Z at which the suit does; the height in the car below which nothing shows; how far the coat goes on under the suit; and from how far before its edge the hair gets shorter
 
 
 def read():
@@ -48,7 +48,7 @@ def read():
 def seated(bones):
     """The pose: upright, its head level, the forelegs bent at the elbow, and the soles of its paws on the rim."""
     p = Pose(bones); body = rx(-UPRIGHT); p.set("root"); p.set("body", body); p.set("chest", local=rx(.12)); back = UPRIGHT - .12                       # what its neck has to bend back to look ahead
-    p.set("neck1", local=rx(back * .22)); p.set("neck2", local=rx(back * .30)); p.set("head", local=rx(back * .46))
+    p.set("neck1", local=rx(back * .22)); p.set("neck2", local=rx(back * .30)); p.set("head", local=rx(back * .46 + DOWN))
     shift = CHEST - p.point("chest", bones["neck1"][0]) * SIZE; lean = rx(LEAN); at = lambda q: (np.asarray(q) - shift) / SIZE
     for side, e in (("L", 1), ("R", -1)):
         sole, up = lean @ (0, 0, 1), lean @ np.array([-e * .50, .866, 0]); turn = np.stack([np.cross(-sole, up), -sole, up], 1); rim = WHEEL + lean @ (e * RIM * .985, RIM * .17, 0)
@@ -95,7 +95,7 @@ def build():
             if cloth:
                 v["p"] = v["p"] + v["n"] * v["out"][:, None]; v["hair"] = v["hair"] * 0
             else:
-                v["hair"] = v["hair"] * np.clip(1 - v["suit"] / UNDER, 0, 1)[:, None]
+                v["hair"] = v["hair"] * np.clip(-v["suit"] / SHORT, 0, 1)[:, None]      # its tips end at the edge of the cloth and do not come through it
             for k in ("p", "n", "hair", "colour", "goes"):
                 out[k].append(v[k])
             out["kind"].append(np.full(len(used), 1 if cloth else kind)); out["t"].append(where.reshape(-1, 3) + base); base += len(used)

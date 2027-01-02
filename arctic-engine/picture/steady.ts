@@ -10,7 +10,7 @@
  */
 import { type Box3, HalfFloatType, LinearFilter, Matrix4, NoBlending, type Object3D, type PerspectiveCamera, RenderTarget, Vector2, Vector3, WebGPUCoordinateSystem } from 'three';
 import { NodeMaterial, QuadMesh, type Node, type WebGPURenderer } from 'three/webgpu';
-import { abs, clamp, dot, exp, float, Fn, If, interleavedGradientNoise, ivec2, length, max, min, mix, screenCoordinate, select, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { abs, clamp, dot, exp, exp2, float, floor, Fn, If, interleavedGradientNoise, ivec2, length, log2, max, min, mix, round, screenCoordinate, select, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { swappable } from '../gpu/three-internals.ts';
 import { jitteredProjection, temporalJitter } from './temporal-sequence.ts';
 
@@ -103,20 +103,30 @@ export class Steady {
       const there = world.mul(vec4(place(which as unknown as Vec2, max(close, 1e-5) as unknown as Float), 1)).toVar(), old = this.before.mul(there).toVar();
       const still = old.toVar(), moved = float(0).toVar(), parted = float(0).toVar(); for (const m of this.movers) { const p = abs(m.into.mul(there).xyz).toVar(), then = m.before.mul(there).toVar(); parted.assign(max(parted, length(then.xy.div(max(then.w, 1e-4)).sub(still.xy.div(max(still.w, 1e-4))).mul(this.whole).mul(0.5)))); If(max(p.x, max(p.y, p.z)).lessThan(1), () => { old.assign(then); moved.assign(1); }); }
       const ndc = old.xy.div(max(old.w, 1e-4)), from = uv.sub(which.div(this.part)).add(vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5))).toVar() as unknown as Vec2, step = length(from.sub(uv).mul(this.whole)).toVar() as unknown as Float;
-      const known = this.kept.greaterThan(0.5).and(old.w.greaterThan(0)).and(from.x.greaterThan(0)).and(from.y.greaterThan(0)).and(from.x.lessThan(1)).and(from.y.lessThan(1)), out = vec3(even).toVar();
+      const known = this.kept.greaterThan(0.5).and(old.w.greaterThan(0)).and(from.x.greaterThan(0)).and(from.y.greaterThan(0)).and(from.x.lessThan(1)).and(from.y.lessThan(1)), out = vec3(even).toVar(), before = float(mean.x).toVar();
       If(known, () => {
         // Brightness and colour apart: in front of a fence of black and white bars anything is bright enough, but nothing is red.
         const was = tones(this.sharp(from)).toVar(), wide = sqrt(max(square.div(9).sub(mean.mul(mean)), 0)).mul(mix(1.25, 1, smoothstep(0, 12, step))).toVar();
         // Colours that are nowhere around here now belong to something that has gone. Pulled to the middle, and not cut off for each colour, so no hue appears.
-        const gap = was.sub(mean).toVar(), much = abs(gap).div(max(wide, 1 / 512)).toVar(), far = max(much.x, max(much.y, much.z)).toVar(), fit = colours(mean.add(gap.div(max(far, 1))) as unknown as Vec3);
+        // Bars about as wide as a point of the scene are all bar in one picture and all gap in the next. Around here looks even then, and holding the past to that
+        // shows broad bands. So the past may also be as bright as around here was in the last few pictures. That is soon forgotten, and does not count where what stood here
+        // has gone elsewhere since, by its distance: beside a tree that passes, the past is of the tree.
+        const kept = this.history.load(ivec2(from.mul(this.whole))).a.toVar(), level = kept.div(32).floor().toVar(), then = this.before.mul(world.mul(vec4(place(which as unknown as Vec2, exp2(level.add(0.5).div(5.5).sub(11)) as unknown as Float), 1))).toVar();
+        const apart = length(then.xy.div(max(then.w, 1e-4)).sub(old.xy.div(max(old.w, 1e-4))).mul(this.whole).mul(0.5)), stays = kept.greaterThanEqual(0).and(moved.lessThan(0.5)).and(apart.lessThan(1.5));
+        const lately = select(stays, kept.sub(level.mul(32)).div(31), mean.x).toVar(), other = lately.sub(mean.x).toVar();
+        before.assign(mix(lately, mean.x, quick.mul(4).clamp(0, 1).oneMinus().mul(0.5)));
+        const middle = mean.add(vec3(other.mul(0.5), 0, 0)).toVar(); wide.addAssign(vec3(abs(other).mul(0.5), abs(other).mul(vec2(0.12))));
+        const gap = was.sub(middle).toVar();
+        const much = abs(gap).div(max(wide, 1 / 512)).toVar(), far = max(much.x, max(much.y, much.z)).toVar(), fit = colours(middle.add(gap.div(max(far, 1))) as unknown as Vec3);
         // Where a moving thing was and is no longer, all that is kept is of that thing (not while it stands still: its edge only trembles with the looks). The same where the kept picture is of something quite different, as in a turning wheel.
-        const left = this.history.sample(from).level(float(0)).a.sub(moved).clamp(0, 1).mul(smoothstep(0.25, 1.5, parted)), lost = max(left.mul(0.9), smoothstep(1.5, 5, far).mul(0.3));
+        const left = kept.negate().clamp(0, 1).mul(moved.oneMinus()).mul(smoothstep(0.25, 1.5, parted)), lost = max(left.mul(0.9), smoothstep(1.5, 5, far).mul(0.3));
         // A place that the nearest look just misses learns less from this scene. Snow in the air has no history of its own. Nor has what is lost; both get the soft picture of now, or its points would show as blocks.
         // While a place moves, old pictures are read between their points again and again; bars of a fence then run together, unless more comes from now.
         const sure = clamp(all, 0.1, 1), passing = max(quick.mul(1.7).min(0.9), lost).toVar(), share = max(sure.mul(FRESH).mul(smoothstep(0, 3, step).mul(2).add(1)), passing);
         out.assign(mix(fit, mix(now, even, smoothstep(0.02, 0.2, passing)), share));
       });
-      return vec4(out, moved);
+      // Below nothing: part of a moving thing. Otherwise how far away this place is (64 steps, 5.5 for twice as far) and how bright it was around here in the last few pictures (32 steps): together whole numbers that a half float holds exactly.
+      return vec4(out, select(moved.greaterThan(0.5), -1, floor(clamp(log2(max(close, 1e-5)).add(11).mul(5.5), 0, 63)).mul(32).add(round(clamp(before, 0, 1).mul(31)))));
     });
   }
   /** The kept picture between its points, without getting softer each time (Catmull-Rom in five looks). */
