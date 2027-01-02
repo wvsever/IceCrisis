@@ -42,14 +42,18 @@ def spruce_small(k):
 
 def spruce_broad(k):
     """Shorter mature spruce with a broader crown relative to its height."""
-    spruce_tree(k, 12.4, 3.0, "broad-mature")
+    first = len(k.chunks)
     k.bank([(-.8, 0, .1), (.8, 0, -.1)], 2.2, .38, "foot")
+    reserved = sum(len(c[6]) for c in k.chunks[first:])
+    spruce_tree(k, 12.4, 3.0, "broad-mature", reserved_triangles=reserved)
 
 
 def spruce_young_narrow(k):
     """Young, slender spruce with its own branch and snow-cushion seed."""
-    spruce_tree(k, 5.2, 1.12, "narrow-young")
+    first = len(k.chunks)
     k.bank([(-.45, 0, .1), (.45, 0, -.1)], 1.4, .26, "foot")
+    reserved = sum(len(c[6]) for c in k.chunks[first:])
+    spruce_tree(k, 5.2, 1.12, "narrow-young", reserved_triangles=reserved)
 
 
 def beech(k):
