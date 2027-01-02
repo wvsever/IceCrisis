@@ -1,6 +1,6 @@
 # Bear Left Rally — smartphone and private Cloudflare DEV playtesting
 
-**State.** Planned, 2 January 2027. Owner requested smartphone support, steering by rotating the phone like a wheel, and a single-player development website for personal playtesting. No mobile implementation, Cloudflare account configuration, deployment URL or physical-device performance is asserted by this plan.
+**State.** Planned, 2 January 2027. Owner requested smartphone support, steering by rotating the phone like a wheel, and a single-player development website for personal playtesting. First controls for a phone (01 to 03) are in the game, tried in emulation only: see [On a phone](../README.md#on-a-phone). No Cloudflare account configuration, deployment URL or physical-device performance is asserted by this plan.
 
 Read [game instructions](../AGENTS.md), [root instructions](../../../AGENTS.md), [engine instructions](../../../arctic-engine/AGENTS.md), [input module](../../../arctic-engine/input/README.md) and [lifecycle](../../../docs/architecture/lifecycle.md). Coordinate with GM-05, AE-09, AE-02, AE-10 and PERF-04. This is DEV work, not a release or acceptance gate.
 
