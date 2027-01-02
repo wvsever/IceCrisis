@@ -28,13 +28,13 @@ import type { Model } from '../../../../arctic-engine/assets/models.ts';
 import { Waterfall } from './waterfall.ts';
 import { treeOf, Woods } from './trees.ts';
 import { bridges } from './bridges.ts';
-import { CarView } from './car.ts';
+import { CarView, sticks } from './car.ts';
 import { SOFT } from '../sim/solid.ts';
 import { Geiranger } from './geiranger.ts';
 import { landOf } from './land.ts';
 import { norway } from './norway.ts';
 import { peaks } from './peaks.ts';
-import { DUST, gravelRoad, Lakes } from './strynefjell.ts';
+import { DUST, gravelRoad, Lakes, scrub } from './strynefjell.ts';
 import { Roadside } from './roadside.ts';
 import { Sea } from './sea.ts';
 import { village } from './village.ts';
@@ -71,11 +71,12 @@ export class World {
   /** The river that falls down the wall, where the stage has it. */ private fall: Waterfall | null = null;
   /** The waterfalls and the village across the fjord, where the stage has them. */ private afar: Geiranger | null = null;
   /** The trees, where the stage has them. */ woods: Woods | null = null;
+  /** Bushes and loose stones beside a gravel road: too small to be missed in the water. */ private low: Group | null = null;
   /** Lakes among the hills, where the stage has them. */ private lakes: Lakes | null = null;
   /** Open water, where the stage has it. */ sea: Sea | null = null;
   ground!: SnowGround; private passing: PassingPicture | null = null; private close: NearLand | null = null; private opened: Landscape | null = null; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0; /** Seconds of this picture. */ private beat = 0; /** How much snow the wheels have thrown up from deep snow lately, 0 to about 1. */ private thick = 0;
 
-  private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName, car: Model) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light], from = stage.hills?.sun; this.light = facing(l, from ? new Vector3(from[0], 0, from[1]).normalize() : SIDE); this.lamps = lamps; this.car = new CarView(car); this.ghost = new CarView(car, true); }
+  private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName, car: Model) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light], from = stage.hills?.sun; this.light = facing(l, from ? new Vector3(from[0], 0, from[1]).normalize() : SIDE); this.lamps = lamps; sticks(stage.gravel ? [0.3, 0.28, 0.25] : null); this.car = new CarView(car); this.ghost = new CarView(car, true); }
   static async open(renderer: WebGPURenderer, stage: Stage, camera: PerspectiveCamera, light: LightName, car: Model, openLand: OpenLandscape | null, note: (text: string) => void) { const w = new World(renderer, stage, light, car); await w.build(camera, openLand, note); return w; }
 
   private async build(camera: PerspectiveCamera, given: OpenLandscape | null, note: (text: string) => void) {
@@ -98,9 +99,9 @@ export class World {
       // Rock is dear, and the road runs for kilometres along its foot: only what is close by is drawn in full.
       note('Painting the mountains…'); await breathe(); this.weather(); this.shadow.follow(new Vector3(), light.sun, 130); const pieces = landIn(l.root), p = road.pointAt(stage.start); this.passing = new PassingPicture(renderer, pieces, scene, sun, this.fill, { size: debugged('far'), patient: new URLSearchParams(location.search).has('still') }); this.passing.whole(renderer, new Vector3(p.x, ground.height(p.x, p.z) + 2.5, p.z)); this.close = new NearLand(pieces, this.passing.worn); }
     }
-    if (stage.hills?.around) { note('Raising the mountains…'); await breathe(); scene.add(peaks(stage.hills.around, stage.land, light.sun, stage.hills.afar && stage.hills.line, stage.hills.thawed && 470)); if (stage.hills.afar) { this.afar = new Geiranger(stage, light.sun, this.lamps); scene.add(this.afar.root); } if (stage.hills.river) { this.fall = new Waterfall(stage); scene.add(this.fall.root); } }
+    if (stage.hills?.around) { note('Raising the mountains…'); await breathe(); scene.add(peaks(stage.hills.around, stage.land, light.sun, stage.hills.afar && stage.hills.line, stage.hills.thawed && { top: 540, at: stage.hills.thawed })); if (stage.hills.afar) { this.afar = new Geiranger(stage, light.sun, this.lamps); scene.add(this.afar.root); } if (stage.hills.river) { this.fall = new Waterfall(stage); scene.add(this.fall.root); } }
     else if (!openLand || islands) { const all = new Group(), wide = islands ? 6.4 : 3.4; /* Drawn larger they stand as much further off, and the haze of their own size would hide them. */ all.add(mountains({ sun: light.sun, air: 1.6 / wide, ...(islands ? { open: Math.PI, ends: [1.15, 1.9] as const } : {}) })); all.scale.set(wide, 3.4 * (stage.hills?.peaks ?? 1), wide); scene.add(all); }
-    if (stage.gravel) scene.add(gravelRoad(stage)); else if (stage.paved) scene.add(bridges(stage, openLand ? SHADE : null, this.lamps));
+    if (stage.gravel) { scene.add(gravelRoad(stage)); if (stage.hills?.thawed) { this.low = scrub(stage); scene.add(this.low); } } else if (stage.paved) scene.add(bridges(stage, openLand ? SHADE : null, this.lamps));
     if (stage.tunnel) {
       note('Digging the tunnel…'); await breathe(); this.tunnel = new TunnelView(stage, this.lamps, light.lit); scene.add(this.tunnel.root, ...this.near);
       const { much, light: own, at } = this.roof, under = much.mul(smoothstep(13, 8, length(positionWorld.sub(at)))); scene.environmentNode = mix(around(scene.environment) as unknown as Node<'vec3'>, own as unknown as Node<'vec3'>, under) as unknown as typeof scene.environmentNode;
@@ -173,5 +174,5 @@ export class World {
   }
   /** How much the lamps are needed. */ get dark() { return Math.max(this.lamps, 0.4 * (this.tunnel?.car.roofed ?? 0)); }
   /** `shown` false: the snow goes on, without a picture. */
-  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.lakes?.reflect(renderer, this.scene, camera, this.sun, [this.powder.root, this.ghost.root]); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.lakes?.reflect(renderer, this.scene, camera, this.sun, [this.powder.root, this.ghost.root, ...(this.low ? [this.low] : [])]); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
 }

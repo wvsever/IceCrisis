@@ -37,5 +37,7 @@ export function snowAt(x: number, z: number): number {
   const patch = rolling(x * 0.021 + 7, z * 0.034, 84) * 0.62 + rolling(x * 0.075, z * 0.11, 85) * 0.3 + rolling(x * 0.3, z * 0.3, 86) * 0.08, hollow = Math.max(-0.16, Math.min(0.22, straight(hollows, x, z) * 0.09)), high = 0.16 * smooth(335, 520, y), face = 0.3 * smooth(0.75, 1.15, steepAt(x, z));
   return smooth(0.6, 0.7, patch + hollow + high - face);
 }
+/** Low humps, in two sizes that lie turned to each other, so that no rows show. */
+const tussocks = (x: number, z: number) => (rolling(x * 0.21 + z * 0.15, z * 0.21 - x * 0.15, 87) - 0.5) * 0.28 + (rolling(x * 0.19 - z * 0.41, z * 0.19 + x * 0.41, 88) - 0.5) * 0.16;
 /** Height of the land with its tussocks and the old snow on it. */
-export const heightOf = (x: number, z: number) => { const y = wall.heightOf(x, z), rim = smooth(1, 45, Math.min(x - LAND.x, LAND.x + LAND.w - x, z - LAND.z, LAND.z + LAND.h - z)); return rim > 0 ? y + rim * ((rolling(x * 0.31, z * 0.31, 87) - 0.5) * 0.4 + 0.45 * snowAt(x, z)) : y; };
+export const heightOf = (x: number, z: number) => { const y = wall.heightOf(x, z), rim = smooth(1, 45, Math.min(x - LAND.x, LAND.x + LAND.w - x, z - LAND.z, LAND.z + LAND.h - z)); return rim > 0 ? y + rim * (tussocks(x, z) + 0.45 * snowAt(x, z)) : y; };
