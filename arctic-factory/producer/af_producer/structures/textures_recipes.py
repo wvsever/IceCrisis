@@ -9,7 +9,7 @@ from ..materials_noise import blur, cellular, fbm, gradient, hash_grid, mix, per
 
 CELLS = {"painted-boards": (1, 28), "timber": (1, 26), "painted-steel": (2, 3), "corrugated": (4, 2), "concrete": (2, 3),
          "roofing": (1, 4), "masonry": (0, 0), "metal": (0, 0), "moulded": (0, 0),
-         "brick": (0, 0), "solar": (0, 0), "foliage": (0, 0), "asphalt": (0, 0), "facade-coating": (0, 0)}
+         "brick": (0, 0), "solar": (0, 0), "foliage": (0, 0), "asphalt": (0, 0), "facade-coating": (0, 0), "coated-aluminium": (0, 0), "brushed-stainless": (0, 0)}
 
 
 class Grid:
@@ -392,6 +392,27 @@ def facade_coating(g):
     return albedo, height, .49 + .045 * fine + .025 * broad, .1, None
 
 
+def coated_aluminium(g):
+    """Satin dielectric powder coating on architectural extrusions, tintable."""
+    n = min(240, max(1, g.n // 4))
+    fine = g.fbm(n, n, 1030, 1)
+    broad = g.fbm(7, 7, 1031, 2)
+    albedo = _fill(g, .91, .91, .91) * (1 + .018 * fine + .012 * broad)[..., None]
+    height = .000055 * fine + .000025 * broad
+    return albedo, height, .36 + .045 * fine + .025 * broad, .08, None
+
+
+def brushed_stainless(g):
+    """Neutral exposed steel with subtle directional brushing, not zinc spangle."""
+    n = min(280, max(1, g.n // 3))
+    brush = g.fbm(5, n, 1040, 1)
+    broad = g.fbm(6, 6, 1041, 3)
+    albedo = _fill(g, .56, .57, .58) * (1 + .045 * brush + .025 * broad)[..., None]
+    height = .000035 * brush + .00002 * broad
+    # Directional microtexture is baked; the BRDF remains isotropic.
+    return albedo, height, .32 + .065 * brush + .04 * broad, .05, None
+
+
 RECIPES = {"painted-boards": painted_boards, "timber": timber, "painted-steel": painted_steel, "corrugated": corrugated,
            "concrete": concrete, "roofing": roofing, "masonry": masonry, "metal": metal, "moulded": moulded,
-           "brick": brick, "solar": solar, "foliage": foliage, "asphalt": asphalt, "facade-coating": facade_coating}
+           "brick": brick, "solar": solar, "foliage": foliage, "asphalt": asphalt, "facade-coating": facade_coating, "coated-aluminium": coated_aluminium, "brushed-stainless": brushed_stainless}

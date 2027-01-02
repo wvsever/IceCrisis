@@ -7,9 +7,9 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 | AF-LANDSCAPE-001.layout.json | Tiles, floes, nine cameras, three lighting profiles, LOD policies, clearance anchors |
 | AF-LANDSCAPE-002.layout.json | The same fjord with a settlement, harbour, ships and platforms; seven cameras and an afternoon light |
 | AF-LANDSCAPE-004.layout.json | The bay before the glacier, for Last Bear Standing: five kinds of iceberg around the ice of the game at (-470, -6620); five cameras. No boats, so no clear channel |
-| AF-LANDSCAPE-005.layout.json | The way home, for Arctic Rescue: a small station on the open coast behind the shore of the game at (1880, 420); five cameras |
+| AF-LANDSCAPE-005.layout.json | The way home, for Arctic Rescue: a small station on the open coast behind the shore of the game at (1880, 420), with a raised station, a field outpost, a harbour office and three sampled cabins along the coast; eight cameras |
 | AF-LANDSCAPE-006.layout.json | The head office with its car park on the frozen fjord, for Charge Rage; seven cameras |
-| AF-LANDSCAPE-007.layout.json | 3.2 km of the real Atlantic road with its four bridges, for Bear Left Rally; six cameras |
+| AF-LANDSCAPE-007.layout.json | 3.2 km of the real Atlantic road with its four bridges and a small village, for Bear Left Rally; thirteen cameras |
 | preview_structures.py | Renders single structure parts on a review islet, or with `--together 8` eight side by side |
 | layout.schema.json | Structure of a layout. Unknown keys are refused. |
 | af_scenes/ | Validation, composition and clearance check. Standard library only, except `check`, which needs NumPy |
@@ -77,6 +77,32 @@ $AF_BLENDER_PYTHON preview_structures.py --out /tmp/asset-views --part PART_NAME
 Replace PART_NAME with a producer part. The shared `camera_presets.py` calculates perspective camera positions from world-space bounds, subject yaw, image aspect and vertical field of view. Focal length uses a 24 mm vertical full-frame-equivalent gate; the default is the existing 34-degree vertical FOV. Full-subject presets fit all eight bounding-box corners; near and material views deliberately crop. Low elevation views may raise their target to satisfy minimum eye height. Overhead is near-nadir (89.5 degrees), and isometric is an isometric-like perspective, not orthographic. Group views retain their single group camera and honour the chosen aspect and lens. These are inspection views, not calibrated reference-photo matches or guaranteed unobstructed interior views.
 
 The camera records are ordinary immutable scene descriptor inputs, so the existing Cycles and WebGPU paths can use the same positions and vertical FOV. The preview command itself uses software WebGPU. No REF allowlist expansion is made here. Geometry tests cover framing and cardinal directions independently of a GPU; photographic qualification still requires inspecting original renders.
+
+### Explicit photographic poses and interior inspection
+
+Add `--camera-plan /tmp/cameras.json` to `build_landscape.py`, `review_landscape.py` or `preview_structures.py` to append up to 32 data-only custom views. A plan is an array of camera records in world-space metres, Y up. Example coordinates below are illustrative, not a measured Aguilonius reference pose; substitute the actual positions from the scene layout or photographic calibration.
+
+```json
+[
+  {
+    "id": "photo-reference",
+    "purpose": "Manually matched photographic perspective",
+    "position": [20, 3, 35],
+    "target": [0, 4, 0],
+    "focalLengthMm": 50,
+    "near": 0.1,
+    "far": 14000
+  }
+]
+```
+
+Use either `focalLengthMm` (24 mm vertical full-frame-equivalent gate) or `verticalFovDegrees`, not both. Existing camera IDs cannot be replaced. Camera positions must obey layout bounds, the minimum eye height and existing clearance checks; the fjord's protected camera set is unchanged. For close interiors select explicit positions and targets from actual geometry; this does not guarantee room clearance or visibility, and existing landscape clearance checks may reject interior views. The preview layout provides the actual placed object transforms. No new interior geometry is inferred.
+
+```sh
+$AF_BLENDER_PYTHON review_landscape.py --scene AF-LANDSCAPE-006 --out /tmp/office-photo --camera-plan /tmp/cameras.json --cases photo-reference:neutral-overcast --size 1920x1080 --samples 64
+```
+
+Custom landscape builds retain `capture.layout.json` with its exact SHA-256 in `build-report.json`. The whole-package cache includes the normalized layout hash; unchanged producer stages still use their existing caches. Both renderers use the same camera pose in the resulting descriptor. Existing packages cannot be modified by `review_landscape.py --package --camera-plan`; build a new revision. For comparisons, reuse the same plan, lighting profile, aspect and output settings. This is manual pose input, not automatic reference-photo alignment. The remote gateway allowlist remains unchanged.
 
 ## How a scene is composed
 

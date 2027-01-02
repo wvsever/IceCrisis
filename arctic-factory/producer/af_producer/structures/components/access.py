@@ -5,8 +5,8 @@ from . import worn
 
 
 def steel_stairs(k, x, z, top, looks, wide=1.15, steps=24, going=.245):
-    """Open steel flight that runs down from (x, top, z) towards -X. `looks` has `string` and `tread`, which the rails share."""
-    n = steps; rise, run = top / n, going; tread = looks["tread"]; rail = worn(tread, .2)
+    """Open steel flight that runs down from (x, top, z) towards -X. `looks` has `string` and `tread`, and an optional separate `rail`."""
+    n = steps; rise, run = top / n, going; tread = looks["tread"]; rail = worn(looks.get("rail", tread), .2)
     for s in (-wide / 2, wide / 2):
         k.beam((x, top - .2, z + s), (x - n * run, -.25, z + s), .06, .26, *looks["string"])
     for i in range(0, n, (1, 3, 8)[k.detail]):
@@ -66,6 +66,14 @@ class SunkenDrive:
         """As `outside`, and also keeps snow out of half a metre behind the recessed door. Only for meshes of snow; the drive itself is not longer."""
         approach = np.maximum(np.abs(z - self.z) - self.half, np.maximum(self.wall - .5 - x, x - self.wall))
         return np.minimum(self.outside(x, z), approach)
+
+
+    def plinth_snow_distance(self, u):
+        """Signed facade distance to the continuous sunken lane and canopy bay; u is -world z."""
+        lo = min(self.bay[1], self.z - self.half)
+        hi = max(self.bay[3], self.z + self.half)
+        z = -np.asarray(u, dtype=float)
+        return np.maximum(lo - z, z - hi)
 
 
 def draw_sunken_drive(k, drive, low, head, looks, top=.10):

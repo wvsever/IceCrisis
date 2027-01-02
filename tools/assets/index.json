@@ -407,8 +407,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-a.levels",
-              "bytes": 494712,
-              "sha256": "65d82f8153e3cf260e3037fb1abb37546d7fabcffc34bc8330ae72e95f496a1f"
+              "bytes": 247440,
+              "sha256": "d7474364e1b684c9eb4058f5ca2e9479e62712cd931e858976cfa008d2963b33"
             }
           ],
           "consumers": [
@@ -453,8 +453,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-b.levels",
-              "bytes": 470640,
-              "sha256": "04fcab6e90c3c069d2cae91c192ce0602aa1f99af8c6ee41e25e15d71fba14a3"
+              "bytes": 235388,
+              "sha256": "d9023808a588476a04a141bd02440f9236e7050dc7dce4a4188fefb9515d2a7d"
             }
           ],
           "consumers": [
@@ -491,8 +491,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-c.levels",
-              "bytes": 374832,
-              "sha256": "ee806f14f746b141525c6140dbb6ece47c6312ae42f5b6b6ceeaa930c9b09278"
+              "bytes": 187436,
+              "sha256": "91ec2075660e8b805240214443b94cdb25433500500037d5a111c3e71ad81562"
             }
           ],
           "consumers": [
@@ -529,8 +529,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-d.levels",
-              "bytes": 398664,
-              "sha256": "0a10c0267fe1172f22b61718d4f946acaf2f96ff0beb264b8fc37642d7caf498"
+              "bytes": 199364,
+              "sha256": "1dffefd58e61b25ce1dd451cb5851a9aef2e952658c3c3b5c3b7cba151bd8257"
             }
           ],
           "consumers": [
@@ -567,8 +567,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/ice-floe-e.levels",
-              "bytes": 370392,
-              "sha256": "bd047bb55967d43ee8fb9e3956fd25e90650048c23d783f7459dc1e4e293ecae"
+              "bytes": 185276,
+              "sha256": "ead556b3ca08b27da053c49748fed71df024ee7d28b9754b47ca68f64b53883f"
             }
           ],
           "consumers": [
@@ -605,8 +605,8 @@
             {
               "role": "levels",
               "path": "games/arctic-leap/game/public/models/iceberg.levels",
-              "bytes": 593016,
-              "sha256": "9dfb742249034742cc763a831b36f3d9bdc2d5f5e05f7254973b6cc46f156d52"
+              "bytes": 296564,
+              "sha256": "95937f558d579d85f48c61f3f752f9055ab9710f32ff1649a69950d090d43fc8"
             }
           ],
           "consumers": [
@@ -1735,7 +1735,7 @@
       "kind": "model",
       "category": "AF-10",
       "title": "Halls, silos, tank farms and process plant made from structure definitions",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },

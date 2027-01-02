@@ -1,0 +1,7 @@
+# Paint of wooden walls in the north. Reds and white are common, strong colours are not.
+schemaVersion: 1
+kind: palette
+id: nordic-facades
+title: Painted wooden walls
+choices: [falu-red, oxide-red, barn-red, ochre, signal-yellow, straw, fjord-blue, pale-blue, ink-blue, moss-green, sage, sea-green, house-white, cream, stone-grey, slate-grey, burnt-orange, plum, tarred]
+weights: [5, 4, 3, 4, 3, 2, 3, 2, 2, 3, 2, 2, 4, 2, 2, 1, 2, 1, 1]
