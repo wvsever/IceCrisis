@@ -91,7 +91,7 @@ export const uprightOf = (c: Car) => Math.cos(c.roll) * Math.cos(c.pitch);
 /** Something struck the body at `hard` metres a second, so far to the right of the middle and ahead of it. A tap leaves only a scratch. In front are the engine and the steering. */
 export function harmed(c: Car, hard: number, right: number, ahead: number) {
   const { harm } = c; harm.body = Math.min(1, harm.body + Math.max(0, hard - 0.5) * 0.035); if (ahead < 0.9) return;
-  harm.engine = Math.min(WORST.engine, harm.engine + Math.max(0, hard - 3.5) * 0.03); if (Math.abs(right) > 0.35) harm.bent = clamp(harm.bent - Math.sign(right) * Math.max(0, hard - 2.5) * 0.0035, -WORST.bent, WORST.bent);
+  harm.engine = Math.min(WORST.engine, harm.engine + Math.max(0, hard - 5) * 0.02); if (Math.abs(right) > 0.35) harm.bent = clamp(harm.bent - Math.sign(right) * Math.max(0, hard - 2.5) * 0.0035, -WORST.bent, WORST.bent);
 }
 /** Where a wheel stands: its place over the ground. */
 export function wheelAt(spec: CarSpec, c: Car, n: number) { const [way, fore] = PLACES[n]!, a = way * spec.side, b = fore ? spec.front : -spec.rear, s = Math.sin(c.yaw), k = Math.cos(c.yaw); return { x: c.x - k * a + s * b, z: c.z + s * a + k * b, right: a, ahead: b }; }
@@ -128,7 +128,7 @@ export function drive(spec: CarSpec, c: Car, controls: Controls, ground: Pick<Gr
   const own = Math.max(0, turns * ratio * (30 / Math.PI)), slipping = Math.max(own, spec.idle + gas * (back || c.gear === 1 ? 2600 : 600)); c.rpm += (Math.min(slipping, spec.redline + 300) - c.rpm) * Math.min(1, 14 * dt);
   c.shift = Math.max(0, c.shift - dt);
   // By the speed over the ground as well, or wheels that spin on ice would go through all gears.
-  if (!back && !c.shift && c.air < 0.1) { const real = (Math.max(0, ahead0) / radius) * ratio * (30 / Math.PI), next = spec.gears[c.gear], lower = spec.gears[c.gear - 2]; if (next && own > spec.redline * 0.95 && real > spec.redline * 0.55) { c.gear++; c.shift = 0.12; } else if (lower && own < 3300 && real * (lower / spec.gears[c.gear - 1]!) < spec.redline * 0.78) { c.gear--; c.shift = 0.1; } }
+  if (!back && !c.shift && c.air < 0.1) { const real = (Math.max(0, ahead0) / radius) * ratio * (30 / Math.PI), next = spec.gears[c.gear], lower = spec.gears[c.gear - 2]; if (next && own > spec.redline * 0.95 && real > spec.redline * 0.55) { c.gear++; c.shift = 0.12; } else if (lower && (own < 3300 || real < 1300) && real * (lower / spec.gears[c.gear - 1]!) < spec.redline * 0.78) { c.gear--; c.shift = 0.1; } }
   const crank = c.shift ? 0 : gas > 0 ? pull(spec, Math.max(c.rpm, spec.idle)) * gas * (1 - c.harm.engine) : -Math.min(60, own * 0.012), even = (crank * ratio * 0.88) / 4, rearward = spec.rearward ?? 0.5, torques = [even * 2 * (1 - rearward), even * 2 * rearward] as const, coupled = 1 - Math.abs(2 * rearward - 1);
 
   const was = { vx: c.vx, vz: c.vz }, h = dt / PARTS; c.hit = c.bang = 0; const flew = c.air;
