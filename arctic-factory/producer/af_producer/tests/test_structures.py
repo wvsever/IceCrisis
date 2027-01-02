@@ -902,6 +902,56 @@ class InfrastructureSnowTest(unittest.TestCase):
                 self.assertLess(float(p[:, 1].max()), .20)
 
 
+class KamadoTest(unittest.TestCase):
+    def test_active_cooker_has_no_settled_snow_at_any_lod(self):
+        from af_producer.structures.components import fittings
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "kamado")
+            fittings.kamado(k)
+            self.assertTrue(k.chunks)
+            self.assertTrue(all(np.isfinite(c[0]).all() for c in k.chunks))
+            self.assertTrue(all(np.allclose(c[5], 0) for c in k.chunks))
+            self.assertEqual(k.snow, 1.0, "snow exclusion must not leak to other fixtures")
+
+    def test_slatted_shelves_and_supports(self):
+        from af_producer.structures.components import fittings
+        counts = []
+        for detail in (0, 1, 2):
+            for side in (-1, 1):
+                k = Kit(11, detail, "shelf")
+                fittings._kamado_shelf(k, side, .88, (.30, .31, .32))
+                wood = [c[0] for c in k.chunks if c[4][0] == INDEX["timber"]]
+                self.assertTrue(wood)
+                tops = [c for c in wood if np.allclose(c[:, 1], .795)]
+                self.assertEqual(len(tops), 4 if detail < 2 else 1)
+                intervals = sorted((float(c[:, 0].min()), float(c[:, 0].max())) for c in tops)
+                for a, b in zip(intervals, intervals[1:]):
+                    self.assertGreater(b[0] - a[1], .005)
+                self.assertGreaterEqual(intervals[0][0], -.8 - 1e-8)
+                self.assertLessEqual(intervals[-1][1], .8 + 1e-8)
+                self.assertTrue(any(c[4][0] == INDEX["painted-steel"] for c in k.chunks))
+                if side == 1:
+                    counts.append(sum(len(c[6]) for c in k.chunks))
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
+    def test_lower_draft_hardware_is_on_cooker_front(self):
+        from af_producer.structures.components import fittings
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "kamado-hardware")
+            fittings._kamado_hardware(k, .88)
+            if detail == 2:
+                self.assertFalse(k.chunks)
+                continue
+            front = [c[0] for c in k.chunks if c[0][:, 2].min() > .30]
+            self.assertTrue(front)
+            p = np.concatenate(front)
+            self.assertGreater(float(p[:, 2].max()), .35)
+            self.assertLess(float(p[:, 1].max()), .66)
+            self.assertGreater(float(p[:, 1].min()), .50)
+            self.assertTrue(any(c[0][:, 0].max() < -.35 for c in k.chunks))
+
+
 DRAWN = tuple(asset for asset in MODULES if asset not in (*ITEMS, *DEFINED))  # test_items and test_definitions build the others
 
 
