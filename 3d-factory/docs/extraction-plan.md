@@ -12,7 +12,7 @@ Before step 4, `games/arctic-leap/factory/` held about 36,000 lines. The produce
 | The factory borrows the mesh simplifier from the game's `node_modules` | `factory/derive_lods.cjs` |
 | The Arctic Factory downloads Blender through this factory | `blender_archive.py`, named 43 times in workflows |
 | The Remote Factory imports the resolver and render code | `remote-factory/adapters/` |
-| **The 2D artwork checks import a file from it** | `tools/runtime_ci_scope.py` imports `structural_ci_scope.py` |
+| **The 2D artwork checks import a file from it** (no longer: it is in `tools/` now) | `tools/runtime_ci_scope.py` imports `structural_ci_scope.py` |
 | Scripts find the repository by counting parent folders | at least 11 files, listed in the statement |
 | Paths in the stage resolver | `polar_bear_stages.cjs` accepts only `games/arctic-leap/` |
 | Workflows | 55 name the factory, 33 the development lane |
@@ -55,7 +55,6 @@ Found on 31 December 2026 by reading every tracked script and workflow. Workflow
 |---|---|
 | Build tools of Arctic Leap | `polar_bear_stages.cjs` |
 | Remote Factory | `polar_bear_stages.cjs`, `validate.cjs`, `optimize_glb.cjs`, `derive_lods.cjs`, `pb11_assemble.py`, `pb11_qualify_assembly.py`, `pb11_compatibility.cjs`, `runtime_preview.py`, `source_verify.py`, `produce.py` |
-| 2D artwork checks | `structural_ci_scope.py` |
 | Review scripts in the development lane, imported | `deformation_metrics.py`, `pb11_assemble.py`, `pb11_qualify_assembly.py`, `visual_render.py`, and from `producer/`: `bear.py`, `bear_coat.py`, `bear_face.py`, `bear_groom_cards.py`, `bear_motion.py`, `bear_rig.py`, `bear_rig_contract.py`, `blender_io.py`, `core.py`, `rig.py`, `worker.py` |
 | The same, started or read as a file | `derive_lods.cjs`, `pb11_compatibility.cjs`, `validate.cjs`, `producer/bear_distal.py` |
 | `games/arctic-leap/review/` | `contact_metrics.py`, `visual_qa.py`, `visual_render.py` |

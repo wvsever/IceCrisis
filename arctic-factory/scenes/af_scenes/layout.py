@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from af_contracts import canonical, schema
-from af_contracts.descriptor import check_reference_cameras
+from af_contracts.descriptor import check_reference_cameras, check_photographic_lights
 from af_contracts.errors import ContractError
 from af_contracts.receipts import check_unique
 
@@ -102,6 +102,7 @@ def check_layout(layout: Any) -> None:
 
     if structures:
         placed_parts(structures)
+        check_photographic_lights(structures['placements'])
     policies = {policy["id"]: policy for policy in layout["lodPolicies"]}
     for policy in layout["lodPolicies"]:
         distances = policy["minSwitchDistancesMetres"]

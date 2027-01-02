@@ -34,9 +34,10 @@ import { DT, JUMP } from './simulation/constants';
 import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { modelsFor } from './assets/ids';
-import { FLOE_COUNT, generateCourse, isCourseProfile, LAUNCH_SEED } from './world/generate';
+import { coldOf, onwards, paceOf, type Best, type Journey } from './session/journey';
+import { FLOE_COUNT, generateCourse, isCourseProfile, LAUNCH_SEED, quicken } from './world/generate';
 
-export interface GameOptions { /** Startup validation is complete; the container can now become visible. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; /** Which kind of course the seed gives. Left out, the seed decides. */ course?: string; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; diagnosticView?: DiagnosticView; diagnosticPresentation?: DiagnosticPresentation; reducedMotion?: boolean; audio?: AudioAccess; onDebug?(view: DebugView): void }
+export interface GameOptions { /** Startup validation is complete; the container can now become visible. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; /** Which kind of course the seed gives. Left out, the seed decides. */ course?: string; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; diagnosticView?: DiagnosticView; diagnosticPresentation?: DiagnosticPresentation; reducedMotion?: boolean; audio?: AudioAccess; /** Left out, the course stands by itself. */ journey?: Journey; /** The player goes on. Everything of this crossing has been released. */ onNext?(next: Journey): void; /** Keeps the result and returns the best one until now, if there was one. */ onResult?(result: Best): Best | null; onDebug?(view: DebugView): void }
 export interface DebugView { startupTiming?(): GameStartupReport; graphics(): GraphicsDiagnostics & { probe: ProbeResult; startup: StartupSelection; gpuFramesCompleted?: number; gpuFailure?: string | null; gpuStage?: 'initial-frame' | 'ready'; nodeFrameStage?: string; nodePresentedFrames?: number; gtao?: SceneView['gtaoDiagnostics']; recovery?: ReturnType<RecoveryLifecycle<PreparedRecoveryScene<SceneView>>['diagnostics']>; lastDeviceLoss?: DeviceLoss | null; recoveryCleanupFailure?: string | null }; course: Course; state(): GameState; preview(): JumpPrediction | null; aim(): { yaw: number; pitch: number }; drawn(): Report; sound(): SoundLog; desiredCamera(): { profile: CameraProfile; position: number[]; quaternion: number[]; fov: number }; renderedCamera(): CameraEvidenceSnapshot | null; bearLighting(): ReturnType<SceneView['bearLightingReport']>; bearAnimation?(): ReturnType<SceneView['animationReport']>; bearProvenance(): ReturnType<SceneView['bearProvenanceReport']>; selectDiagnosticView?(view: DiagnosticView, expectedTick?: number): void }
 
 /** After a stall the game slows down instead of racing to catch up. */
@@ -56,7 +57,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   if (presentation.previewBatch && (options.light !== 'daylight' || !options.onDebug))
     throw Error('Preview batching requires explicit daylight debug capture');
   const profile = presentation.light === 'neutral' ? VPT_NEUTRAL : LIGHTS[options.light ?? 'daylight'];
-  const seed = options.seed ?? LAUNCH_SEED, course = generateCourse(seed, FLOE_COUNT, isCourseProfile(options.course) ? options.course : undefined), needed: readonly string[] = modelsFor(course);
+  const seed = options.seed ?? LAUNCH_SEED, course = quicken(generateCourse(seed, FLOE_COUNT, isCourseProfile(options.course) ? options.course : undefined), options.journey ? paceOf(options.journey.crossing) : 1), needed: readonly string[] = modelsFor(course);
   const probe: ProbeResult = options.graphicsProbe ? await probeWebGPU(options.graphicsRecoveryProbe) : { status: 'not-requested' };
   startupTiming?.mark('courseAndProbe', performance.now());
   // The sounds are made beside all the rest, and are needed last. Opening them never fails.
@@ -150,7 +151,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   const removeMute = options.audio?.mute.addButton(container);
   const hud = new Hud(container), camera = new FollowCamera(options.camera);
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let state = createGame(course), previous: Bear = structuredClone(state.bear), moments = new MomentTracker(course, state);
+  const { journey } = options, beginning = journey ? { streak: journey.streak, ...(journey.crossing > 1 ? { cold: coldOf(journey.crossing) } : {}) } : {};
+  let state = createGame(course, beginning), previous: Bear = structuredClone(state.bear), moments = new MomentTracker(course, state);
   let phase: 'playing' | 'paused' | 'ended' | 'stopped' = 'playing';
   // Read the live lifecycle across asynchronous boundaries. A stop may occur
   // while a GPU pipeline or submission is pending, even after draw entered.
@@ -317,7 +319,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
 
   function restart() {
     if (isStopped() || scene.graphics.lifecyclePhase !== 'ready' || gpuFailure) return;
-    state = createGame(course);
+    state = createGame(course, beginning);
     previous = structuredClone(state.bear);
     moments = new MomentTracker(course, state);
     scene.reset();
@@ -331,10 +333,16 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     phase = 'ended';
     sound.pause(true);
     input.deactivate();
-    const { score, outcome } = state;
-    hud.showPanel(outcome === 'arrived' ? 'You crossed the ice' : 'Out of energy',
-      `${score.points} points\n${score.fish} of ${catchable(course)} fish, ${score.metres} m in ${Math.round(state.tick * DT)} s`,
-      [{ label: 'Play again', run: restart }, { label: 'Exit', run: exit }]);
+    const { score, outcome } = state, arrived = outcome === 'arrived';
+    const lines = [`${score.points} points`, `${score.fish} of ${catchable(course)} fish, ${score.metres} m in ${Math.round(state.tick * DT)} s`];
+    if (journey) {
+      const points = journey.points + score.points, best = options.onResult?.({ points, crossings: journey.crossing - (arrived ? 0 : 1) }) ?? null;
+      if (journey.crossing > 1) lines.push(`Journey: ${points} points, crossing ${journey.crossing}`);
+      if (best && best.points > 0) lines.push(points > best.points ? `Your best journey until now. It was ${best.points} points` : `Your best journey: ${best.points} points`);
+    }
+    const next = arrived && journey && options.onNext ? [{ label: 'Next crossing', run: () => { const to = onwards(journey, score); stop(); options.onNext!(to); } }] : [];
+    hud.showPanel(arrived ? 'You crossed the ice' : 'Out of energy', lines.join('\n'),
+      [...next, { label: 'Play again', run: restart }, { label: 'Exit', run: exit }]);
   }
 
   function stop() {
@@ -381,6 +389,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     // advance gameplay during that exclusive first frame, or accrue its delay.
     const starting = gpuFrames.completed === 0;
     const seconds = clock.tick(now, starting);
+    if (input.poll(Math.min(seconds, 0.1))) hud.pressFirst();
     if (scene.graphics.lifecyclePhase !== 'ready' || gpuFailure) return;
     if (starting && gpuFrames.busy) return;
     if (phase === 'playing') {

@@ -105,7 +105,7 @@ On both courses:
 - Close behind another boat, its slipstream pulls you along.
 - At full speed a boat turns wide. Sharp bends go best with a drift, or with less gas.
 - A boat that pushes against the ice turns along it by itself.
-- The host chooses how many computer bears join, up to seven; they make room for people. They differ in speed. One person can race alone too.
+- The host chooses how many computer bears join, up to seven; they make room for people. They differ in speed, and one that is far ahead of the nearest player uses less gas until the player is near again, so there is always someone to race. They never get extra speed. One person can race alone too.
 - The race display shows your last and best lap, and the best one ever on this course in this browser.
 - After the finish you watch the first boat that is still racing.
 - 30 seconds after the first one has finished, the race is over for the others too.
@@ -113,7 +113,7 @@ On both courses:
 
 ## How it is built
 - `src/sim` holds the rules and the track and uses no browser or drawing code. It runs in fixed steps of 1/60 second, on the server and in every browser.
-- `src/sim/autopilot.ts` drives the computer bears, on the server, and boats that have finished. They follow the same rules as everyone and get no extra speed.
+- `src/sim/autopilot.ts` drives the computer bears, on the server, and boats that have finished. They follow the same rules as everyone and get no extra speed. `easing` in `server/mode.ts` lets one that is far ahead wait for the players.
 - `server/mode.ts` describes a race to the rooms that all multiplayer games share, [`arctic-engine/server`](../../arctic-engine/server/README.md), and `server/main.ts` starts them. The server decides where the boats are. Browsers only send which keys are down, one per step, so a changed browser cannot drive faster. It keeps everything in memory, uses nothing but Node itself, and runs the TypeScript files as they are.
 - `src/net/protocol.ts` holds the messages, which are Ice Race's own. Raise `PROTOCOL` when an older page and a newer server would misunderstand each other; the page then asks to be loaded again. Only pages from the server's own address may connect; `ALLOWED_ORIGINS` lists others, separated by commas, for a server behind a proxy.
 - `src/net/pilot.ts` hides the delay, with the prediction of the [engine](../../arctic-engine/net/README.md): it plays the rules on from the last state of the server with the keys that are still on their way, and lets small differences glide away.

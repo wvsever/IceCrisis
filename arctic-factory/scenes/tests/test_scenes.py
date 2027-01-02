@@ -356,6 +356,23 @@ class Interpreter(unittest.TestCase):
 
 
 class Layout(unittest.TestCase):
+    def test_photographic_lights_are_authored_and_bounded(self):
+        valid = canonical.read_json(c.ROOT / "scenes" / "AF-LANDSCAPE-006.layout.json")
+        check_layout(valid)
+        placed = valid["structures"]["placements"]
+        light = next(item for item in placed if item.get("photographicLights"))["photographicLights"][0]
+        self.assertEqual(sum(len(item.get("photographicLights", [])) for item in placed), 6)
+        for changes in ({"rangeMetres": 0}, {"halfAngleDegrees": 90}, {"target": light["position"]}):
+            broken = copy.deepcopy(valid)
+            next(item for item in broken["structures"]["placements"] if item.get("photographicLights"))["photographicLights"][0].update(changes)
+            with self.assertRaises(ContractError):
+                check_layout(broken)
+        broken = copy.deepcopy(valid)
+        entry = next(item for item in broken["structures"]["placements"] if item.get("photographicLights"))
+        entry["photographicLights"].append(copy.deepcopy(entry["photographicLights"][0]))
+        with self.assertRaises(ContractError):
+            check_layout(broken)
+
     def test_invalid_layouts_are_refused(self):
         def edit(path, value):
             def change(layout):
@@ -566,6 +583,14 @@ class Structures(unittest.TestCase):
         doubled = self.changed(1, id="hut")
         with self.assertRaises(ContractError):
             check_layout(doubled)
+
+    def test_distance_is_that_of_the_nearest_triangle(self):
+        """Only triangles that could be the nearest are worked out, and that changes nothing."""
+        random = np.random.default_rng(7)
+        for spread in (0.05, 1, 30):
+            triangles, point = random.normal(0, 40, (200, 1, 3)) + random.normal(0, spread, (200, 3, 3)), random.normal(0, 40, 3)
+            one_by_one = min(clearance.Surface(triangle[None]).distance(point, 50.0) for triangle in triangles)
+            self.assertAlmostEqual(clearance.Surface(triangles).distance(point, 50.0), one_by_one, places=12)
 
 
 class Commands(unittest.TestCase):

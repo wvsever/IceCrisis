@@ -24,7 +24,7 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 Run from this directory. The canonical interpreter is the Python bundled with Blender 4.5.14 (`4.5/python/bin/python3.11`). `build_landscape.py` compares the interpreter's place and the SHA-256 of its executable and NumPy core with that release; the same version numbers from another build are reported as not canonical. Exit status is 0 for success, 1 for invalid input or a failed check, 2 for wrong usage.
 
 ```sh
-python build_landscape.py --out DIR [--scene AF-LANDSCAPE-002] [--profile fixture|full] [--allow-dirty] [--small] [--cache DIR | --no-cache] [--jobs N]
+python build_landscape.py --out DIR [--scene AF-LANDSCAPE-002] [--profile fixture|full] [--allow-dirty] [--small] [--cache DIR [--steps] | --no-cache] [--jobs N]
 python -m unittest discover -t . -s tests
 python -m af_scenes validate AF-LANDSCAPE-001.layout.json
 python -m af_scenes compose --layout F --built DIR --materials DIR [--surfaces DIR] --commit SHA --store DIR [--profile fixture|full] [--registry FILE] [--dirty]
@@ -43,6 +43,7 @@ The land, the structures and both texture sets are made at the same time, as man
 - **When it is made again:** when the source of a Factory module it can reach has changed, a data file such a module names, its arguments, or the interpreter, NumPy, zlib or processor features. Nothing needs to be cleared by hand.
 - **What the cache cannot see:** a module imported under a computed name, a data file whose path is not written as a string in the code, and anything read from the network. Name such a file in the code, or a directory below `sources/`.
 - **After a stop or a failure:** run the same command with a new `--out`. Finished steps are not made again.
+- **From runner to runner:** with `--steps` the cache keeps the steps this build made or used and nothing else, and not the finished landscape. The [capture workflow](../../.github/workflows/remote-factory-landscape.yml) carries them from run to run on `main`; pull requests read them. The office landscape takes about 300 s without them, 120 s when one building changed and 35 s when nothing below it did, on four processors.
 - **Proof of reproducibility:** build with `--no-cache`. The CI does.
 
 `build-report.json` says per stage whether it came from the cache. Revisions contain the commit, so a new commit composes, checks and packages again, in about ten seconds.

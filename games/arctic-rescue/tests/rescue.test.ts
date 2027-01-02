@@ -4,9 +4,9 @@ import { digest } from '../../../arctic-engine/core/random.ts';
 import { encode } from '../../../arctic-engine/sim/walker.ts';
 import { MODE } from '../server/mode.ts';
 import { BREAKING_ICE, faults, LOST_CUB, MISSIONS, missionOf, WHITEOUT } from '../src/missions/mission.ts';
-import { newCompanion, think } from '../src/sim/companions.ts';
+import { newCompanion, PATIENCE, think } from '../src/sim/companions.ts';
 import { newMap, solvable } from '../src/sim/map.ts';
-import { advance, COUNTDOWN, foresee, known, most, newRescue, offer, packState, packTopology, step, TUNE, unpack, withdraw, type Rescue } from '../src/sim/rescue.ts';
+import { advance, COUNTDOWN, foresee, known, most, newRescue, offer, packState, packTopology, RETURN, step, TUNE, unpack, withdraw, type Rescue } from '../src/sim/rescue.ts';
 
 const E = encode({ act: true });
 function play(seed: number, count: number, each: (s: Rescue) => void = () => {}, mission = LOST_CUB) { const s = newRescue(mission, seed, count), minds = s.bears.map(newCompanion), bots = s.bears.map(() => true); while (!s.over) { const seen = known(s); step(s, minds.map((m, n) => think(m, seen, n, bots))); each(s); } return s; }
@@ -66,6 +66,15 @@ describe('the cub', () => {
     const s = newRescue(LOST_CUB, seed, 2), minds = s.bears.map(newCompanion); let gone = false;
     while (!s.over) { const seen = known(s); step(s, minds.map((m, n) => think(m, seen, n, [true, true]))); if (!gone && s.cubs[0]!.guide >= 0) { gone = true; withdraw(s, s.cubs[0]!.guide); } } expect(s.outcome).toBe('rescued');
   }, 30_000);
+  it('comes back over the water it was helped over when its guide stays there, but not at once', () => {
+    const s = atCub(1); run(s, TUNE.calm, E); run(s, 1, 0); const a = makeFloe(501, [-5, -5, 5, -5, 5, 5, -5, 5])!, b = makeFloe(502, [-5, 6, 5, 6, 5, 16, -5, 16])!;
+    s.field = { floes: [a, b, s.field.floes[0]!], rev: 9, nextId: 600, sway: 0, spread: 0 }; Object.assign(s.cubs[0]!.body, { x: 0, z: 9, on: 502, vx: 0, vz: 0, mode: 'ground' }); Object.assign(s.bears[0]!, { x: 0, z: 0, on: 501 }); s.cubs[0]!.behind = 501;
+    run(s, (RETURN - 1) * 60, 0); expect(s.cubs[0]!.body.on).toBe(502); run(s, 6 * 60, 0); expect(s.cubs[0]!.body.on).toBe(501);
+  });
+  it('is left to a person for a while by a computer bear, and then calmed by it', () => {
+    const after = (bots: boolean[]) => { const s = atCub(2), minds = s.bears.map(newCompanion); let n = 0; s.warmth = [100, 100]; while (s.cubs[0]!.mode === 'lost' && n < 4000) { const seen = known(s); step(s, minds.map((m, k) => (bots[k] ? think(m, seen, k, bots) : 0))); s.away = [false, false]; n++; } return n; };
+    expect(after([true, true])).toBeLessThan(PATIENCE); expect(after([false, true])).toBeGreaterThan(PATIENCE); expect(after([false, true])).toBeLessThan(PATIENCE + TUNE.calm + 300);
+  });
   it('is helped over the widest water by a guide who stands a step from the other edge', () => { const s = atCub(1); run(s, TUNE.calm, E); run(s, 1, 0); const a = makeFloe(501, [-5, -5, 5, -5, 5, 5, -5, 5])!, b = makeFloe(502, [-5, 8.4, 5, 8.4, 5, 18, -5, 18])!; s.field = { floes: [a, b, s.field.floes[0]!], rev: 9, nextId: 600, sway: 0, spread: 0 }; Object.assign(s.cubs[0]!.body, { x: 0, z: 0, on: 501, vx: 0, vz: 0 }); Object.assign(s.bears[0]!, { x: 4, z: 9.1, on: 502 }); run(s, 300, 0); expect(s.cubs[0]!.mode).toBe('blocked'); expect(offer(s, 0)?.what).toBe('boost'); run(s, TUNE.boost + 120, E); expect(s.cubs[0]!.body.on).toBe(502); });
   it('is not left on ice that leads nowhere', () => {
     for (const seed of [1, 2, 3]) {

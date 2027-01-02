@@ -43,7 +43,6 @@ Which game uses which shared module. `own` is game-owned code; `engine` denotes 
 | D2 | Global `NOW` ([`light-now.ts`](../../arctic-engine/tsl/light-now.ts)) and other remaining shared state in the engine | One world is drawn at a time | AE-03, AE-04B, AE-05B |
 | D3 | Use of undocumented parts of Three.js in the games. The engine has them in one file, `gpu/three-internals.ts` | An update breaks them without a warning | GM-02, GM-03 |
 | D7 | The code of the 3D Factory has moved out of Arctic Leap, but it still reads revisions, candidates and the approval list there | New characters of other games have no place yet | AF-R04 |
-| D8 | 2D artwork checks import a file of the 3D Factory | A mistake in that file turns every pull request red | CI-01 |
 | D10 | Code in Arctic Leap that is built but not in play | It ages without anybody noticing. Keep the tests, decide at the end of the programme | GM-01 |
 | D11 | Factory objects are large: about 177 MB in the Ice Race trial build ([#949](https://github.com/wvsever/IceCrisis/issues/949)) | Loading; not a problem during development | Arctic Factory |
 | D12 | Lifecycle coverage remains partial: Frost DEV and TST nominations for fish and engine core are registered | The lifecycle is policy more than practice | AF-R04 |
