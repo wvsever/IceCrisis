@@ -61,6 +61,7 @@ Structures are generic original designs and stand in any scene:
 | AF-LANDSCAPE-006 | The head office and its car park on the frozen fjord | AF-COMP |
 | AF-TERRAIN-003 | Ground of the Atlantic road near Storseisundet from height data of Kartverket, with the bed of the road | AF-PROD |
 | AF-LANDSCAPE-007 | The Atlantic road with its four bridges, in the frame of `sources/measured/atlantic-road.json` | AF-COMP |
+| AF-LANDSCAPE-008 | A working harbour: quays, a bridge, ships, houses and natural arrangements made from YAML definitions, on the ground of AF-LANDSCAPE-002 | AF-COMP |
 | AF-TERRAIN-002, AF-LANDSCAPE-003 | Review islet and generated preview scene for single parts; never part of a landscape | AF-COMP |
 
 ## Mesh and GLB contract

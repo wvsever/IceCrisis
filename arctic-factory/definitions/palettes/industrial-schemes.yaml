@@ -1,0 +1,18 @@
+# Sheet, panel and brick colours that go together on halls and works.
+schemaVersion: 1
+kind: palette
+id: industrial-schemes
+title: Colour schemes of industrial halls
+choices:
+  - {facade: sheet-red, gable: sheet-red, accent: sheet-light, roof: sheet-slate, door: sheet-light, trim: steel-offwhite}
+  - {facade: industrial-sheet-blue, gable: industrial-sheet-blue, accent: sheet-light, roof: industrial-sheet-grey, door: sheet-light, trim: steel-offwhite}
+  - {facade: sheet-green, gable: sheet-light, accent: sheet-light, roof: sheet-slate, door: sheet-green, trim: steel-offwhite}
+  - {facade: sheet-sand, gable: sheet-sand, accent: sheet-red, roof: sheet-red, door: sheet-slate, trim: steel-slate}
+  - {facade: sheet-light, gable: sheet-red, accent: sheet-red, roof: sheet-slate, door: sheet-red, trim: steel-offwhite}
+  - {facade: sheet-light, gable: sheet-light, accent: industrial-sheet-blue, roof: industrial-sheet-blue, door: industrial-sheet-blue, trim: steel-offwhite}
+  - {facade: sheet-ochre, gable: sheet-ochre, accent: sheet-slate, roof: sheet-slate, door: sheet-slate, trim: steel-slate}
+  - {facade: sheet-slate, gable: sheet-slate, accent: sheet-ochre, roof: sheet-slate, door: sheet-ochre, trim: steel-slate}
+  - {facade: industrial-sheet-grey, gable: sheet-slate, accent: industrial-sheet-blue, roof: sheet-slate, door: sheet-light, trim: steel-offwhite}
+  - {facade: brick-red, gable: brick-red, accent: sheet-slate, roof: sheet-slate, door: sheet-green, trim: steel-offwhite}
+  - {facade: brick-dark, gable: brick-dark, accent: sheet-ochre, roof: sheet-slate, door: sheet-slate, trim: steel-slate}
+weights: [3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 1]

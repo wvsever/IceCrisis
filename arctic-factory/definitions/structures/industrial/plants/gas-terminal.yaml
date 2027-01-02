@@ -1,0 +1,13 @@
+schemaVersion: 1
+id: gas-terminal
+title: Gas terminal with spheres
+generator: industrial-plant
+part: {asset: AF-INDUSTRY-001}
+parameters: {slab: {width: 44, depth: 20, top: 0.2}}
+components:
+  - {id: sphere, type: sphere-tank, position: [-13, 0.2, 0], radius: 5, label: GASS 1, equator: band-red}
+  - {id: sphere-2, type: sphere-tank, position: [1, 0.2, 0], radius: 5, label: GASS 2, bands: [{low: 0, high: 0.42, finish: band-blue}]}
+  - {id: sphere-3, type: sphere-tank, position: [14, 0.2, 1], radius: 3.6, legs: 6, finish: tank-silver, stair: false}
+  - {id: flare, type: chimney, position: [19.5, 0.2, -7], height: 22, radius: 0.5, finish: steel-offwhite, bands: true, share: 1, stripes: 11}
+  - {id: switchboard, type: cabinets, position: [8, 0.2, -8.5], rotation: {yaw: 180}, count: 3}
+provenance: {source: original-design}

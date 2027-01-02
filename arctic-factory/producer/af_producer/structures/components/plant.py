@@ -3,7 +3,7 @@
 Like the process equipment they stand on the level of their place, and foundations go down into the ground from there.
 """
 import numpy as np
-from ..design import Choice, Colour, Finish, Flag, Material, Number, Point, Text, component
+from ..design import Choice, Colour, Finish, Flag, Group, List, Material, Number, Point, Settings, Text, Whole, component
 from ..harbour import CONC, GLYPHS, _letters, _lod, _wave
 from ..platforms import DARK, GALV, GRATE, GREY, LIGHT, RED, S, SAFE, bars, boxes, door, ladder, lattice, louvre, quads, rail, rect, run, stairs
 
@@ -27,8 +27,21 @@ def _ringed(k, R, y0, y1, finish, every=1.2):
     bars(k, [((0, y, 0), (0, y + .07, 0)) for y in np.arange(y0 + every, y1 - .3, every)], 2 * R + .07, finish, 28, caps=True, to=0)
 
 
+BANDS = List(Group(low=Number(0, 1, unit="share of the height"), high=Number(0, 1, unit="share of the height"), finish=Material()), most=8, default=())
+
+
+def banded(k, bands, radius, y0, y1, n):
+    """Painted bands round an upright shell between y0 and y1; `radius` is a number, or the radius at a height."""
+    at = radius if callable(radius) else lambda y: radius
+    for b in bands:
+        lo, hi = y0 + (y1 - y0) * b.low, y0 + (y1 - y0) * b.high
+        if hi > lo:
+            k.lathe([(at(lo) + .018, lo), (at(hi) + .018, hi)], *b.finish, n)
+
+
 @component("silo", radius=Number(.8, 8, 2), height=Number(4, 40, 14), foot=Choice("skirt", "legs", default="skirt"), clear=Number(1.5, 9, 4, "metres under the shell, on legs"),
-           roof=Number(.1, 4, .7), finish=Material("silo"), band=Material(None), filter=Flag(True), climb=Flag(True), label=Text("", LABEL))
+           roof=Number(.1, 6, .7), cap=Choice("cone", "dome", "flat", default="cone"), finish=Material("silo"), cover=Material(None), band=Material(None), bands=BANDS, ribs=Whole(0, 48, 0), legs=Whole(4, 10, 6),
+           filter=Flag(True), climb=Flag(True), label=Text("", LABEL))
 def silo(k, c, materials):
     """Steel silo, `height` to its eaves. On legs it ends in a hopper, `clear` above the ground at its rim. The ladder is at +Z."""
     d, R, H = k.detail, c.radius, c.height; m = c.finish; n = _lod(k, int(min(64, max(24, 14 * R))), 14, 8); lo = .25
@@ -36,9 +49,9 @@ def silo(k, c, materials):
     if c.foot == "legs":
         lo = c.clear; tip = max(.9, lo - R * 1.25)
         k.lathe([(0, tip), (.28, tip), (R, lo), (R, H)], *m, n, crease=30)
-        a = np.arange(6) * np.pi / 3 + np.pi / 6; r = R * .96
+        a = np.arange(c.legs) * 2 * np.pi / c.legs + np.pi / 6; r = R * .96
         feet = [(r * np.cos(t), .25, r * np.sin(t)) for t in a]; heads = [(x, lo + .5, z) for x, _, z in feet]
-        bars(k, list(zip(feet, heads)), .3, S(GREY, .3), 4); j = [1, 2, 3, 4, 5, 0]
+        bars(k, list(zip(feet, heads)), .3, S(GREY, .3), 4); j = [(i + 1) % c.legs for i in range(c.legs)]
         bars(k, [(feet[i], (heads[q][0], lo - .2, heads[q][2])) for i, q in enumerate(j)], .11, S(GREY, .3), 4, to=1)
         bars(k, [((heads[i][0], lo - .15, heads[i][2]), (heads[q][0], lo - .15, heads[q][2])) for i, q in enumerate(j)], .2, S(GREY, .3), 4, .28, to=1)
         bars(k, [((0, tip - .35, 0), (0, tip + .05, 0))], .7, S(DARK), 14, caps=True, to=1); boxes(k, [(.55, tip - .1, 0, .6, .35, .4)], SAFE, to=0)
@@ -46,7 +59,10 @@ def silo(k, c, materials):
         k.lathe([(R, lo), (R, H)], *m, n)
         with k.at((0, .25, -R), 180):
             door(k, 0, 0, S(GREY, .3))
-    k.lathe([(R + .06, H - .08), (R + .06, H + .02), (R * .18, H + c.roof), (0, H + c.roof)], *m, n)
+    cap = {"cone": [(R * .18, H + c.roof), (0, H + c.roof)], "flat": [(0, H + .12)], "dome": [(R * np.cos(t), H + .02 + c.roof * np.sin(t)) for t in np.linspace(0, np.pi / 2, _lod(k, 8, 5, 3))[1:-1]] + [(0, H + .02 + c.roof)]}[c.cap]
+    k.lathe([(R + .06, H - .08), (R + .06, H + .02), *cap], *(c.cover or m), n); banded(k, c.bands, R, lo, H, n)
+    if c.ribs:                                                 # stiffeners up the shell
+        t = np.arange(c.ribs) * 2 * np.pi / c.ribs + .03; bars(k, [((R * np.cos(q), lo, R * np.sin(q)), (R * np.cos(q), H - .1, R * np.sin(q))) for q in t], .1, m, 4, .1, to=1)
     _ringed(k, R, lo, H, m)
     if c.band:
         k.lathe([(R + .02, H * .78), (R + .02, H * .78 + min(1.4, H * .09))], *c.band, n)
@@ -66,30 +82,37 @@ def silo(k, c, materials):
             for i, ch in enumerate(c.label):
                 x = -width / 2 + i * 2.9 * h / 4 + h / 4; turn = np.degrees(x / R)
                 with k.at((R * np.sin(np.radians(turn)), 0, R * np.cos(np.radians(turn)) - R), turn):
-                    _letters(k, ch, -h / 4, 0, h, (.14, .17, .20), z=.03)
+                    _letters(k, ch, -h / 4, 0, h, (.14, .17, .20), z=.05 if c.ribs == 0 else .09)
 
 
 @component("chimney", height=Number(6, 150, 30), radius=Number(.2, 6, 1.0), top=Number(.15, 5, None, "metres; radius at the top"), finish=Material("chimney"),
-           bands=Flag(False), colours=Colour("red"), climb=Flag(True), lights=Flag(True))
+           form=Choice("round", "square", default="round"), flues=Whole(1, 4, 1), bands=Flag(False), colours=Colour("red"), second=Colour((.84, .84, .82)), stripes=Whole(2, 24, 5), share=Number(.05, 1, .33, "share of the height that is striped, from the top"), climb=Flag(True), lights=Flag(True))
 def chimney(k, c, materials):
     """Free-standing stack on a plinth, with a gallery below its mouth; `bands` are the warning bands of its upper third."""
     d, R, H = k.detail, c.radius, c.height; r1 = min(c.top or R * .8, R); n = _lod(k, int(min(48, max(16, 18 * R))), 12, 7); rad = lambda y: R + (r1 - R) * y / H
+    square = c.form == "square"; low = round(1 - c.share, 9); steady = k.lathe
+    def turned(profile, surface, tint, wear, sides=n, **more):   # a square stack is one of four sides, as wide as the round one
+        steady([(r * 2 ** .5, y) for r, y in profile] if square else profile, surface, tint, wear, 4 if square else sides, **({"turn": 45.0} if square else {}), **more)
     side = max(1.8, R * 2.9); k.box((0, -1.2, 0), (side, 3.6, side), "concrete", CONC, .3)
     lip = min(.25, r1 * .25); steel = c.finish.surface != "brick" and c.finish.surface != "concrete"
-    cuts = np.linspace(.6, H * .67, _lod(k, max(2, int(H / 6)), 3, 2)) if c.bands else np.linspace(.6, H, _lod(k, max(2, int(H / 5)), 3, 2))
-    k.lathe([(rad(y), y) for y in cuts] + ([] if c.bands else [(r1 - lip, H), (r1 - lip, H - 2 * r1), (0, H - 2 * r1)]), *c.finish, n)
+    cuts = np.linspace(.6, H * low, _lod(k, max(2, int(H / 6)), 3, 2)) if c.bands else np.linspace(.6, H, _lod(k, max(2, int(H / 5)), 3, 2))
+    turned([(rad(y), y) for y in cuts] + ([] if c.bands else [(r1 - lip, H), (r1 - lip, H - 2 * r1), (0, H - 2 * r1)]), *c.finish, n)
     if c.bands:
-        ys = np.linspace(H * .67, H, 6)
+        ys = np.linspace(H * low, H, c.stripes + 1)
         for i, (a, b) in enumerate(zip(ys, ys[1:])):
-            k.lathe([(rad(a), a), (rad(b), b)] + ([(r1 - lip, H), (r1 - lip, H - 2 * r1), (0, H - 2 * r1)] if i == 4 else []), c.finish.surface, c.colours if i % 2 == 0 else (.84, .84, .82), .28, n)
-    k.lathe([(rad(H), H - .35), (r1 + .09, H - .3), (r1 + .09, H - .02), (r1, H)], "painted-steel", DARK, .4, n)
-    if steel:
+            turned([(rad(a), a), (rad(b), b)] + ([(r1 - lip, H), (r1 - lip, H - 2 * r1), (0, H - 2 * r1)] if i == c.stripes - 1 else []), c.finish.surface, c.colours if i % 2 == 0 else c.second, .28, n)
+    turned([(rad(H), H - .35), (r1 + .09, H - .3), (r1 + .09, H - .02), (r1, H)], "painted-steel", DARK, .4, n)
+    if c.flues > 1:                                            # inner pipes that stand out of the mouth
+        t = np.arange(c.flues) * 2 * np.pi / c.flues + .4; q = r1 * (.42 if c.flues == 2 else .38)
+        for a in t:
+            k.lathe([(q, H - .5), (q, H + 1.6 * r1), (q * .85, H + 1.6 * r1), (q * .85, H + r1), (0, H + r1)], *S(GREY, .35), _lod(k, 16, 8, 5), (r1 * .5 * np.cos(a), 0, r1 * .5 * np.sin(a)))
+    if steel and not square:
         k.lathe([(R, .6), (R + .22, .6), (R + .22, .7), (R, .7)], *c.finish, n)
         bars(k, [((0, y, 0), (0, y + .08, 0)) for y in np.arange(6, H - 3, 6)], 2 * rad(H / 2) + .22, S(GREY, .3), 24, caps=True, to=0)
     y = H - max(2.5, .07 * H); out = rad(y) + .95
     if d < 2:
-        m = _lod(k, 16, 8); k.lathe([(rad(y) - .05, y - .08), (out, y - .08), (out, y), (rad(y) - .05, y)], *GRATE, sides=m)
-        t = np.arange(m) * 2 * np.pi / m; rail(k, [((out - .05) * np.cos(q), y, (out - .05) * np.sin(q)) for q in t], closed=True)
+        m = 4 if square else _lod(k, 16, 8); out *= 2 ** .5 if square else 1; k.lathe([(rad(y) - .05, y - .08), (out, y - .08), (out, y), (rad(y) - .05, y)], *GRATE, sides=m, turn=45.0 if square else 0.0)
+        t = np.arange(m) * 2 * np.pi / m + (np.pi / 4 if square else 0); rail(k, [((out - .05) * np.cos(q), y, (out - .05) * np.sin(q)) for q in t], closed=True)
         if c.lights:
             bars(k, [((s * (out - .1), y + 1.1, 0), (s * (out - .1), y + 1.5, 0)) for s in (-1, 1)], .28, ("glass", (.75, .06, .04), .9), 10, caps=True)
     if c.climb:
@@ -98,6 +121,35 @@ def chimney(k, c, materials):
             ladder(k, y - .6)
     with k.at((0, .6, -R - .02), 180):
         door(k, 0, 0, S(DARK), .8, 1.2, light=False)
+
+
+@component("sphere-tank", radius=Number(1.5, 12, 5), clear=Number(.5, 6, 1.6, "metres under the sphere"), legs=Whole(5, 16, 8), finish=Material("silo"), steel=Material("steel"), bands=BANDS, equator=Material(None), crown=Flag(True), stair=Flag(True), label=Text("", LABEL))
+def sphere_tank(k, c, materials):
+    """Gas sphere on legs that meet it at its equator, with a stair to the platform on its crown. `bands` count from its foot to its crown."""
+    R, d = c.radius, k.detail; y = c.clear + R; n = _lod(k, int(min(64, max(28, 9 * R))), 18, 10); arc = lambda a, b, m, out=0: [((R + out) * np.cos(t), y + (R + out) * np.sin(t)) for t in np.linspace(a, b, m)]
+    whole = arc(-np.pi / 2, np.pi / 2, _lod(k, 24, 10, 7)); whole[0], whole[-1] = (0, whole[0][1]), (0, whole[-1][1]); k.lathe(whole, *c.finish, n, crease=60)
+    for b in (*c.bands, *([Settings(dict(low=.44, high=.56, finish=c.equator))] if c.equator else ())):
+        lo, hi = (float(np.arcsin(np.clip(2 * q - 1, -.995, .995))) for q in (b.low, b.high))
+        if hi > lo:
+            k.lathe(arc(lo, hi, _lod(k, 8, 4, 3), (.02, .03, .07)[d]), *b.finish, n, crease=60)
+    t = np.arange(c.legs) * 2 * np.pi / c.legs + np.pi / c.legs; r = R * .99; feet = [np.array([r * np.cos(q), .1, r * np.sin(q)]) for q in t]; w = max(.28, R * .09)
+    for f in feet:
+        k.box((f[0], -1.2, f[2]), (w * 2.6, 3.0, w * 2.6), "concrete", CONC, .3)
+    bars(k, [(f, f + (0, y - .1 + R * .1, 0)) for f in feet], w, c.steel, 12, caps=True)
+    bars(k, [(feet[i] + (0, h0, 0), feet[(i + 1) % c.legs] + (0, h1, 0)) for i in range(c.legs) for h0, h1 in ((.5, y * .82), (y * .82, .5))], .07, c.steel, 4, to=1)
+    if c.crown:
+        e = max(.9, R * .24); top = y + R + .12; k.box((0, top, 0), (2 * e, .08, 2 * e), *GRATE); rail(k, [(-e, top, -e), (e, top, -e), (e, top, e), (-e, top, e)], closed=True); bars(k, [((0, top - .5, 0), (0, top + .9, 0))], .5, GALV, 12, caps=True, to=1)
+    if c.stair:                                                # winds from the ground over the shoulder to the crown
+        m = _lod(k, 42, 14, 7); q = np.linspace(0, 1, m + 1); h = .2 + (y + R) * q; out = np.where(h < y, R + .55, np.sqrt(np.maximum((R + .55) ** 2 - np.maximum(h - y, 0) ** 2, (max(.9, R * .24)) ** 2))); a = np.pi * (-.1 + 1.25 * q)
+        p = [np.array([o * np.cos(x), z, o * np.sin(x)]) for o, x, z in zip(out, a, h)]; bars(k, list(zip(p, p[1:])), .75, GRATE, 4, .1, keep=True)
+        if d < 2:
+            bars(k, [(a_ + (0, 1.05, 0), b_ + (0, 1.05, 0)) for a_, b_ in zip(p, p[1:])], .06, SAFE, 4); bars(k, [(a_, a_ + (0, 1.05, 0)) for a_ in p[::2]], .05, SAFE, 3, to=0)
+    if d == 0 and c.label:
+        h = min(1.6, R * .32); width = (len(c.label) * 2.9 - .9) * h / 4
+        for i, ch in enumerate(c.label):
+            turn = np.degrees((-width / 2 + i * 2.9 * h / 4 + h / 4) / R)
+            with k.at((0, y - h / 2, 0), 180 + turn), k.at((0, 0, R + .12)):
+                _letters(k, ch, -h / 4, 0, h, (.14, .17, .20), z=.0)
 
 
 @component("conveyor", to=Point(), width=Number(.8, 4, 1.8), enclosed=Flag(True), finish=Material("conveyor"), trestle=Number(4, 30, 11, "metres between trestles"))
@@ -225,7 +277,7 @@ def steel_platform(k, c, materials):
         stairs(k, (-w / 2 - h * 1.15, 0, -b + e / 2), (-w / 2, h, -b + e / 2), e - .1)
 
 
-EVERYTHING = ("slab", "silo", "chimney", "conveyor", "dry-cooler", "transformer", "switch-gantry", "stockpile", "steel-platform")
+EVERYTHING = ("slab", "silo", "sphere-tank", "chimney", "conveyor", "dry-cooler", "transformer", "switch-gantry", "stockpile", "steel-platform")
 MATERIALS = dict(steel=Finish("painted-steel", GREY, .25), silo=Finish("painted-steel", (.74, .75, .73), .22), chimney=Finish("concrete", (.72, .71, .68), .3),
                  conveyor=Finish("corrugated", (.58, .60, .60), .18), concrete=Finish("concrete", CONC, .3), galvanised=Finish(*GALV), bulk=Finish("asphalt", (.9, .88, .84), .4),
                  cabin=Finish("corrugated", (.42, .48, .47), .25))
