@@ -22,6 +22,7 @@ variants:
     parameters.face: {choices: [concrete, sheet-pile, piled]}
     parameters.stripes: {choices: [[yellow, black], [red, white], [blue, white]]}
     parameters.snow.depth: {min: 0.2, max: 1, step: 0.2}
+    look: {palette: weathered-looks}
     materials.deck.tint: {choices: [[0.6, 0.6, 0.61], [0.78, 0.76, 0.72], [0.45, 0.45, 0.47]]}
     components.crane.position.2: {choices: [-12, -4, 4]}
     components.crane.span: {min: 7, max: 10, step: 1}
@@ -32,6 +33,7 @@ variants:
     components.stack-a.rows: {min: 2, max: 3, step: 1}
     components.stack-a.tiers: {min: 1, max: 3, step: 1}
     components.stack-a.colours: {choices: [[red, blue, white], [orange, navy, grey, teal], [green, yellow, red], [white, grey]]}
+    components.stack-c.feet: {choices: [20, 10]}
     components.stack-c.tiers: {min: 1, max: 3, step: 1}
     components.stack-c.colours: {choices: [[red, orange, white], [navy, teal], [yellow, blue, green], [grey, red]]}
     components.warehouse.length: {min: 12, max: 24, step: 2}

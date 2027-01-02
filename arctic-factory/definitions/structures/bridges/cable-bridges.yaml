@@ -16,6 +16,5 @@ variants:
     parameters.beams: {choices: [box, slab, plate]}
     parameters.railing: {choices: [wires, pickets, barrier, panels]}
     parameters.path.side: {choices: [none, starboard, both]}
-    materials.pylon: {choices: [{tint: [0.74, 0.73, 0.69]}, {surface: painted-steel, tint: white, wear: 0.2}, {surface: painted-steel, tint: red, wear: 0.3}, {surface: painted-steel, tint: teal, wear: 0.25}, {surface: painted-steel, tint: yellow, wear: 0.3}]}
-    materials.girders.tint: {choices: [grey, white, red, green, navy]}
-    materials.railing.tint: {choices: [white, black, teal, red]}
+    materials: {palette: bridge-schemes}
+    materials.pylon: {palette: bridge-steel}

@@ -76,7 +76,7 @@ def draw(k, p, components, materials):
             detail = k.detail
             with at(k, c):
                 for x, z, size, yaw, which, pitch, roll in made[:far] if detail == 2 else made:
-                    k.detail = max(detail, size < SMALL)
+                    k.detail = max(detail, int(size < SMALL))
                     try:
                         with k.at((x, -c.sink * size, z), yaw, pitch, roll, size):
                             one(kinds[c.stock[which]])

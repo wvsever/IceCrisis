@@ -6,6 +6,7 @@ Each draws in its own frame, standing on Y = 0 round the origin, from the settin
 import numpy as np
 from ..design import Choice, Colour, Flag, Group, List, Number, Whole
 from ..harbour import GALV, _lod
+from . import shipping_container
 from .lighting import GLOW, LAMPS, banner, lamp
 
 WOOD, DARK, GLASS = (.62, .55, .46), (.13, .14, .15), (.10, .13, .15)
@@ -202,10 +203,9 @@ def flag(k, c):
 
 
 # ---- cargo ---------------------------------------------------------------------------------------------------------
-@item("containers", lambda c: (c.rows * 1.28, 3.1), colours=List(Colour(), 1, 24), rows=Whole(1, 5, 2), tiers=Whole(1, 4, 2), gaps=Number(0, 1, 0, "share of the top tier left empty"), wear=Number(0, 1, .32))
+@item("containers", lambda c: (c.rows * 1.28, shipping_container.LENGTH[c.feet] / 2 + .1), feet=Choice(10, 20, 40, default=20), colours=List(Colour(), 1, 24), rows=Whole(1, 5, 2), tiers=Whole(1, 4, 2), gaps=Number(0, 1, 0, "share of the top tier left empty"), wear=Number(0, 1, .32))
 def containers(k, c):
-    """Block of 20 ft containers along Z: `rows` beside each other and `tiers` high, taking the colours in turn."""
-    from .. import props                                                # late: the quay is a part of the same asset
+    """Block of containers along Z: `rows` beside each other and `tiers` high, taking the colours in turn."""
     n = 0
     for t in range(c.tiers):
         for r in range(c.rows):
@@ -213,7 +213,7 @@ def containers(k, c):
             if t and t == c.tiers - 1 and k.rand(f"{c.id}gap{r}") < c.gaps:
                 continue
             with k.at(((r - (c.rows - 1) / 2) * 2.55 + k.rand(f"{c.id}x{n}", -.03, .03), t * 2.60, k.rand(f"{c.id}z{n}", -.08, .08)), yaw=k.rand(f"{c.id}y{n}", -.5, .5) + 180 * (k.rand(f"{c.id}e{n}") > .5)):
-                props._container(k, paint, f"{c.id}{n}", c.wear)
+                shipping_container.draw(k, paint, f"{c.id}{n}", c.wear, c.feet)
 
 
 @item("cable-reel", lambda c: (c.radius, c.width / 2 + .1), radius=Number(.4, 2.5, 1), width=Number(.4, 2.5, 1), cable=Colour((.08, .08, .09)), wood=Colour(WOOD))

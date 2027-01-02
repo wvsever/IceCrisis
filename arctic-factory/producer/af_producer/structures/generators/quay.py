@@ -64,11 +64,11 @@ def _posts(k, half, foot, head, niche, finish):
 
 def _open_piles(k, X, Z, Y, bed, piles, beams):
     """Piles in rows under an open deck, with the beams that they carry."""
-    nx, nz = max(1, int(round((2 * X - 1.4) / 3.2))), max(1, int(round((2 * Z - 1.4) / _lod(k, 4, 4, 8)))); r = _lod(k, .24, .24, .32); xs, zs = (np.linspace(-h + .7, h - .7, n + 1) for h, n in ((X, nx), (Z, nz)))
+    nx, nz = max(1, int(round((2 * X - 1.4) / 3.2))), max(1, int(round((2 * Z - 1.4) / 4))); r = .24; xs, zs = (np.linspace(-h + .7, h - .7, n + 1) for h, n in ((X, nx), (Z, nz)))
     k.box((0, Y - .42, 0), (2 * X - .5, .5, 2 * Z - .5), *beams, cell=_lod(k, 1.5, 4, 9))
     for z in zs:
         k.box((0, fit.below(Y, .9), z), (2 * X - .3, .5, .5), *beams)
-        for x in xs if k.detail < 2 else xs[[0, -1]]:
+        for x in xs:
             k.cylinder((x, bed, z), (x, fit.below(Y, .8), z), r, *piles, _lod(k, 14, 7, 4))
         if k.detail == 0 and Y > 1.9:
             k.beam((xs[0], .5, z + .26), (xs[-1], fit.below(Y, 1.1), z + .26), .08, .18, *piles)
