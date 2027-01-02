@@ -19,16 +19,16 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from camera_presets import VIEWS, review_camera, vertical_fov
+
 ROOT = Path(__file__).resolve().parents[1]
 SCENE, YARD = "AF-LANDSCAPE-003", "AF-TERRAIN-002"
-# name: yaw from the front in degrees (positive towards +X), elevation in degrees, distance as a multiple of the framing distance
-VIEWS = {"front34": (38, 11, 1.0), "back34": (215, 14, 1.0), "front": (0, 5, 1.0), "side": (90, 5, 1.0), "left": (270, 5, 1.0),
-         "aerial": (50, 38, 1.05), "near": (30, 4, .42), "nearback": (205, 6, .42), "far": (30, 3, 4.0)}
 
 
 def run(command, cwd, **environment):
@@ -39,7 +39,7 @@ def run(command, cwd, **environment):
     return done.stdout
 
 
-def layout_for(built: Path, wanted: list[str], views: list[str], lod: int | None) -> tuple[dict, dict]:
+def layout_for(built: Path, wanted: list[str], views: list[str], lod: int | None, *, aspect: float = 16 / 9, fov: float = 34.0) -> tuple[dict, dict]:
     """A scene layout with the parts side by side and a camera per part and view; also what was built of each part."""
     base = json.loads((ROOT / "scenes" / "AF-LANDSCAPE-001.layout.json").read_text(encoding="utf-8"))
     parts = {}
@@ -62,20 +62,12 @@ def layout_for(built: Path, wanted: list[str], views: list[str], lod: int | None
             water_x += high[0] - low[0] + 220
         placements.append({"id": name, "assetId": entry["assetId"], "part": name, "x": round(x, 3), "y": y, "z": z, "yawDegrees": 180})   # the front towards the sun
         bottom = max(low[1], 0.0)
-        centre = [x - (low[0] + high[0]) / 2, y + (bottom + high[1]) / 2, z - (low[2] + high[2]) / 2]
-        half = [(high[0] - low[0]) / 2, (high[1] - bottom) / 2, (high[2] - low[2]) / 2]
+        # The review layout rotates every subject 180 degrees about Y.
+        bounds = ([x - high[0], y + bottom, z - high[2]],
+                  [x - low[0], y + high[1], z - low[2]])
         for view in views:
-            yaw, up, times = VIEWS[view]; a, e = math.radians(yaw), math.radians(up)
-            across = abs(half[0] * math.cos(a)) + abs(half[2] * math.sin(a))
-            depth = abs(half[0] * math.sin(a)) + abs(half[2] * math.cos(a))
-            fov = 34; t = math.tan(math.radians(fov / 2))
-            tall = half[1] * math.cos(e) + depth * math.sin(e)
-            distance = (max(across / (t * 16 / 9), tall / t) * 1.12) * times + depth * min(times, 1.0)
-            position = [centre[0] - distance * math.sin(a) * math.cos(e), centre[1] + distance * math.sin(e),
-                        centre[2] + distance * math.cos(a) * math.cos(e)]
-            position[1] = max(position[1], y + 1.7)
-            cameras.append({"id": f"{name}--{view}".replace("--", "-"), "purpose": f"{name}, {view}", "position": [round(v, 3) for v in position],
-                            "target": [round(v, 3) for v in centre], "verticalFovDegrees": fov, "near": 0.15, "far": 14000})
+            cameras.append(review_camera(name, view, bounds, yaw_degrees=180,
+                                         aspect=aspect, fov=fov, minimum_eye_y=y + 1.7))
     switch = {None: [60, 250], 0: [1e6, 2e6], 1: [.001, 1e6], 2: [.001, .002]}[lod]
     policy = {"maxErrorPixels": 1.5 if lod is None else 1e9, "referenceHeightPixels": 1080, "referenceVerticalFovDegrees": 50}
     return parts, {
@@ -90,7 +82,7 @@ def layout_for(built: Path, wanted: list[str], views: list[str], lod: int | None
     }
 
 
-def grouped_layout(layout: dict, parts: dict, wanted: list[str], count: int) -> list[list[str]]:
+def grouped_layout(layout: dict, parts: dict, wanted: list[str], count: int, *, aspect: float = 16 / 9, fov: float = 34.0) -> list[list[str]]:
     """Put the parts of a layout in groups with one camera each: land parts in rows on the yard, water parts beside it."""
     groups, cameras = [], []
     for kind in ("land", "water"):
@@ -112,9 +104,9 @@ def grouped_layout(layout: dict, parts: dict, wanted: list[str], count: int) -> 
         centre = [left + wide / 2, y + tall * .45, middle]
         for n in names:                                        # turned by 180 degrees: the front towards the camera and the sun
             low, high = parts[n]["bounds"]; where[n] = (left + gap / 2 + high[0], middle + (low[2] + high[2]) / 2); left += size[n][0] + gap
-        up = math.radians(13 if land else 8); t = math.tan(math.radians(17))
-        distance = max(wide / 2 / (t * 16 / 9), (tall / 2 * math.cos(up) + deep / 2 * math.sin(up)) / t) * 1.04 + deep / 2
-        cameras.append({"id": f"group-{number:02d}", "purpose": ", ".join(names)[:200], "target": [round(v, 3) for v in centre], "verticalFovDegrees": 34, "near": 0.15, "far": 14000,
+        up = math.radians(13 if land else 8); t = math.tan(math.radians(fov / 2))
+        distance = max(wide / 2 / (t * aspect), (tall / 2 * math.cos(up) + deep / 2 * math.sin(up)) / t) * 1.04 + deep / 2
+        cameras.append({"id": f"group-{number:02d}", "purpose": ", ".join(names)[:200], "target": [round(v, 3) for v in centre], "verticalFovDegrees": fov, "near": 0.15, "far": 14000,
                         "position": [round(centre[0], 3), round(centre[1] + distance * math.sin(up), 3), round(centre[2] + distance * math.cos(up), 3)]})
     for item in layout["structures"]["placements"]:
         item["x"], item["z"] = (round(v, 3) for v in where[item["id"]])
@@ -129,12 +121,24 @@ def main() -> int:
     parser.add_argument("--views", default="front34,back34")
     parser.add_argument("--light", default="clear-daylight")
     parser.add_argument("--size", default="960x540")
+    parser.add_argument("--focal-length-mm", type=float, help="full-frame equivalent, 24 mm vertical gate")
+    parser.add_argument("--reuse-scene", action="store_true", help="reuse the renderer across captures")
     parser.add_argument("--profile", choices=("fixture", "full"), default="full")
     parser.add_argument("--lod", type=int, choices=(0, 1, 2), help="force one level of detail")
     parser.add_argument("--together", type=int, metavar="N", help="show up to N parts in each picture")
     parser.add_argument("--cache", type=Path, default=Path("/tmp/af-preview-cache"))
     a = parser.parse_args()
     out, views, python = a.out.resolve(), a.views.split(","), sys.executable
+    size = re.fullmatch(r"([0-9]+)x([0-9]+)", a.size)
+    if not size or not (1 <= int(size[1]) <= 7680 and 1 <= int(size[2]) <= 4320):
+        parser.error("--size must be WIDTHxHEIGHT, at most 7680x4320")
+    aspect = int(size[1]) / int(size[2])
+    try:
+        fov = vertical_fov(a.focal_length_mm)
+    except ValueError as error:
+        parser.error(str(error))
+    if len(set(views)) != len(views):
+        parser.error("--views must not contain duplicates")
     unknown = set(views) - VIEWS.keys()
     if unknown:
         parser.error(f"unknown views {sorted(unknown)}; choose from {', '.join(VIEWS)}")
@@ -176,9 +180,9 @@ def main() -> int:
     chosen = [x for asset in sorted({owner[n] for n in a.part}) for x in ("--asset", asset)] + [x for n in a.part for x in ("--part", n)]
     print(run([python, "-m", "af_producer.structures", "--profile", a.profile, "--out", built, "--asset", YARD, *chosen], ROOT / "producer"), end="")
     layout = out / "preview.layout.json"
-    parts, scene = layout_for(built, a.part, views, a.lod)
+    parts, scene = layout_for(built, a.part, views, a.lod, aspect=aspect, fov=fov)
     if a.together:
-        for number, names in enumerate(grouped_layout(scene, parts, a.part, a.together), 1):
+        for number, names in enumerate(grouped_layout(scene, parts, a.part, a.together, aspect=aspect, fov=fov), 1):
             print(f"group-{number:02d}, left to right: {', '.join(names)}")
     layout.write_text(json.dumps(scene, indent=1), encoding="utf-8")
     commit = run(["git", "rev-parse", "HEAD"], ROOT).strip()
@@ -189,7 +193,7 @@ def main() -> int:
          "--revision", composed["revision"], "--out", out / "package"], ROOT / "runtime")
     width, height = a.size.split("x")
     print(run(["xvfb-run", "-a", "-s", f"-screen 0 {width}x{height}x24", "node", "tools/preview.mjs", "--package", out / "package", "--out", out / "captures",
-               "--profiles", a.light, "--size", a.size], ROOT / "runtime"), end="")
+               "--profiles", a.light, "--size", a.size, *(["--reuse-scene"] if a.reuse_scene else [])], ROOT / "runtime"), end="")
     for extra in ("store", "package"):
         shutil.rmtree(out / extra)
     print(f"images: {out / 'captures'}")

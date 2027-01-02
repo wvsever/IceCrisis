@@ -58,6 +58,18 @@ $AF_BLENDER_PYTHON review_landscape.py --out /tmp/look-2 --before /tmp/look-1 --
 
 The sheet also marks places that may be wrong: no detail in the light or the dark, nothing to see close to the camera, and a pattern that comes back at a fixed distance. These are simple measures of brightness ([compare.mjs](../runtime/compare.mjs)). Calm water counts as flat, a fence as a pattern, and a fault without such a sign is not found. Somebody has to look at the picture.
 
+### Photographic structure and object cameras (AFR-10)
+
+`preview_structures.py` supports its existing views plus `front-elevation`, `rear`, `right-elevation`, `left-elevation`, `overhead`, `isometric` and `material-closeup`.
+
+```sh
+$AF_BLENDER_PYTHON preview_structures.py --out /tmp/asset-views --part PART_NAME --views front-elevation,rear,left-elevation,right-elevation,overhead,isometric --size 1920x1080 --focal-length-mm 50 --reuse-scene
+```
+
+Replace PART_NAME with a producer part. The shared `camera_presets.py` calculates perspective camera positions from world-space bounds, subject yaw, image aspect and vertical field of view. Focal length uses a 24 mm vertical full-frame-equivalent gate; the default is the existing 34-degree vertical FOV. Full-subject presets fit all eight bounding-box corners; near and material views deliberately crop. Low elevation views may raise their target to satisfy minimum eye height. Overhead is near-nadir (89.5 degrees), and isometric is an isometric-like perspective, not orthographic. Group views retain their single group camera and honour the chosen aspect and lens. These are inspection views, not calibrated reference-photo matches or guaranteed unobstructed interior views.
+
+The camera records are ordinary immutable scene descriptor inputs, so the existing Cycles and WebGPU paths can use the same positions and vertical FOV. The preview command itself uses software WebGPU. No REF allowlist expansion is made here. Geometry tests cover framing and cardinal directions independently of a GPU; photographic qualification still requires inspecting original renders.
+
 ## How a scene is composed
 
 - **Assets:** counts, bounds and materials are read from the GLB files, and every hash is compared with the producer's metadata. Compose must run on the interpreter that built the geometry; another one is refused.
