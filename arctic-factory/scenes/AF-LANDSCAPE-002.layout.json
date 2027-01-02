@@ -57,7 +57,8 @@
     ],
     "placements": [
       {"id": "jetty-timber", "assetId": "AF-PROP-001", "part": "jetty_timber", "x": 491, "y": 0, "z": -3036, "yawDegrees": 90},
-      {"id": "timber-shore-walkway", "assetId": "AF-HARBOUR-001", "part": "harbour_shore_walkway", "x": 509, "y": -0.29, "z": -3036, "yawDegrees": 0},
+      {"id": "timber-shore-walkway", "assetId": "AF-HARBOUR-001", "part": "harbour_shore_walkway", "x": 508, "y": -0.29, "z": -3036, "yawDegrees": 0},
+      {"id": "timber-shore-landing", "assetId": "AF-HARBOUR-001", "part": "harbour_shore_landing", "x": 513, "y": 1.55, "z": -3036, "yawDegrees": 0},
       {"id": "quay", "assetId": "AF-PROP-001", "part": "jetty_concrete", "x": 500, "y": 0, "z": -2984, "yawDegrees": 90},
       {"id": "church", "assetId": "AF-HOUSE-001", "part": "church", "x": 592.9, "y": "ground", "z": -3006.1, "yawDegrees": 93.0, "fill": "ground_hall"},
       {"id": "lamp-2", "assetId": "AF-PROP-001", "part": "lamp_post", "x": 580.6, "y": "beside", "beside": "church", "z": -3012.5, "yawDegrees": 93.0, "lift": -0.25},

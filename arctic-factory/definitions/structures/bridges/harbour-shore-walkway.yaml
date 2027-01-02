@@ -5,7 +5,7 @@ title: Timber shore-access walkway
 generator: girder-bridge
 part: {asset: AF-HARBOUR-001}
 parameters:
-  length: 12
+  length: 10
   height: 2
   width: 3.2
   span: 6
