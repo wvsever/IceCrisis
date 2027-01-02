@@ -11,7 +11,8 @@ for (const { look, option, assetStatus } of [
   { look: 'the models of the game', option: '', assetStatus: 'static build with the five models approved by the owner (public/models); no accepted Factory dependency closure attested' },
   { look: 'temporary shapes', option: '&shapes', assetStatus: 'static build, runtime proxies; no accepted Factory dependency closure attested' },
 ]) test(`crosses all ten floes, catches fish and falls in once, with ${look}`, async ({ page, browser }, info) => {
-  test.setTimeout(900_000);
+  // Without a graphics card a frame takes more than a second, and the crossing needs about 750 of them.
+  test.setTimeout(1_500_000);
   const seed = 20261227;
   // Observe successful context creation on the actual game canvas, without creating a test context.
   // This is a test-only observation, not an adapter/device or pipeline qualification.

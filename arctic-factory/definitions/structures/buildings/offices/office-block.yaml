@@ -1,0 +1,23 @@
+# The base of the smaller offices: two or three storeys with rows of windows, a glazed entrance and plant on a flat roof.
+# The front faces -Z. On a wall x runs from its middle to the right as seen from outside.
+schemaVersion: 1
+id: office-block
+abstract: true
+generator: office-block
+title: Office block
+part: {asset: AF-OFFICE-001}
+parameters: {width: 26.0, depth: 12.5, storeys: 3, groundHeight: 3.7, storeyHeight: 3.3, floor: 0.45}
+materials:
+  facade: facade-stone
+  frame: frame-dark
+components:
+  - {id: entrance, type: entrance, host: main.front, x: -4.2, width: 4.2, depth: 2.2}
+  - {id: front-rows, type: windows, host: main.front, spacing: 2.9, width: 1.9, height: 1.6, lit: 0.35}
+  - {id: back-rows, type: windows, host: main.back, spacing: 2.9, width: 1.9, height: 1.6}
+  - {id: right-rows, type: windows, host: main.right, spacing: 3.4, width: 1.5, height: 1.6}
+  - {id: left-rows, type: windows, host: main.left, spacing: 3.4, width: 1.5, height: 1.6}
+  - {id: back-door, type: door, host: main.back, x: 7.0}
+  - {id: plant, type: air-handler, host: main.roof, position: [5.0, 0, 1.2], rotation: {yaw: 90}, length: 3.6}
+  - {id: stack, type: vent-stack, host: main.roof, position: [-7.5, 0, 2.2]}
+  - {id: pipe, type: rain-pipe, host: main.back, x: -12.2}
+provenance: {source: original-design}

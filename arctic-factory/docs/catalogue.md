@@ -34,6 +34,13 @@ IDs in use beyond the first of a category. AF-LANDMARK-001 stays reserved for a 
 | AF-10 | Gates, barriers, signs, ramps and targets for a course | AF-COURSE-001 |
 | AF-10 | Ruined walls, arches, stones and wrecks | AF-RUIN-001 |
 | AF-10 | Research station, power, radio and roadside things | AF-STATION-001 |
+| AF-10 | Norwegian and Greenlandic houses generated from [definitions](structure-definitions.md) | AF-HOUSE-002 |
+| AF-10 | Research stations generated from definitions: modules, raised halls, linked stations, outposts | AF-STATION-002 |
+| AF-10 | Quays and bridges made from structure definitions | AF-HARBOUR-001 |
+| AF-10 | Office buildings made from structure definitions | AF-OFFICE-001 |
+| AF-10 | Halls, silos, tank farms and process plant made from structure definitions | AF-INDUSTRY-001 |
+| AF-10 | Ships and boats made from structure definitions | AF-SHIP-002 |
+| AF-10 | Arrangements of rock, ice, snow and plants made from structure definitions | AF-NATURE-001 |
 | AF-10 | Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads | AF-ROAD-001 |
 | AF-01 | Review islet for single objects | AF-TERRAIN-002 |
 | AF-01 | Surveyed skerries of the Atlantic road near Storseisundet | AF-TERRAIN-003 |

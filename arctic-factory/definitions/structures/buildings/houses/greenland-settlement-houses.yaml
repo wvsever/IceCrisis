@@ -1,0 +1,24 @@
+# Eight houses for a settlement, drawn by chance within what such houses have in common.
+schemaVersion: 1
+id: greenland-settlement-houses
+title: Settlement house
+extends: greenland-house
+variants:
+  count: 8
+  seed: 2032
+  fields:
+    parameters.ridge: {choices: [left-right, front-back]}
+    parameters.width: {min: 7, max: 9.6, step: 0.2}
+    parameters.depth: {min: 6, max: 7.4, step: 0.2}
+    parameters.kneeWall: {choices: [0, 0.3], weights: [2, 1]}
+    parameters.foundation: {min: 0.9, max: 1.5, step: 0.05}
+    parameters.roof.pitch: {min: 38, max: 48, step: 1}
+    materials.facade: {choices: [oxide-red, signal-yellow, fjord-blue, moss-green, ink-blue, sea-green, burnt-orange, straw, plum]}
+    materials.roof: {choices: [black-felt, grey-felt, dark-sheet, rust-red-sheet]}
+    materials.door: {choices: [grey-door, green-door, blue-door, red-door]}
+    components.front-door.at: {min: -0.5, max: 0.5, step: 0.05}
+    components.entrance.stair: {choices: [left, right, out]}
+    components.chimney.pots: {min: 1, max: 2, step: 1}
+    materials.foundation: {choices: [light-rubble, house-concrete]}
+    components.roof-ladder.present: {choices: [true, false], weights: [2, 1]}
+    components.dish.present: {choices: [true, false]}

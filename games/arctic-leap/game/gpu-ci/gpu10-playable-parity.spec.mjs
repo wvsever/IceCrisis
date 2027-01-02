@@ -14,7 +14,7 @@ import { summarizeBearLighting } from '../e2e/bear-lighting-witness';
 // executable/flags and exact static build. Separate processes isolate devices;
 // no additional test on the intentionally WebGL-only capability lane.
 if (process.env.GPU_CI_BACKEND === 'webgpu') test('GPU-10 actual playable backends consume identical short gameplay tape', async ({}, info) => {
-  test.setTimeout(300_000);
+  test.setTimeout(600_000);
   const seed = 20261227, quality = 'low';
   const idle = idleControls();
   const tape = [

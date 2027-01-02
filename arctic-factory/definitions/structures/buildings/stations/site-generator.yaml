@@ -1,0 +1,7 @@
+# Equipment of an outpost, drawn by a family of items.json. Only ever a component of something larger.
+schemaVersion: 1
+id: site-generator
+abstract: true
+generator: family-generator
+title: Generator of an outpost
+parameters: {colour: yellow}

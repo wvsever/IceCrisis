@@ -8,7 +8,12 @@ from af_producer.glb import read_glb, validate, write_glb
 from af_producer.lod import surface_distance
 from af_producer.mesh import edge_use, signed_volume
 from af_producer.structures import build as b
-from af_producer.structures.assets import HOUSES, ITEMS, MODULES, PLATFORMS, PROPS, SHIPS, YARD, parts_of
+from af_producer.structures import definitions, landmark
+from af_producer.structures.generators import terrace_office as offices
+from af_producer.structures.assets import DEFINED, HOUSES, ITEMS, MODULES, PLATFORMS, PROPS, SHIPS, YARD, parts_of
+from af_producer.structures.components.facades import staggered_joints
+from af_producer.structures.components.openings import vertical_blinds
+from af_producer.structures.components.roofs import solar_modules
 from af_producer.structures.kit import Kit, Part, _ears
 from af_producer.structures.spruce import spruce_tree, thin
 from af_producer.structures.parts import farthest
@@ -102,45 +107,49 @@ class SpruceTest(unittest.TestCase):
         self.assertTrue(np.allclose(thin(p, up), (0, .001, 0)))
 
 
+def _drifts(k):
+    offices.office_drifts(k, landmark.headquarters())
+
+
 class OfficeTest(unittest.TestCase):
     def test_entrance_paving_and_drift_clearance(self):
-        from af_producer.structures import landmark as lm
+        hq = landmark.headquarters()
         from af_producer.structures.houses_snow import drifts
         for detail in (0, 1, 2):
             k = Kit(11, detail, "entrance-paving")
-            lm._entrance_paving(k)
-            surface = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.PAVING_TINT)
+            offices.entrance_paving(k, hq)
+            surface = [c for c in k.chunks if np.allclose(c[3][0, :3], hq.finishes["paving"].tint)
                        and np.all(c[1][:, 1] > .99)]
-            self.assertEqual(len(surface), len(lm.ENTRANCE_PAVING))
-            for c, (x0, z0, x1, z1) in zip(surface, lm.ENTRANCE_PAVING):
+            self.assertEqual(len(surface), len(hq.paving.areas))
+            for c, (x0, z0, x1, z1) in zip(surface, hq.paving.areas):
                 xyz = c[0]
                 self.assertTrue(np.all(np.isfinite(xyz)))
-                self.assertTrue(np.allclose(xyz[:, 1], lm.PAVING_TOP))
+                self.assertTrue(np.allclose(xyz[:, 1], hq.paving.top))
                 np.testing.assert_allclose(xyz[:, [0, 2]].min(axis=0), (x0, z0))
                 np.testing.assert_allclose(xyz[:, [0, 2]].max(axis=0), (x1, z1))
                 self.assertTrue(np.allclose(c[5], 0))
-                self.assertTrue(np.all(lm.office_drift_limit(xyz[:, 0], xyz[:, 2]) < lm.PAVING_TOP))
+                self.assertTrue(np.all(hq.drift_limit(xyz[:, 0], xyz[:, 2]) < hq.paving.top))
                 # Both landing sections are outside the entrance extension.
                 self.assertTrue(z0 >= 13.0 or x0 >= 1.0)
-            joints = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.PAVING_JOINT)]
+            joints = [c for c in k.chunks if np.allclose(c[3][0, :3], hq.finishes["paving-joint"].tint)]
             self.assertEqual(bool(joints), detail == 0)
             for c in joints:
                 self.assertTrue(np.all(c[1][:, 1] > .99))
             if detail < 2:
                 drift = Kit(11, detail, "office-entry-drift")
                 lie = drifts(drift, [(-9, -8, 9, 8), (-11, 8, 1, 13)],
-                             (.5, .86), .62, 1.5, height_limit=lm.office_drift_limit)
+                             (.5, .86), .62, 1.5, height_limit=hq.drift_limit)
                 for x, z in ((-1.5, 13.15), (-1.5, 14.0), (1.15, 10.6), (2.1, 11.0)):
-                    self.assertLess(lie(x, z), lm.PAVING_TOP)
-        self.assertTrue(np.isinf(lm.entrance_paving_drift_limit(6., 6.)))
+                    self.assertLess(lie(x, z), hq.paving.top)
+        self.assertTrue(np.isinf(hq.paving_drift_limit(6., 6.)))
 
     def test_garage_snow_exclusion_from_apron_and_drift_skirts(self):
-        from af_producer.structures import landmark as lm
+        hq = landmark.headquarters()
         # The garage apron and drifting snow are separate generators from
         # the garage itself. Verify their actual emitted triangles, including
         # cut skirts, at every LOD in common office-local coordinates.
         for detail in (0, 1, 2):
-            for draw, offset in ((lm._parking_apron, 30.0), (lm._office_drifts, 0.0)):
+            for draw, offset in ((landmark._parking_apron, 30.0), (_drifts, 0.0)):
                 with self.subTest(detail=detail, producer=draw.__name__):
                     k = Kit(11, detail, "garage-snow")
                     draw(k)
@@ -157,72 +166,73 @@ class OfficeTest(unittest.TestCase):
                             for j in range(5 - i):
                                 a, b = i / 4, j / 4
                                 p = a * tri[:, 0] + b * tri[:, 1] + (1 - a - b) * tri[:, 2]
-                                distance = lm.garage_snow_distance(p[:, 0], p[:, 2] - offset)
+                                distance = hq.drive.snow_distance(p[:, 0], p[:, 2] - offset)
                                 self.assertGreaterEqual(float(distance.min()), -.005)
                     self.assertGreater(checked, 0)
         # Recessed door and approach are excluded, but ordinary yard snow
         # remains permitted. The original drive geometry is not extended.
-        self.assertLess(float(lm.garage_snow_distance(lm.HALF - lm.GARAGE_DEPTH, lm.LANE["z"])), 0)
-        self.assertGreater(float(lm.garage_snow_distance(0, -15)), 0)
-        self.assertGreater(float(lm.dug(lm.HALF - lm.GARAGE_DEPTH, lm.LANE["z"])), 0)
+        self.assertLess(float(hq.drive.snow_distance(hq.half - hq.door.recess, hq.drive.z)), 0)
+        self.assertGreater(float(hq.drive.snow_distance(0, -15)), 0)
+        self.assertGreater(float(hq.drive.outside(hq.half - hq.door.recess, hq.drive.z)), 0)
 
     def test_garage_door_reveal_and_wall_snow_clearance(self):
-        from af_producer.structures import landmark as lm
+        hq = landmark.headquarters()
+        u, floor, w, h = (*hq.door.position[:2], hq.door.width, hq.door.height); u0, u1, head = u - w / 2, u + w / 2, floor + h
         for detail in (0, 1, 2):
             with self.subTest(detail=detail):
                 k = Kit(11, detail, "garage-door")
-                lm._garage_door(k)
+                offices.fixture(k, hq, hq.door)
                 door = [c for c in k.chunks if c[4][0] == INDEX["painted-steel"]
-                        and np.allclose(c[3][0, :3], lm.GARAGE_TINT)]
+                        and np.allclose(c[3][0, :3], hq.finishes["garage-door"].tint)]
                 self.assertEqual(len(door), 1)
                 xyz = door[0][0]
-                depth = -lm.GARAGE_DEPTH if detail < 2 else .03
-                np.testing.assert_allclose(xyz.min(axis=0), (lm.GARAGE_U0, lm.FLOOR, depth))
-                np.testing.assert_allclose(xyz.max(axis=0), (lm.GARAGE_U1, lm.HEAD, depth))
+                depth = -hq.door.recess if detail < 2 else .03
+                np.testing.assert_allclose(xyz.min(axis=0), (u0, floor, depth))
+                np.testing.assert_allclose(xyz.max(axis=0), (u1, head, depth))
                 self.assertTrue(np.all(door[0][1][:, 2] > .99))
                 self.assertTrue(all(np.allclose(c[5], 0) for c in k.chunks))
                 reveals = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
-                           and np.allclose(c[3][0, :3], lm.PLASTER)]
+                           and np.allclose(c[3][0, :3], hq.finishes["plaster"].tint)]
                 self.assertEqual(len(reveals), 4 if detail < 2 else 0)
                 for c in reveals:
-                    self.assertAlmostEqual(float(np.ptp(c[0][:, 2])), lm.GARAGE_DEPTH)
+                    self.assertAlmostEqual(float(np.ptp(c[0][:, 2])), hq.door.recess)
                 if detail == 2:
                     continue
                 # Check actual generated wall and its attached snow, not just
                 # the opening descriptor. Right facade has local u = -world z.
                 k = Kit(11, detail, "office")
-                lm.office(k)
+                offices.draw(k, hq)
                 wall_count = snow_count = 0
                 for c in k.chunks:
                     p = c[0]
-                    if (c[4][0] == INDEX["moulded"] and np.allclose(c[3][0, :3], lm.PLASTER)
-                            and np.allclose(p[:, 0], lm.HALF)):
+                    if (c[4][0] == INDEX["moulded"] and np.allclose(c[3][0, :3], hq.finishes["plaster"].tint)
+                            and np.allclose(p[:, 0], hq.half)):
                         wall_count += 1
                         m = p[c[6]].mean(axis=1)
-                        self.assertFalse(np.any((-m[:, 2] > lm.GARAGE_U0 + 1e-5)
-                                                & (-m[:, 2] < lm.GARAGE_U1 - 1e-5)
-                                                & (m[:, 1] > lm.FLOOR + 1e-5)
-                                                & (m[:, 1] < lm.HEAD - 1e-5)))
-                    if (c[4][0] == INDEX["snow"] and np.all(p[:, 0] >= lm.HALF - .01)
-                            and np.all(p[:, 0] <= lm.HALF + .07)
+                        self.assertFalse(np.any((-m[:, 2] > u0 + 1e-5)
+                                                & (-m[:, 2] < u1 - 1e-5)
+                                                & (m[:, 1] > floor + 1e-5)
+                                                & (m[:, 1] < head - 1e-5)))
+                    if (c[4][0] == INDEX["snow"] and np.all(p[:, 0] >= hq.half - .01)
+                            and np.all(p[:, 0] <= hq.half + .07)
                             and np.all(p[:, 1] >= -.151) and np.all(p[:, 1] <= 1.001)):
                         snow_count += 1
-                        self.assertFalse(np.any((-p[:, 2] > lm.GARAGE_U0 + .02)
-                                                & (-p[:, 2] < lm.GARAGE_U1 - .02)))
+                        self.assertFalse(np.any((-p[:, 2] > u0 + .02)
+                                                & (-p[:, 2] < u1 - .02)))
                 self.assertGreater(wall_count, 0)
                 self.assertGreater(snow_count, 0)
 
     def test_entrance_shutter_is_visible_at_every_lod(self):
-        from af_producer.structures import landmark as lm
-        u, y, w, h = lm.ENTRANCE_SHUTTER
+        hq = landmark.headquarters()
+        (u, y, w, h), = hq.openings("entrance-front")
         black = (.12, .125, .135)
         counts = []
         for detail in (0, 1, 2):
             k = Kit(11, detail, "entrance-shutter")
-            lm._entrance_street_wall(k, 12.0, 4.1, black)
+            offices.entrance_front(k, hq)
             for c in k.chunks:
                 self.assertTrue(np.all(np.isfinite(c[0])))
-            face = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.SHUTTER_TINT)]
+            face = [c for c in k.chunks if np.allclose(c[3][0, :3], hq.finishes["shutter"].tint)]
             self.assertEqual(len(face), 1)
             xyz = face[0][0]
             self.assertAlmostEqual(float(np.ptp(xyz[:, 0])), w, places=6)
@@ -230,7 +240,7 @@ class OfficeTest(unittest.TestCase):
             self.assertTrue(np.allclose(xyz[:, 2], -.075 if detail < 2 else .004))
             self.assertTrue(np.all(face[0][1][:, 2] > .99))
             self.assertTrue(np.allclose(face[0][5], 0))
-            casing = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.SHUTTER_HEAD)]
+            casing = [c for c in k.chunks if np.allclose(c[3][0, :3], hq.finishes["shutter-casing"].tint)]
             self.assertTrue(casing)
             head = np.concatenate([c[0] for c in casing])
             self.assertGreater(float(head[:, 1].max()), y + h)
@@ -243,7 +253,7 @@ class OfficeTest(unittest.TestCase):
                                                 wall_triangles[:, 2] - wall_triangles[:, 0]), axis=1).sum()
             # At close and medium LOD only the shutter opening is cut out.
             # The former second aperture must be fully restored as solid wall.
-            expected = 12.0 * (4.1 - lm.CELLAR) - (w * h if detail < 2 else 0)
+            expected = 12.0 * (4.1 - hq.low) - (w * h if detail < 2 else 0)
             self.assertAlmostEqual(float(area), expected, places=5)
             if detail < 2:
                 wall = wall_triangles.mean(axis=1)
@@ -252,20 +262,20 @@ class OfficeTest(unittest.TestCase):
                           & (wall[:, 1] < y + h - 1e-6))
                 self.assertFalse(np.any(inside), "wall occludes shutter")
             slats = [c for c in k.chunks
-                     if np.allclose(c[3][0, :3], np.asarray(lm.SHUTTER_TINT) * .86)]
+                     if np.allclose(c[3][0, :3], np.asarray(hq.finishes["shutter"].tint) * .86)]
             counts.append(len(slats))
         self.assertGreater(counts[0], 10)
         self.assertEqual(counts[1:], [0, 0])
 
     def test_street_window_band_retains_aluminium_profiles(self):
-        from af_producer.structures import landmark as lm
-        u, y, w, h, panes = 4.7, 5.0, 5.6, 1.35, 4
+        hq = landmark.headquarters()
+        band = hq.components["band-1"]; u, y, w, h, panes = *band.position[:2], band.width, band.height, band.panes
         counts = []
         for detail in (0, 1, 2):
             k = Kit(11, detail, "street-band")
-            lm._window(k, u, y, w, h, panes, vertical_blinds=True)
+            offices.fixture(k, hq, band)
             frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
-                      and np.allclose(c[3][0, :3], lm.BAND_FRAME)]
+                      and np.allclose(c[3][0, :3], hq.finishes["band-frame"].tint)]
             # Each close-up box emits five faces; flat LOD profiles emit one.
             per_profile = 5 if detail == 0 else 1
             self.assertEqual(len(frames), (panes + 3) * per_profile)
@@ -281,17 +291,17 @@ class OfficeTest(unittest.TestCase):
                 self.assertGreater(float(xyz[:, 2].max()), float(glass[0][0][:, 2].max()))
                 self.assertTrue(all(np.allclose(c[5], 0) for c in group))
                 if i >= 4:
-                    self.assertAlmostEqual(float(np.ptp(xyz[:, 0])), lm.BAND_MULLION, places=6)
+                    self.assertAlmostEqual(float(np.ptp(xyz[:, 0])), hq.components["band-1"].mullion, places=6)
                     self.assertAlmostEqual(float((xyz[:, 0].min() + xyz[:, 0].max()) / 2), u - w / 2 + (i - 3) * w / panes, places=6)
         self.assertGreater(counts[0], counts[1])
 
     def test_round_frame_faces_outwards(self):
-        from af_producer.structures import landmark as lm
+        hq = landmark.headquarters()
         for detail in (0, 1, 2):
             k = Kit(11, detail, "office-round")
-            lm._round_window(k, *lm.ROUND_WINDOWS[0])
+            offices.fixture(k, hq, hq.components["round-1"])
             frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
-                      and np.allclose(c[3][0, :3], lm.ROUND_FRAME)]
+                      and np.allclose(c[3][0, :3], hq.finishes["round-frame"].tint)]
             self.assertGreaterEqual(len(frames), 2)
             c = frames[0]
             tri = c[0][c[6]]
@@ -301,7 +311,7 @@ class OfficeTest(unittest.TestCase):
             self.assertTrue(np.all(normal[facing, 2] > 0))
             self.assertTrue(np.allclose(c[5], 0))
             # The only internal profile is the horizontal centre bar.
-            u, y, r = lm.ROUND_WINDOWS[0]
+            c = hq.components["round-1"]; (u, y), r = c.position[:2], c.radius
             bar = np.concatenate([c[0] for c in frames[1:]])
             self.assertAlmostEqual(float(np.ptp(bar[:, 1])), .09, places=5)
             self.assertAlmostEqual(float((bar[:, 1].min() + bar[:, 1].max()) / 2), y, places=5)
@@ -309,39 +319,40 @@ class OfficeTest(unittest.TestCase):
 
 
     def test_gable_cladding_pattern_remains_visible_at_every_lod(self):
-        from af_producer.structures import landmark as lm
+        hq = landmark.headquarters()
+        cladding = hq.components["gable-cladding"]
         counts = []
         for detail in (0, 1, 2):
-            polygons = list(lm._gable_joint_polygons(detail))
+            polygons = list(staggered_joints(hq.run, hq.hang, hq.eave, hq.ridge, cladding.upright, cladding.level, cladding.widths[detail]))
             counts.append(len(polygons))
             self.assertGreaterEqual(len(polygons), 10)
             k = Kit(11, detail, "gable-joints")
-            lm._gable(k)
-            joints = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.GABLE_JOINT_TINT)]
+            offices.gable(k, hq)
+            joints = [c for c in k.chunks if np.allclose(c[3][0, :3], hq.finishes["gable-joint"].tint)]
             self.assertEqual(len(joints), len(polygons))
             for polygon in polygons:
                 xyz = np.asarray(polygon)
                 self.assertTrue(np.all(np.isfinite(xyz)))
-                self.assertTrue(np.all(np.abs(xyz[:, 0]) <= lm.RUN + 1e-8))
-                self.assertTrue(np.all(xyz[:, 1] >= lm.HANG - 1e-8))
-                roof = lm.RIDGE - (lm.RIDGE - lm.EAVE) * np.abs(xyz[:, 0]) / lm.RUN
+                self.assertTrue(np.all(np.abs(xyz[:, 0]) <= hq.run + 1e-8))
+                self.assertTrue(np.all(xyz[:, 1] >= hq.hang - 1e-8))
+                roof = hq.ridge - (hq.ridge - hq.eave) * np.abs(xyz[:, 0]) / hq.run
                 self.assertTrue(np.all(xyz[:, 1] <= roof + 1e-8))
             for chunk in joints:
                 self.assertTrue(np.all(chunk[1][:, 2] > .99))
         self.assertEqual(counts[0], counts[1])
         self.assertEqual(counts[1], counts[2])
-        self.assertLess(lm.GABLE_JOINT_WIDTH[0], lm.GABLE_JOINT_WIDTH[2])
-        self.assertTrue(all(j < w for j, w in zip(lm.GABLE_JOINT_TINT, lm.WHITE)))
+        self.assertLess(cladding.widths[0], cladding.widths[2])
+        self.assertTrue(all(j < w for j, w in zip(hq.finishes["gable-joint"].tint, hq.finishes["cladding"].tint)))
 
     def test_solar_module_grid_survives_intermediate_lod(self):
-        from af_producer.structures import landmark
-        long = landmark.GABLE + .1 + landmark.HALF + .12
-        n, rows = landmark.SOLAR_COLUMNS, landmark.SOLAR_ROWS
-        w, h = (long - .5) / n, landmark.SOLAR_MODULE_LENGTH
+        hq = landmark.headquarters()
+        long = hq.gable + .1 + hq.half + .12
+        n, rows = hq.roof.columns, hq.roof.rows
+        w, h = (long - .5) / n, hq.roof.moduleLength
         counts = []
         for detail in (0, 1, 2):
             k = Kit(11, detail, "solar-modules")
-            landmark._solar_modules(k, long, 1)
+            solar_modules(k, long, 1, n, rows, h, hq.finishes["flashing"])
             counts.append(sum(len(c[6]) for c in k.chunks))
             solar = [c for c in k.chunks if c[4][0] == INDEX["solar"]]
             self.assertEqual(len(solar), n * rows if detail < 2 else 1)
@@ -367,54 +378,54 @@ class OfficeTest(unittest.TestCase):
         self.assertGreater(counts[1], counts[2])
 
     def test_roof_trim_and_downpipe_geometry(self):
-        from af_producer.structures import landmark
+        hq = landmark.headquarters()
         counts = []
         for detail in (0, 1, 2):
             k = Kit(11, detail, "office-roof-trim")
-            landmark._roof_trim(k)
+            offices.roof_trim(k, hq)
             points = np.concatenate([c[0] for c in k.chunks])
             counts.append(sum(len(c[6]) for c in k.chunks))
             self.assertTrue(np.all(np.isfinite(points)))
-            self.assertLess(float(points[:, 0].max()), landmark.GABLE + .20)
-            self.assertLess(float(points[:, 1].max()), landmark.RIDGE + .20)
-            self.assertGreater(float(points[:, 1].max()), landmark.RIDGE)
+            self.assertLess(float(points[:, 0].max()), hq.gable + .20)
+            self.assertLess(float(points[:, 1].max()), hq.ridge + .20)
+            self.assertGreater(float(points[:, 1].max()), hq.ridge)
             if detail < 2:
                 pipe = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["moulded"]])
                 self.assertLess(float(pipe[:, 1].min()), .16)
-                self.assertGreater(float(pipe[:, 1].max()), landmark.EAVE)
-                self.assertGreater(float(pipe[:, 0].min()), 6.9 + .8 + landmark.ROUND_TRIM)
-                self.assertLess(float(pipe[:, 0].max()), landmark.HALF)
-                self.assertGreater(float(pipe[:, 2].min()), landmark.BACK)
+                self.assertGreater(float(pipe[:, 1].max()), hq.eave)
+                self.assertGreater(float(pipe[:, 0].min()), 6.9 + .8 + hq.components["round-1"].trim)
+                self.assertLess(float(pipe[:, 0].max()), hq.half)
+                self.assertGreater(float(pipe[:, 2].min()), hq.back)
             else:
-                self.assertGreater(float(points[:, 1].min()), landmark.EAVE - .2)
+                self.assertGreater(float(points[:, 1].min()), hq.eave - .2)
         self.assertGreater(counts[0], counts[1])
         self.assertGreater(counts[1], counts[2])
 
     def test_cellar_drift_clearance(self):
-        from af_producer.structures import landmark
+        hq = landmark.headquarters()
         from af_producer.structures.houses_snow import drifts
-        for u, y, w, _ in landmark.CELLAR_WINDOWS:
+        for u, y, w, _ in [x for x in hq.openings("parking-front") if x[1] < hq.foot]:
             x = np.linspace(-u - w / 2, -u + w / 2, 11)
-            for z in (-landmark.BACK, -landmark.BACK - .75):
-                self.assertTrue(np.all(landmark.office_drift_limit(x, z) <= y - .11))
-        self.assertTrue(np.isinf(landmark.office_drift_limit(0., landmark.BACK)))
+            for z in (-hq.back, -hq.back - .75):
+                self.assertTrue(np.all(hq.drift_limit(x, z) <= y - .11))
+        self.assertTrue(np.isinf(hq.drift_limit(0., hq.back)))
         # Exercise the actual mesh generator, not only the limit function.
         for detail in (0, 1):
             k = Kit(11, detail, "office-drift")
-            lie = drifts(k, [(-landmark.HALF, -landmark.BACK, landmark.HALF, landmark.BACK)],
-                         (.5, .86), .62, 1.5, height_limit=landmark.office_drift_limit)
-            for u, y, _, _ in landmark.CELLAR_WINDOWS:
-                self.assertLessEqual(lie(-u, -landmark.BACK - .35), y - .1)
+            lie = drifts(k, [(-hq.half, -hq.back, hq.half, hq.back)],
+                         (.5, .86), .62, 1.5, height_limit=hq.drift_limit)
+            for u, y, _, _ in [x for x in hq.openings("parking-front") if x[1] < hq.foot]:
+                self.assertLessEqual(lie(-u, -hq.back - .35), y - .1)
 
     def test_round_glazing_recess_and_opening(self):
-        from af_producer.structures import landmark as lm
-        u, y, r = lm.ROUND_WINDOWS[0]
+        hq = landmark.headquarters()
+        c = hq.components["round-1"]; (u, y), r = c.position[:2], c.radius
         for detail in (0, 1, 2):
             with self.subTest(detail=detail):
                 k = Kit(11, detail, "office-round")
-                lm._round_window(k, u, y, r)
+                offices.fixture(k, hq, hq.components["round-1"])
                 glass = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["glass"]])
-                expected = -lm.ROUND_DEPTH if detail < 2 else .004
+                expected = -hq.components["round-1"].recess if detail < 2 else .004
                 self.assertTrue(np.allclose(glass[:, 2], expected))
                 self.assertTrue(np.all(np.isfinite(glass)))
                 self.assertTrue(np.allclose(np.hypot(glass[:, 0] - u, glass[:, 1] - y), r))
@@ -422,27 +433,27 @@ class OfficeTest(unittest.TestCase):
                 self.assertAlmostEqual(float(np.ptp(glass[:, 1])), 2 * r, places=5)
                 if detail < 2:
                     brick = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["brick"]])
-                    self.assertAlmostEqual(float(brick[:, 2].min()), -lm.ROUND_DEPTH, places=5)
+                    self.assertAlmostEqual(float(brick[:, 2].min()), -hq.components["round-1"].recess, places=5)
                     self.assertAlmostEqual(float(brick[:, 2].max()), 0.0, places=5)
 
 
     def test_street_wall_does_not_cover_round_openings(self):
-        from af_producer.structures import landmark as lm
+        hq = landmark.headquarters()
         for detail in (0, 1):
             k = Kit(11, detail, "office")
-            lm.office(k)
+            offices.draw(k, hq)
             for c in (c for c in k.chunks if c[4][0] == INDEX["brick"]):
                 middle = c[0][c[6]].mean(axis=1)
-                wall = middle[np.abs(middle[:, 2] - lm.BACK) < 1e-5]
-                for u, y, r in lm.ROUND_WINDOWS:
+                wall = middle[np.abs(middle[:, 2] - hq.back) < 1e-5]
+                for u, y, r in [(*c.position[:2], c.radius) for c in hq.on("street-front", "round-window")]:
                     self.assertFalse(np.any(np.hypot(wall[:, 0] - u, wall[:, 1] - y) < r * .98),
                                      "solid brick overlaps recessed circular glazing")
 
 
     def test_vertical_louvers_fit_window_opening(self):
-        from af_producer.structures import landmark
+        hq = landmark.headquarters()
         k = Kit(11, 0, "office-blinds")
-        landmark._vertical_blinds(k, 4.7, 5.0, 5.6, 1.35, 4, -.14)
+        vertical_blinds(k, 4.7, 5.0, 5.6, 1.35, 4, -.14, [hq.finishes["blind-light"].tint])
         points = np.concatenate([c[0] for c in k.chunks])
         self.assertGreater(len(points), 100)
         self.assertTrue(np.all(np.isfinite(points)))
@@ -454,13 +465,55 @@ class OfficeTest(unittest.TestCase):
 
     def test_snow_on_the_wall_faces_outwards(self):
         """A path tracer shows both sides of a face, the games only the front."""
-        from af_producer.structures import landmark
+        hq = landmark.headquarters()
         for detail in (0, 1):
-            k = Kit(11, detail, "office"); landmark.office(k); seen = out = 0
+            k = Kit(11, detail, "office"); offices.draw(k, hq); seen = out = 0
             for c in (c for c in k.chunks if c[4][0] == INDEX["snow"]):
-                p = c[0][c[6]]; middle = p.mean(1); n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); deep = middle[:, 2] + landmark.BACK
+                p = c[0][c[6]]; middle = p.mean(1); n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); deep = middle[:, 2] + hq.back
                 on = (deep < -.005) & (deep > -.08) & (middle[:, 1] < 1) & (np.abs(n[:, 2]) > .7 * np.linalg.norm(n, axis=1)); seen += on.sum(); out += (n[on, 2] < 0).sum()
             self.assertGreater(seen, 100); self.assertGreater(out, .95 * seen)          # the rest are rims
+
+
+class OfficeDefinitionTest(unittest.TestCase):
+    """The same generator draws other offices, and refuses what cannot be built."""
+    OTHER = """
+schemaVersion: 1
+id: other-office
+extends: aguilonius-headquarters
+title: Another office
+part: {name: other_office}
+parameters:
+  masonry: {length: 22}
+  upperFloor: {ridge: 10.6, overhang: 2}
+  garage: {lane: {turn: 15.2}, bay: [11, -4, 14.6, -.5]}
+materials: {brick: {tint: [.42, .16, .12]}}
+changes: {remove: [front-4]}
+"""
+
+    def resolved(self, text, name="other-office"):
+        with tempfile.TemporaryDirectory() as scratch:
+            source = definitions.library(); file = source.root / source.file["aguilonius-headquarters"]
+            Path(scratch, "base.yaml").write_bytes(file.read_bytes()); Path(scratch, "other.yaml").write_text(text, encoding="utf-8")
+            return definitions.Library(scratch).resolve(name)
+
+    def test_another_office_from_yaml_alone(self):
+        office, counts = self.resolved(self.OTHER), []
+        for detail in (0, 1, 2):
+            k = Kit(11, detail, "other_office"); office.draw(k); points = np.concatenate([c[0] for c in k.chunks]); counts.append(sum(len(c[6]) for c in k.chunks))
+            self.assertTrue(np.isfinite(points).all()); self.assertGreater(float(points[:, 1].max()), 10.6)
+            self.assertTrue(any(c[4][0] == INDEX["brick"] and np.allclose(c[3][0, :3], (.42, .16, .12)) for c in k.chunks))
+        self.assertEqual(counts, sorted(counts, reverse=True))
+        self.assertEqual(landmark.headquarters().half, 9.0)               # the headquarters did not change with it
+
+    def test_impossible_offices_are_refused(self):
+        change = lambda text: self.OTHER.replace("remove: [front-4]", text)
+        cases = {"does not fit": change("set: {front-1: {position: [-10.6, 2.3, 0]}}"), "overlaps front-1": change("set: {front-2: {position: [-6, 2.3, 0]}}"),
+                 "no kamado on": change("set: {cooker: {host: gable}}"), "without rotation": change("set: {front-1: {rotation: {yaw: 5}}}"),
+                 "one garage-door": change("remove: [garage-door]"), "heights must rise": self.OTHER.replace("ridge: 10.6", "ridge: 7"),
+                 "never randomized": self.OTHER + "variants: {count: 1, seed: 1, fields: {parameters.masonry.length: {min: 20, max: 24}}}\n"}
+        for message, text in cases.items():
+            with self.subTest(message), self.assertRaisesRegex(definitions.DefinitionError, message):
+                self.resolved(text, "other-office-001" if "variants" in text else "other-office")
 
 
 class ChargerTest(unittest.TestCase):
@@ -540,7 +593,7 @@ class ChargerTest(unittest.TestCase):
             (.20 * .15 - 2 * .006 ** 2) * 1.32, places=6)
 
 
-DRAWN = tuple(asset for asset in MODULES if asset not in ITEMS)  # test_items builds the others
+DRAWN = tuple(asset for asset in MODULES if asset not in (*ITEMS, *DEFINED))  # test_items and test_definitions build the others
 
 
 class ErrorTest(unittest.TestCase):
@@ -551,6 +604,17 @@ class ErrorTest(unittest.TestCase):
             p = (rng.normal(size=(points, 3)) * spread).astype(np.float32)
             self.assertEqual(farthest(p, tri), float(surface_distance(p, tri).max()))
         self.assertEqual(farthest(tri[:, 0], tri), float(surface_distance(tri[:, 0], tri).max()))
+
+
+class ChosenTest(unittest.TestCase):
+    def test_parts_can_be_limited_for_one_asset(self):
+        from af_producer.structures.build import chosen
+        made = chosen((HOUSES, PROPS), ["AF-HOUSE-001/hut"])
+        self.assertEqual([p for a, p in made if a == HOUSES], ["hut"]); self.assertEqual([p for a, p in made if a == PROPS], [p.name for p in parts_of(PROPS)])
+        self.assertEqual(chosen((HOUSES, PROPS), ["hut"]), [(HOUSES, "hut")])
+        for wrong in ("AF-HOUSE-001/castle", "AF-SHIP-001/trawler"):
+            with self.assertRaisesRegex(ValueError, "there is no part"):
+                chosen((HOUSES, PROPS), [wrong])
 
 
 class ShipWinchTest(unittest.TestCase):
@@ -662,14 +726,14 @@ class SurfaceTest(unittest.TestCase):
                 self.assertGreater(int(maps["normal"][..., 2].min()), 250)
 
     def test_office_cladding_uses_coating_at_all_lods(self):
-        from af_producer.structures import landmark as lm
+        hq = landmark.headquarters()
         for detail in (0, 1, 2):
             k = Kit(11, detail, "office")
-            lm.office(k)
+            offices.draw(k, hq)
             coated = [c for c in k.chunks if c[4][0] == INDEX["facade-coating"]]
-            self.assertTrue(any(np.allclose(c[3][0, :3], lm.WHITE) for c in coated))
-            self.assertTrue(any(np.allclose(c[3][0, :3], (.12, .125, .135)) for c in coated))
-
+            for name in ("cladding", "entrance-wall"):
+                tint = hq.finishes[name].tint
+                self.assertTrue(any(np.allclose(c[3][0, :3], tint) for c in coated), name)
 
     def test_brick_mortar_is_shallow_mineral_and_deterministic(self):
         from af_producer.structures.textures_recipes import Grid, brick
