@@ -2,8 +2,10 @@
  * All race boats at once. They share their shapes and materials, so each part is drawn one time for all boats together: eight boats cost the processor as
  * much as one. Where the parts of each boat are and how it is doing stands in short lists, which are written anew for every picture.
  */
-import { BufferGeometry, Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Sphere, type Object3D, type PerspectiveCamera } from 'three';
+import { BufferGeometry, DoubleSide, Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, Sphere, type Object3D, type PerspectiveCamera } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { SHADE } from '../../../../arctic-engine/contracts/layers.ts';
+import { joined, shadowShape } from '../../../../arctic-engine/light/shadow-shape.ts';
 import type { State } from './boat-skin.ts';
 import { COWL, COWL_DECAL, COWL_NUMBER, ENGINE_DARK, ENGINE_WHITE, FIXED, FLAG, MATERIALS, NUMBERS, PROPELLER, REGISTRATION, STRIPES, WHEEL_RIM, WHEEL_SPOKES } from './hull.ts';
 import { yieldingBoats, type Presence } from './see-through.ts';
@@ -20,6 +22,11 @@ const PALE = 5;
 /** Boats further away than this only count when they are in the picture; nearer by their shadows may be. */
 const NEAR = 60;
 
+/** How far the shape that throws the shadow may be off, in metres: a fifth of a point of the map of shadows around the player. */
+const OFF = 0.005;
+/** Never seen; it only says that both sides throw a shadow. */
+const DARK = new MeshBasicMaterial({ side: DoubleSide });
+
 /** Some of the boats, in the order in which they are drawn. */
 class List {
   readonly at = Object.fromEntries(PIECES.map((p) => [p, new InstancedBufferAttribute(new Float32Array(MOST * 16), 16)])) as Record<keyof Pieces, InstancedBufferAttribute>;
@@ -29,9 +36,14 @@ class List {
     // The corners stay the same; only the lists of this row of boats go with them.
     const g = new BufferGeometry().setIndex(shape.index); for (const [name, a] of Object.entries(shape.attributes)) g.setAttribute(name, a);
     g.setAttribute('ride', this.ride); g.setAttribute('look', this.look); if (material === 'badge') g.setAttribute('number', this.number);
-    const m = MATERIALS[material], mesh = new InstancedMesh(g, m, 0), flat = material === 'badge' || material === 'decal';
-    mesh.instanceMatrix = this.at[piece]; mesh.frustumCulled = false; mesh.castShadow = material !== 'glass' && !flat; mesh.receiveShadow = material !== 'glass'; mesh.renderOrder = material === 'glass' ? 2 : 0;
+    const m = MATERIALS[material], mesh = new InstancedMesh(g, m, 0);
+    mesh.instanceMatrix = this.at[piece]; mesh.frustumCulled = false; mesh.castShadow = material === 'cloth'; mesh.receiveShadow = material !== 'glass'; mesh.renderOrder = material === 'glass' ? 2 : 0;
     mesh.userData.rise = piece === 'engine' || piece === 'propeller' ? 0.45 : 0; this.meshes.push(mesh); return this;
+  }
+  /** Everything of this piece that throws a shadow, in one draw for all its materials. */
+  shade(piece: keyof Pieces, shapes: readonly BufferGeometry[]) {
+    const mesh = new InstancedMesh(joined(shapes), DARK, 0); mesh.instanceMatrix = this.at[piece]; mesh.frustumCulled = false; mesh.castShadow = true; mesh.layers.set(SHADE); this.meshes.push(mesh);
+    void shadowShape(shapes, OFF).then((g) => { const was = mesh.geometry; mesh.geometry = g; was.dispose(); }); return this;
   }
   fill(hulls: readonly Hull[]) {
     hulls.forEach(({ pieces, state: { time, wet, fast, run, paint }, there, color }, n) => {
@@ -53,11 +65,12 @@ export class Fleet {
     for (const [material, g] of FIXED) (material === 'glass' ? glass : all).part('body', material, g);
     all.part('body', 'badge', mergeGeometries([NUMBERS, REGISTRATION].map((g) => (g.index ? g.toNonIndexed() : g)))!).part('flag', 'cloth', FLAG).part('wheel', 'dark', WHEEL_RIM).part('wheel', 'steel', WHEEL_SPOKES);
     all.part('engine', 'paint', COWL).part('engine', 'badge', COWL_NUMBER).part('engine', 'decal', COWL_DECAL).part('engine', 'dark', ENGINE_DARK).part('propeller', 'steel', PROPELLER);
+    all.shade('body', [...FIXED.filter(([m]) => m !== 'glass').map(([, g]) => g), STRIPES]).shade('wheel', [WHEEL_RIM, WHEEL_SPOKES]).shade('engine', [COWL, ENGINE_DARK, ENGINE_WHITE]).shade('propeller', [PROPELLER]);
     for (const [list, material] of [[white, 'white'], [dark, 'dark']] as const) list.part('body', material, STRIPES).part('engine', material, ENGINE_WHITE);
     for (const { meshes } of Object.values(this.lists)) { this.root.add(...meshes); for (const m of meshes) m.visible = false; }
   }
   /** One of each part, for making the programs before the first boat is seen. */
-  sample() { const g = new Group(); for (const { meshes } of Object.values(this.lists)) for (const m of meshes) { const o = m.clone(); o.instanceMatrix = m.instanceMatrix; o.count = 1; g.add(o); } return g; }
+  sample() { const g = new Group(); for (const { meshes } of Object.values(this.lists)) for (const m of meshes) { const o = m.clone(); o.instanceMatrix = m.instanceMatrix; o.count = 1; if (m.layers.isEnabled(0)) g.add(o); } return g; }
   /** Notes where all boats are now. Comes after they have moved and before the picture. */
   gather(hulls: readonly Hull[], camera: PerspectiveCamera) {
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);

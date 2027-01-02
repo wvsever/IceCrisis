@@ -52,11 +52,13 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   });
   const input = new Input(() => get('view'), {
     playing: () => session.playing, away: () => lobby.away, aside: (on) => lobby.aside(on), touched: () => sound.start(), ping: (what) => session.send({ t: 'ping', what }),
-    mute: () => { sound.mute(!sound.muted); hud.say(sound.muted ? 'Sound off' : 'Sound on'); }, watch: (step) => { if (!isOut()) return false; watch(step); return true; }, turn: (x, y) => { follow.turn(x, y); follow.free = 2.5; },
+    mute: () => { sound.mute(!sound.muted); hud.say(sound.muted ? 'Sound off' : 'Sound on'); }, watch: (step) => { if (!isOut()) return false; watch(step); return true; }, skip: () => { if (alone()) session.send({ t: 'skip' }); }, turn: (x, y) => { follow.turn(x, y); follow.free = 2.5; },
   });
   function quit() { session.leave(); lobby.closed(); }
   function enter(code: string | null) { if (failure) return; const name = lobby.name(); quit(); lobby.note('Connecting…'); session.join(code, name); }
   const actors = () => (session.pilot?.world ? game.actors(session.pilot.world) : []), watch = (step: number) => follow.next(step, actors(), session.room?.slots.length ?? 0);
+  /** No player is left in the game, and this one is the host. */
+  const alone = () => { const { room } = session, all = actors(); return !!room && session.playing && room.host === session.me && room.slots.every((id, n) => id < 0 || !!all[n]?.hidden); };
   const isOut = () => { const mine = session.pilot?.mine ?? -1; return mine < 0 || !!actors()[mine]?.hidden; };
 
   // Graphics that go away: a reload brings everything back, the bear as well, as the server keeps it.
@@ -114,7 +116,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     // Another match has other ice, though its floes may have the same numbers.
     const owner = live ? pilot : still; if (owner !== shownFor) { stage.ice.clear(); stage.tracks.clear(); shownFor = owner; }
     stage.ice.update(field, tick, now, seconds, calm); stage.tracks.update(field, stage.ice, tick, now, camera.position); stage.water.shore.update(field, tick, camera.position); stage.update(now, seconds, camera, follow.focus, game.storm(world), quality()); sound.storm(game.storm(world));
-    hud.begin(now); const player: Scene<W, R>['player'] = (n) => (room ? session.player(room.slots[n]) : undefined), scene: Scene<W, R> = { world, room, mine, watched, models, stage, sound, seconds, now, pose: poseOf, player, lift, side, tag: hud.tag, big: hud.big };
+    hud.begin(now); const player: Scene<W, R>['player'] = (n) => (room ? session.player(room.slots[n]) : undefined), scene: Scene<W, R> = { world, room, mine, watched, models, stage, sound, seconds, now, pose: poseOf, player, lift, side, alone: alone(), tag: hud.tag, big: hud.big };
     game.draw(scene);
     if (live && session.playing) { hud.match(world.tick, field, all, mine, poseOf, player); hud.show(seconds, () => game.hud(scene), isOut); }
     hud.end();

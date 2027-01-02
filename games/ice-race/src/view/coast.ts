@@ -8,6 +8,7 @@ import { bank, between, LENGTH, nearest, PACK_ICE, pointAt } from '../sim/pack-i
 import { settlement, type Plan, type Plot } from '../../../../arctic-engine/built/houses.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { joined } from '../../../../arctic-engine/built/kit.ts';
+import { chance } from '../../../../arctic-engine/tsl/gravel.ts';
 import { basaltSurface, bedded, type Column, columns, rockSurface, seated, skerry } from '../../../../arctic-engine/land/rocks.ts';
 import { BANK, kindOf, rockyShore, small } from './shore-rock.ts';
 import { steamer } from './vessels.ts';
@@ -130,21 +131,30 @@ export class Coast {
     }
     stones.forEach((g, n) => spread(g, rock, lists[n]!)); show(rockyShore(PACK_ICE, stony, ground), iceMaterial(noise, BANK));
 
-    // Basalt columns: a few masses with nearly level tops, steep towards the water, with broken terraces in front. Neighbours share their sides, so the corners of the honeycomb move for both.
-    const flow: Column[] = [], mid = place(COLUMNS.s, COLUMNS.side, 9), shore = ground(mid.x, mid.z), moved = (n: number) => { const h = Math.sin(n) * 43758.5453; return (h - Math.floor(h) - 0.5) * 0.3; };
-    for (let i = -17; i <= 17; i++) for (let j = -7; j <= 7; j++) {
-      const x = (i + (j % 2 ? 0.5 : 0)) * 1.2, z = j * 1.04, ragged = (random() - 0.5) * 0.22, jitter = random(), snapped = random(), gap = 0.93 + random() * 0.04, broken = random() < 0.25 ? 0.5 : 0.12, lean = random() * 6.3;
-      let high = 0, edge = 9; for (const [mx, mz, rx, rz, tall] of MASSES) { const far = Math.hypot((x - mx) / rx, (z - mz) / rz) + ragged; edge = Math.min(edge, far); if (far < 1) high = Math.max(high, tall * (1 - 0.1 * far * far) + (x - mx) * 0.09); }
+    // Basalt columns: a few masses, steep towards the water, with broken terraces in front. The flow cracked around points that lie almost in a honeycomb,
+    // so a column has four to seven sides, no two are as wide, and neighbours share their sides.
+    const flow: Column[] = [], mid = place(COLUMNS.s, COLUMNS.side, 9), shore = ground(mid.x, mid.z), PITCH = 0.74, ROW = PITCH * 0.87;
+    const heart = (i: number, j: number) => [(i + (j % 2 ? 0.5 : 0) + (chance(i, j, 1) - 0.5) * 0.62) * PITCH, (j + (chance(i, j, 2) - 0.5) * 0.62) * ROW] as const;
+    /** A slow swell over the flow, between 0 and 1: columns next to each other broke off at about the same joint. */
+    const swell = (x: number, z: number, s: number) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, w = z - j, a = u * u * (3 - 2 * u), b = w * w * (3 - 2 * w); return (chance(i, j, s) * (1 - a) + chance(i + 1, j, s) * a) * (1 - b) + (chance(i, j + 1, s) * (1 - a) + chance(i + 1, j + 1, s) * a) * b; };
+    for (let i = Math.floor(-20.4 / PITCH); i <= 20.4 / PITCH; i++) for (let j = Math.floor(-7.3 / ROW); j <= 7.3 / ROW; j++) {
+      const [x, z] = heart(i, j), ragged = (swell(x * 0.7, z * 0.7, 3) - 0.5) * 0.3 + (chance(i, j, 4) - 0.5) * 0.1, snapped = chance(i, j, 5), jitter = chance(i, j, 6);
+      let high = 0, edge = 9; for (const [mx, mz, rx, rz, tall] of MASSES) { const far = Math.hypot((x - mx) / rx, (z - mz) / rz) + ragged; edge = Math.min(edge, far); if (far < 1) high = Math.max(high, tall * (1 - 0.14 * far * far) + (x - mx) * 0.09); }
       const wx = mid.x + mid.tx * x - mid.tz * z, wz = mid.z + mid.tz * x + mid.tx * z; if (edge > 1.22 || !bankClear(wx, wz, 0.4)) continue;
-      // Many have lost their upper part at one of the cross joints; at the edge only stumps are left.
-      if (!high) high = 0.3 + jitter * 0.9; else high = high * (snapped < 0.17 ? 0.42 + snapped * 2.6 : 1) + (jitter - 0.5) * 0.5;
+      // Whole groups have lost their upper part at a cross joint, and single ones more; at the edge only stumps are left.
+      if (!high) high = 0.2 + jitter * 0.8; else { const fallen = swell(x * 0.45 + 9, z * 0.6, 7), step = Math.floor(fallen * 5) / 5; high = high * (0.66 + step * 0.42) * (snapped < 0.1 ? 0.5 + snapped * 4 : 1) + (jitter - 0.5) * 0.34; }
       const foot = ground(wx, wz) - 0.5;
-      const corners = Array.from({ length: 6 }, (_, k) => {
-        const a = -(k + 0.5) * Math.PI / 3, cx = x + Math.cos(a) * 0.693, cz = z + Math.sin(a) * 0.693, name = Math.round(cx * 5) * 12.9898 + Math.round(cz * 5) * 78.233, px = (cx + moved(name) - x) * gap, pz = (cz + moved(name + 3.7) - z) * gap;
-        return [mid.tx * px - mid.tz * pz, mid.tz * px + mid.tx * pz] as const;
-      });
+      // What lies closer to this point than to any around it, a little less: the sides stand apart.
+      let ring: (readonly [number, number])[] = [[-1, -1], [-1, 1], [1, 1], [1, -1]];
+      for (let l = -2; l <= 2; l++) for (let k = -2; k <= 2; k++) {
+        if (!k && !l) continue; const [ox, oz] = heart(i + k, j + l), dx = ox - x, dz = oz - z, far = Math.hypot(dx, dz), d = far / 2 - 0.012, next: (readonly [number, number])[] = [];
+        ring.forEach((p, n) => { const q = ring[(n + 1) % ring.length]!, a = (p[0] * dx + p[1] * dz) / far - d, b = (q[0] * dx + q[1] * dz) / far - d; if (a <= 0) next.push(p); if ((a < 0 && b > 0) || (a > 0 && b < 0)) { const t = a / (a - b); next.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); } });
+        ring = next;
+      }
+      ring = ring.filter((p, n) => { const q = ring[(n + 1) % ring.length]!; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.05; }); if (ring.length < 3) continue;
+      const corners = ring.map(([px, pz]) => [mid.tx * px - mid.tz * pz, mid.tz * px + mid.tx * pz] as const), lean = chance(i, j, 8) * 6.3, broken = chance(i, j, 9) < 0.3 ? 0.5 : 0.16;
       // They stand like a fan that opens upwards, as the flow cooled from a hollow in the ground.
-      const fan = x * 0.011, back = z * 0.008 + 0.02; flow.push({ corners, x: wx, z: wz, from: foot, to: Math.max(foot + 0.8, shore + high), sx: Math.cos(lean) * broken * 0.6, sz: Math.sin(lean) * broken * 0.6, lx: mid.tx * fan - mid.tz * back, lz: mid.tz * fan + mid.tx * back });
+      const fan = x * 0.011, back = z * 0.008 + 0.02; flow.push({ corners, x: wx, z: wz, from: foot, to: Math.max(foot + 0.6, shore + high), sx: Math.cos(lean) * broken * 0.6, sz: Math.sin(lean) * broken * 0.6, lx: mid.tx * fan - mid.tz * back, lz: mid.tz * fan + mid.tx * back });
     }
     show(columns(flow), basalt);
 

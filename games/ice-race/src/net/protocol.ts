@@ -12,6 +12,8 @@ export type FromClient =
   /** The course that the host wants. */
   | { t: 'course'; course: string }
   | { t: 'start' }
+  /** Every player has finished; the host does not want to watch the computer bears. */
+  | { t: 'skip' }
   /** How many computer bears the host wants. */
   | { t: 'computers'; count: number }
   /** Keys for ticks in a row; `seq` numbers the last one since `era` began. */

@@ -1,5 +1,5 @@
 /** What lies around the course: mountains, and a landmark for each part of the lap, so you know where you are. Nothing here can be hit. */
-import { BufferAttribute, BufferGeometry, Group, InstancedMesh, Mesh, Vector3, type Material, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, Group, InstancedMesh, Mesh, Vector3, type Material, type Object3D, type Texture } from 'three';
 import { PACK_ICE, bank, LENGTH, nearest, pointAt } from '../sim/pack-ice.ts';
 import type { Slab } from './collapse.ts';
 import { brokenGlacier, GLACIER, rubble, TUNNEL, tunnel } from './glacier.ts';
@@ -39,9 +39,9 @@ export class Land {
   readonly slabs: Slab[]; /** Old ice of the glacier. */ readonly old: Material;
   private readonly air: Air;
 
-  constructor(noise: Texture, ground: (x: number, z: number) => number, mountains: Ground['mountains']) {
+  constructor(noise: Texture, ground: (x: number, z: number) => number, mountains: Ground['mountains'], wall: Object3D) {
     const rock = iceMaterial(noise, { light: 0x72777d, deep: 0x26292d, glow: 0, rough: 0.65, snow: 1, geology: rockSurface, bands: 0.25 });
-    const blue = iceMaterial(noise, { light: 0xa6dcee, deep: 0x286d91, glow: 0.09, snow: 0.95, geology: 'glacier' }), old = iceMaterial(noise, { light: 0xd3e8ef, deep: 0x4984a1, glow: 0.06, snow: 1, geology: 'glacier' }), broken = brokenGlacier();
+    const blue = iceMaterial(noise, { light: 0xa6dcee, deep: 0x286d91, glow: 0.09, snow: 0.95, geology: 'glacier' }), old = iceMaterial(noise, { light: 0xd3e8ef, deep: 0x4984a1, glow: 0.06, snow: 1, geology: 'glacier' }), broken = brokenGlacier(wall);
     this.slabs = broken.slabs; this.old = old;
     const show = (g: BufferGeometry, m: Material, shadow = true) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = shadow; this.root.add(o); return o; };
     this.root.add(mountains()); this.walls = [show(broken.stay, old), show(cliffs(CLIFFS), rock)]; show(tunnel(), blue);

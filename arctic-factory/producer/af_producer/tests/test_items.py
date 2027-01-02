@@ -74,18 +74,22 @@ class FamilyTest(unittest.TestCase):
                 k = Kit(1, detail, "x"); drift(k, points, .6, .2); p, n, *_, tri = k.chunks[0]; a, b, c = (p[tri[:, i]] for i in range(3))
                 self.assertGreater(n[:, 1].min(), 0); self.assertGreaterEqual(np.cross(b - a, c - a)[:, 1].min(), -1e-9)
 
-    def test_every_option_can_be_drawn_at_its_ends(self):
+    def every_option(self, f):
         """Nothing that `check` lets through may fail or give numbers that are not finite. At the coarsest level, for speed."""
-        for f in FAMILIES.values():
-            ends = {n: list(PALETTE)[:1] if allowed == COLOUR else (False, True) if allowed is bool else allowed for n, (allowed, _) in f.options.items()}
-            for i, options in enumerate([{n: v} for n, values in ends.items() for v in values] + [{n: v[0] for n, v in ends.items()}, {n: v[-1] for n, v in ends.items()}]):
-                with self.subTest(f.name, **options):
-                    for n, v in options.items():
-                        check(f, n, v)
-                    with np.errstate(invalid="raise", divide="raise"):
-                        k = Kit(1, 2, f"{f.name}{i}"); f.make(k, **options)
-                    self.assertTrue(all(np.isfinite(c[0]).all() and np.isfinite(c[1]).all() for c in k.chunks) and k.chunks)
-                    self.assertLessEqual({n for c in k.chunks for n in np.unique(c[4])}, set(INDEX.values()))
+        ends = {n: list(PALETTE)[:1] if allowed == COLOUR else (False, True) if allowed is bool else allowed for n, (allowed, _) in f.options.items()}
+        for i, options in enumerate([{n: v} for n, values in ends.items() for v in values] + [{n: v[0] for n, v in ends.items()}, {n: v[-1] for n, v in ends.items()}]):
+            with self.subTest(f.name, **options):
+                for n, v in options.items():
+                    check(f, n, v)
+                with np.errstate(invalid="raise", divide="raise"):
+                    k = Kit(1, 2, f"{f.name}{i}"); f.make(k, **options)
+                self.assertTrue(all(np.isfinite(c[0]).all() and np.isfinite(c[1]).all() for c in k.chunks) and k.chunks)
+                self.assertLessEqual({n for c in k.chunks for n in np.unique(c[4])}, set(INDEX.values()))
+
+
+# A test for each family, so that they can run side by side.
+for _family in FAMILIES.values():
+    setattr(FamilyTest, f"test_every_option_of_{_family.name.replace('-', '_')}_can_be_drawn_at_its_ends", lambda self, f=_family: self.every_option(f))
 
 
 class InteriorProxyTest(unittest.TestCase):

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Callable
 import zlib
 import numpy as np
-from ..mesh import Mesh, unit
+from ..mesh import Mesh, cross, unit
 from .surfaces import INDEX, TILE
 from .weathering import WeatheringProfile
 
@@ -50,8 +50,8 @@ def _basis(direction, up=(0, 1, 0)):
     u = _v(up)
     if abs(f @ u) > .999 * np.linalg.norm(u):
         u = _v((0, 0, -1)) if abs(f[1]) > .9 else _v((0, 1, 0))
-    r = np.cross(f, u); r /= np.linalg.norm(r)
-    return r, np.cross(r, f), f
+    r = cross(f, u); r /= np.linalg.norm(r)
+    return r, cross(r, f), f
 
 
 class Kit:
@@ -121,7 +121,7 @@ class Kit:
         if self.flip:
             tri = tri[:, ::-1]
         c = q[tri]
-        area = np.linalg.norm(np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1) / 2
+        area = np.linalg.norm(cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1) / 2
         tri = tri[area > 1e-6]
         if not len(tri):
             return
@@ -167,13 +167,13 @@ class Kit:
             keep &= ~((mu > h[0]) & (mu < h[2]) & (mv > h[1]) & (mv < h[3]))
         r, c = np.nonzero(keep); i = r * nu + c
         tri = np.concatenate([np.stack([i, i + 1, i + nu + 1], 1), np.stack([i, i + nu + 1, i + nu], 1)])
-        self._flat(p.reshape(-1, 3), tri, np.cross(U, V), surface, tint, wear, along if along is not None else U)
+        self._flat(p.reshape(-1, 3), tri, cross(U, V), surface, tint, wear, along if along is not None else U)
 
     def _flat(self, p, tri, normal, surface, tint, wear, along):
         n = normal / np.linalg.norm(normal)
         u = _v(along) - n * (n @ _v(along)); length = np.linalg.norm(u)
         u = u / length if length > 1e-6 else _basis(n)[0]
-        v = np.cross(u, n)                       # points down for an upright face with a horizontal u
+        v = cross(u, n)                       # points down for an upright face with a horizontal u
         if v[1] > 1e-6 or (abs(v[1]) <= 1e-6 and v.sum() < 0):
             u, v = -u, -v
         self.add(p, tri, np.broadcast_to(n, p.shape), np.stack([p @ u, p @ v], 1), surface, tint, wear)
@@ -181,8 +181,8 @@ class Kit:
     def poly(self, points, surface, tint=(1, 1, 1), wear=.2, along=None):
         """Flat simple polygon, counter-clockwise seen from outside; may be concave."""
         p = np.array([_v(q) for q in points])
-        n = np.cross(p - p[0], np.roll(p, -1, 0) - p[0]).sum(0)
-        r, u, _ = _basis(n); q = np.stack([p @ r, p @ -u if np.dot(np.cross(r, -u), n) > 0 else p @ u], 1)
+        n = cross(p - p[0], np.roll(p, -1, 0) - p[0]).sum(0)
+        r, u, _ = _basis(n); q = np.stack([p @ r, p @ -u if np.dot(cross(r, -u), n) > 0 else p @ u], 1)
         self._flat(p, _ears(q), n, surface, tint, wear, along if along is not None else p[1] - p[0])
 
     # ---- solids ----------------------------------------------------------------------------------------------------
@@ -207,9 +207,9 @@ class Kit:
         for s, t in ((r, u), (u, -r), (-r, -u), (-u, r)):    # outward s, across t
             self.panel(a + s - t, b + s - t, a + s + t, surface, tint, wear, along=f)
         if caps:
-            self.panel(b - r - u, b + r - u, b - r + u, surface, tint, wear) if np.dot(np.cross(r, u), f) > 0 else \
+            self.panel(b - r - u, b + r - u, b - r + u, surface, tint, wear) if np.dot(cross(r, u), f) > 0 else \
                 self.panel(b + r - u, b - r - u, b + r + u, surface, tint, wear)
-            self.panel(a + r - u, a - r - u, a + r + u, surface, tint, wear) if np.dot(np.cross(r, u), f) > 0 else \
+            self.panel(a + r - u, a - r - u, a + r + u, surface, tint, wear) if np.dot(cross(r, u), f) > 0 else \
                 self.panel(a - r - u, a + r - u, a - r + u, surface, tint, wear)
 
     def prism(self, outline, z0, z1, surface, tint=(1, 1, 1), wear=.2, sides=None, caps=True, along=None):
@@ -237,20 +237,20 @@ class Kit:
         r, c = [x.ravel() for x in np.mgrid[0:R - 1, 0:C - 1]]
         corner = np.stack([r * C + c, r * C + c + 1, (r + 1) * C + c + 1, (r + 1) * C + c], 1)
         q, w = p.reshape(-1, 3), np.asarray(uv, np.float64).reshape(-1, 2)
-        fn = np.cross(q[corner[:, 2]] - q[corner[:, 0]], q[corner[:, 3]] - q[corner[:, 1]])
+        fn = cross(q[corner[:, 2]] - q[corner[:, 0]], q[corner[:, 3]] - q[corner[:, 1]])
         ln = np.linalg.norm(fn, axis=1, keepdims=True); un = fn / np.maximum(ln, 1e-12)
         F = {}                                                  # position -> faces round it, seams and poles included
-        key = np.round(q[corner] * 1e4).astype(np.int64)
-        for f in range(len(corner)):
-            if ln[f, 0] > 1e-9:
-                for k in {tuple(x) for x in key[f]}:
-                    F.setdefault(k, []).append(f)
+        key = [[tuple(k) for k in face] for face in np.round(q[corner] * 1e4).astype(np.int64).tolist()]
+        real = np.flatnonzero(ln[:, 0] > 1e-9).tolist()
+        for f in real:
+            for k in set(key[f]):
+                F.setdefault(k, []).append(f)
+        F = {k: (un[faces], fn[faces]) for k, faces in F.items()}   # looked up once for all corners that meet there
         cos = np.cos(np.radians(crease)); normal = np.zeros((len(corner), 4, 3))
-        for f in range(len(corner)):
-            if ln[f, 0] > 1e-9:
-                for j in range(4):
-                    near = np.array(F[tuple(key[f, j])]); near = near[un[near] @ un[f] >= cos - 1e-9]
-                    normal[f, j] = fn[near].sum(0)
+        for f in real:
+            for j in range(4):
+                way, size = F[key[f][j]]
+                normal[f, j] = size[way @ un[f] >= cos - 1e-9].sum(0)
         i = np.arange(len(corner) * 4).reshape(-1, 4)
         tri = np.concatenate([i[:, [0, 1, 2]], i[:, [0, 2, 3]]])
         P, W, N = q[corner].reshape(-1, 3), w[corner].reshape(-1, 2), normal.reshape(-1, 3)
@@ -265,7 +265,7 @@ class Kit:
         """Turn (radius, height) points, bottom to top, about an axis through `base`. Start or end at radius 0 to close."""
         r, u, f = _basis(axis, (0, 0, 1)); t = np.arange(sides) * 2 * np.pi / sides + np.radians(turn)
         ring = np.cos(t)[:, None] * r - np.sin(t)[:, None] * u   # counter-clockwise about the axis
-        if np.dot(np.cross(ring[0], ring[1]), f) < 0:
+        if np.dot(cross(ring[0], ring[1]), f) < 0:
             ring = ring[::-1]
         self.grid(np.stack([_v(base) + f * h + ring * rad for rad, h in profile]), surface, tint, wear, crease, close=True)
 
@@ -289,12 +289,12 @@ class Kit:
                 a, b = d[max(j - 1, 0)], d[min(j, n - 2)]
             mid = a + b if np.linalg.norm(a + b) > 1e-6 else b
             mid = mid / np.linalg.norm(mid)
-            u = np.cross(r, a)
+            u = cross(r, a)
             circle = (np.cos(t)[:, None] * r + np.sin(t)[:, None] * u) * radius
             k = max(a @ mid, .35)
             rings.append(p[j] + circle - np.outer(circle @ mid, a) / k)      # slide along the bar onto the mitre plane
-            axis = np.cross(a, b); c = a @ b                     # rotate a onto b
-            r = r * c + np.cross(axis, r) + axis * (axis @ r) / (1 + c) if c > -.999 else r
+            axis = cross(a, b); c = a @ b                     # rotate a onto b
+            r = r * c + cross(axis, r) + axis * (axis @ r) / (1 + c) if c > -.999 else r
             r = r - b * (r @ b); r /= np.linalg.norm(r)
         g = np.array(rings)[:, ::-1]
         self.grid(g, surface, tint, wear, 60 if sides > 5 else 40, close=True)
@@ -438,7 +438,7 @@ def _even(p, uv, tri):
     det = np.linalg.det(w); good = np.abs(det) > 1e-9
     if not good.any():
         return uv
-    j = np.linalg.solve(w[good], e[good]); area = np.linalg.norm(np.cross(e[good][:, 0], e[good][:, 1]), axis=1)
+    j = np.linalg.solve(w[good], e[good]); area = np.linalg.norm(cross(e[good][:, 0], e[good][:, 1]), axis=1)
     # The mean of the inverse metric, because the nearly upright rim of a snow cap, seen edge-on, would outweigh everything else.
     value, axes = np.linalg.eigh(np.einsum("n,nij->ij", area / area.sum(), np.linalg.pinv(j @ j.transpose(0, 2, 1))))
     return uv @ (axes / np.sqrt(np.clip(value, .01, 100))) @ axes.T
@@ -446,14 +446,14 @@ def _even(p, uv, tri):
 
 def _samples(p, tri, samples):
     """Points spread evenly over the surface, the normals of their triangles and the spacing that suits a depth map of them."""
-    c = p[tri]; cross = np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]); area = np.linalg.norm(cross, axis=1) / 2
+    c = p[tri]; normal = cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]); area = np.linalg.norm(normal, axis=1) / 2
     total = area.sum(); cell = max(.07, float(np.sqrt(3 * total / samples)))
     at = (np.arange(samples) + .5) / samples * total         # stratified by area, no random state needed
     f = np.minimum(np.searchsorted(np.cumsum(area), at), len(tri) - 1)
     i = np.arange(samples); a, b = (i * .7548776662466927) % 1, (i * .5698402909980532) % 1
     over = a + b > 1; a, b = np.where(over, 1 - a, a), np.where(over, 1 - b, b)
     s = c[f, 0] + a[:, None] * (c[f, 1] - c[f, 0]) + b[:, None] * (c[f, 2] - c[f, 0])
-    return s, (cross / np.maximum(2 * area, 1e-12)[:, None])[f], cell
+    return s, (normal / np.maximum(2 * area, 1e-12)[:, None])[f], cell
 
 
 def _islands(tri, count):

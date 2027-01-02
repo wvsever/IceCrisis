@@ -1,5 +1,5 @@
 /** The rules of a run against the clock: a countdown, times on the way, and what it costs to be put back on the road. Pure, in steps of 1/60 s. */
-import { COAST, drive, harmed, newCar, RALLY_CAR, speedOf, uprightOf, type Car, type Controls } from '../../../../arctic-engine/sim/car.ts';
+import { COAST, drive, harmed, newCar, RALLY_CAR, speedOf, uprightOf, WORST, type Car, type Controls } from '../../../../arctic-engine/sim/car.ts';
 import { strike, type Blow } from './solid.ts';
 import { LOST, type Stage } from './stage.ts';
 import { push, windAt } from './wind.ts';
@@ -7,7 +7,7 @@ import { push, windAt } from './wind.ts';
 export { LOST };
 
 export const RATE = 60, DT = 1 / RATE;
-/** Ticks before the start, and ticks that are added for being put back. */
+/** Ticks before the start, and ticks that are added for being put back at Intermediate; the other levels have their own. */
 export const COUNTDOWN = 3 * RATE, PENALTY = 5 * RATE;
 /** Ticks that a car lies still on its side or roof before people put it back on its wheels. */
 const HELPLESS = 1.2 * RATE;
@@ -46,16 +46,18 @@ export function step(stage: Stage, r: Run, keys: Keys) {
   // Before the start the wheels may already spin up against the handbrake, but nothing moves.
   if (held) { r.car.rpm += ((keys.gas ? 4200 : RALLY_CAR.idle) - r.car.rpm) * 0.12; return; }
   const back = keys.back && !r.asked && !done; r.asked = keys.back;
-  drive(RALLY_CAR, r.car, done ? { ...COAST, brake: speedOf(r.car) > 1 ? 0.55 : 0, hand: speedOf(r.car) <= 1, wheel: keys.wheel } : keys, stage.ground, stage.surface, DT);
+  const { skill } = stage, { engine, bent } = r.car.harm;
+  drive(skill.car, r.car, done ? { ...COAST, brake: speedOf(r.car) > 1 ? 0.55 : 0, hand: speedOf(r.car) <= 1, wheel: keys.wheel } : keys, stage.ground, stage.surface, DT);
   if (stage.wind) push(stage.wind, r.car, windAt(stage.wind, r.car.x, r.car.z, r.s, r.tick * DT), DT);
   r.blow = strike(stage.solid, r.car, r.down); if (r.car.bang > 1.5) harmed(r.car, r.car.bang * 0.6, 0, uprightOf(r.car) < 0.5 ? 0 : 1);
+  if (skill.breaks !== 1) { const { harm } = r.car; harm.engine = Math.min(WORST.engine, engine + (harm.engine - engine) * skill.breaks); harm.bent = Math.max(-WORST.bent, Math.min(WORST.bent, bent + (harm.bent - bent) * skill.breaks)); }
   r.lies = uprightOf(r.car) < 0.45 && speedOf(r.car) < 1.5 ? r.lies + 1 : 0;
   r.stuck = (keys.gas || keys.brake) && !keys.hand && speedOf(r.car) < 2.5 ? r.stuck + 1 : Math.max(0, r.stuck - 4);
   if (stage.sea || stage.hills?.lakes) swim(stage, r);
   const at = stage.road.locate(r.car.x, r.car.z, r.s, 30); r.s = at.s; r.side = at.side; r.astray = Math.abs(at.side) > ASTRAY ? r.astray + 1 : 0; r.best = Math.max(r.best, at.s);
   if (!done && (back || at.far > stage.lost(at.s) || r.lies > HELPLESS || r.wet > SINKS || r.stuck > STUCK || r.astray > LONG)) {
-    // In those seconds people mend half of what makes it slow. What it looks like stays.
-    r.car = { ...placed(stage, Math.min(r.s, stage.finish - 5)), harm: { ...r.car.harm, engine: r.car.harm.engine / 2, bent: r.car.harm.bent / 2 } }; r.lies = r.wet = r.stuck = r.astray = 0; r.added += PENALTY; r.resets++; return; }
+    // In those seconds people mend half of what makes it slow, all of it for a beginner and nothing for an expert. What it looks like stays.
+    r.car = { ...placed(stage, Math.min(r.s, stage.finish - 5)), harm: { ...r.car.harm, engine: r.car.harm.engine * skill.left, bent: r.car.harm.bent * skill.left } }; r.lies = r.wet = r.stuck = r.astray = 0; r.added += skill.penalty * RATE; r.resets++; return; }
   if (done) return;
   while (r.splits.length < stage.splits.length && r.s >= stage.splits[r.splits.length]!) r.splits.push(r.tick + r.added);
   if (r.s >= stage.finish) r.finish = r.tick + r.added;

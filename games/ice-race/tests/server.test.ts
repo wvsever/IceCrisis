@@ -35,6 +35,13 @@ describe('computer bears', () => {
     while (!m.over) { const t = m.race.tick; if (t % 14 === 0) { const k = decode(bot(PACK_ICE, m.race.boats[2]!, 2, false, t)); key = encode(((t % 60) + 60) % 60 < 35 ? Math.min(0, k.gas) : k.gas, k.wheel, k.space, k.boost); } m.step(slots.map((id) => (id > 0 ? key : IDLE))); }
     const times = m.race.boats.map((b) => b.finish / RATE); expect(Math.min(...times)).toBeGreaterThan(0); expect(times[2]! - Math.min(...times)).toBeLessThan(15);
   });
+  it('sail the rest at once when the host asks, and only after every player has finished', () => {
+    const { room, ids } = party(2, 2), [host, guest] = ids as [number, number]; room.told(host, { t: 'start' }); const { boats } = room.race!, goal = LAPS * PACK_ICE.LENGTH, slots = (room as unknown as { slots: number[] }).slots, at = (id: number) => boats[slots.indexOf(id)]!;
+    const ticks = (who: number) => { const from = room.race!.tick; room.told(who, { t: 'skip' }); room.tick(); return room.race!.tick - from; };
+    while (room.race!.tick < 60) room.tick(); at(host).finish = 50; at(host).progress = goal; expect(ticks(host)).toBe(1);
+    at(guest).finish = 55; at(guest).progress = goal; expect(ticks(guest)).toBe(1); expect(ticks(host)).toBeGreaterThan(1);
+    let turns = 0; while (room.phase === 'active') { room.tick(); turns++; } expect(turns).toBeLessThan(60); expect(room.phase).toBe('results');
+  });
   it('race as before when no player is left', () => {
     const m = new RaceMatch(PACK_ICE.id, [-1, 1], 1); m.leave(1); while (!m.over) m.step([IDLE, IDLE]); expect(m.race.boats[0]!.finish / RATE).toBeLessThan(105);
   });

@@ -58,7 +58,7 @@ class Dust {
 export interface Slab { front: BufferGeometry; scar: BufferGeometry }
 interface Cell { late: number; out: number; aside: number; turn: number; x: number; y: number; z: number }
 interface Chunk { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; x2: number; z2: number; late: number; size: Vector3; end: number; turn: Vector3; wet: boolean }
-interface Part { front: Mesh; rest: Float32Array; cells: Cell[]; cell: Uint16Array; chunks: Chunk[]; ice: InstancedMesh; mound: InstancedMesh; last: number; s0: number; s1: number; high: number }
+interface Part { front: Mesh; scar: Mesh; rest: Float32Array; cells: Cell[]; cell: Uint16Array; chunks: Chunk[]; ice: InstancedMesh; mound: InstancedMesh; last: number; s0: number; s1: number; high: number }
 
 /**
  * The great collapse, after a film of an iceberg at Ilulissat: ice pours out of cracks for some seconds, then the whole front slumps
@@ -85,8 +85,8 @@ export class Collapse {
       for (let t = 0; t < cell.length; t++) {
         let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += rest[t * 9 + k * 3]! / 3; y += rest[t * 9 + k * 3 + 1]! / 3; z += rest[t * 9 + k * 3 + 2]! / 3; high = Math.max(high, rest[t * 9 + k * 3 + 1]!); }
         const bin = place(x, z); rim[bin] = Math.max(rim[bin]!, y);
-        // Both triangles of a square go together, and the cracks between the pieces wander.
-        const mean = (axis: number) => { let sum = 0; for (let k = 0; k < 6; k++) sum += rest[(t & ~1) * 9 + k * 3 + axis]! / 6; return sum; }, qy = mean(1), along = (mean(0) - middle.x) * middle.tx + (mean(2) - middle.z) * middle.tz;
+        // The cracks between the pieces wander.
+        const qy = y, along = (x - middle.x) * middle.tx + (z - middle.z) * middle.tz;
         const column = Math.floor(along / 2.7 + hash(Math.floor(qy / 4), n) * 0.4 + value(qy * 0.45, along * 0.2, 5) * 0.9), row = Math.floor(qy / 3.6 + hash(column, 3) * 0.8 + value(along * 0.5, qy * 0.2, 6) * 0.7), name = `${column} ${row}`;
         let c = found.get(name);
         if (c === undefined) { c = cells.length; found.set(name, c); const far = Math.abs(column * 2.7) / ((s1 - s0) / 2); cells.push({ n: 0, x: 0, y: 0, z: 0, late: far * 1.5 + Math.max(0, row) * 0.13 + hash(column, row) * 0.3, out: 0.6 + hash(row, column) * 1.9, aside: (hash(column, row + 9) - 0.5) * 1.6, turn: (hash(column + 5, row) - 0.35) * 0.9 }); }
@@ -103,7 +103,7 @@ export class Collapse {
         if (wet) chunks[i]!.size.multiplyScalar(big);
       }
       const many = (list: number, m: Material) => { const o = new InstancedMesh(block, m, list); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.visible = false; this.root.add(o); return o; };
-      this.parts.push({ front, rest, cells, cell, chunks, mound: many(80, old), ice: many(210, loose), last: NaN, s0, s1, high });
+      this.parts.push({ front, scar, rest, cells, cell, chunks, mound: many(80, old), ice: many(210, loose), last: NaN, s0, s1, high });
     });
   }
 
@@ -135,7 +135,7 @@ export class Collapse {
         }
       }
 
-      const { front, rest, cells, cell } = part, gone = fall > 5.2, at = front.geometry.attributes.position!; front.visible = !gone;
+      const { front, scar, rest, cells, cell } = part, gone = fall > 5.2, at = front.geometry.attributes.position!; front.visible = !gone; scar.visible = fall > 0;
       if (!gone && (fall > 0 || before > -1.5)) {
         const to = at.array as Float32Array;
         for (let c = 0; c < cell.length; c++) {
