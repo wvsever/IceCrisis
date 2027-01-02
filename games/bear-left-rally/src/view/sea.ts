@@ -40,24 +40,24 @@ function squalls(w: Wind, p: Vec2, run: Float): Float {
 
 export class Sea {
   readonly root = new Group(); readonly shore: Shore; readonly ferries: Ferries;
-  /** Wind that pushes the car, and how long the run has gone on, which says where its gusts are. */ private readonly wind: Wind | null; private readonly run = uniform(0); private readonly place: Stage; private drift = 0;
+  /** Wind that pushes the car, and how long the run has gone on, which says where its gusts are. */ private readonly wind: Wind | null; private readonly run = uniform(0); private readonly place: Stage; /** Ferries sail here. */ private readonly sails: boolean; private drift = 0;
   private readonly time = uniform(0); private readonly water: Mesh; private readonly picture = waveTexture(); private readonly spray: Spray; private readonly ships = Array.from({ length: FERRIES }, () => new Vector4(0, 1e6, 0, 1)); private readonly was: Float32Array; private readonly seed: Float32Array; private clock = NaN;
   constructor(renderer: WebGPURenderer, stage: Stage, whole: boolean, dark: number) {
-    this.wind = stage.wind; this.place = stage; const shore = this.shore = new Shore(stage, whole); this.ferries = new Ferries(dark, stage.hills?.fjord ? FJORD : undefined); this.was = new Float32Array(shore.rocks.length).fill(NaN); this.seed = Float32Array.from(shore.rocks, (_, n) => Math.abs(Math.sin(n * 127.1) * 43758.5) % 1);
+    this.wind = stage.wind; this.place = stage; const shore = this.shore = new Shore(stage, whole); this.ferries = new Ferries(dark, stage.hills?.fjord ? FJORD : undefined); /* Between islands with low bridges no ferry sails. */ this.sails = !(stage.hills?.fjord && stage.hills.around); this.ferries.root.visible = this.sails; this.was = new Float32Array(shore.rocks.length).fill(NaN); this.seed = Float32Array.from(shore.rocks, (_, n) => Math.abs(Math.sin(n * 127.1) * 43758.5) % 1);
     const water = this.water = new Mesh(disc(REACH), this.material()); water.rotation.x = -Math.PI / 2; water.frustumCulled = false; water.receiveShadow = true; water.renderOrder = 5; water.name = 'open sea';
     const { time } = this; this.spray = new Spray({ wind: [5.5, 0.8], time, torn: slopeOf(NOISE), lit: litDrop, shade: SHADE, shown: (light) => shownOf(light).mul(NOW.air) as Vec3 });
     this.spray.level = (x, z) => this.high(x, z); this.spray.open = (x, z) => shore.much(x, z); this.spray.under(renderer, (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true, null, SWELL);
     this.root.add(water, this.spray.root, this.ferries.root);
   }
   /** Height of the water at a place, now. */
-  high(x: number, z: number) { return seaHigh(SWELL, this.time.value, x, z) * this.shore.much(x, z); }
+  high(x: number, z: number) { return seaHigh(SWELL, this.time.value, x, z) * this.shore.much(x, z) * (this.place.hills?.still ? 0.35 : 1); }
 
   private material() {
     const { time, picture, shore, wind: push, run } = this, m = new MeshStandardNodeMaterial({ color: 0x0a252c, roughness: 0.13, metalness: 0 }); m.name = 'Open sea'; mirrorsLikeWater(m);
-    const trains = trainsAt(SWELL, time), ships = uniformArray<'vec4'>(this.ships, 'vec4');
+    /** How much the wind roughens the water. */ const ruffled = this.place.hills?.still ? 0.3 : 1, trains = trainsAt(SWELL, time), ships = uniformArray<'vec4'>(this.ships, 'vec4');
     /** Metres to the land, share of the swell, and depth. Beyond the map the sea is open. */
     const land = (p: Vec2) => { const at = p.sub(vec2(shore.x, shore.z)).div(vec2(shore.w, shore.h)).toVar(), side = at.sub(0.5).abs(), on = smoothstep(0.485, 0.499, max(side.x, side.y)).oneMinus(); return mix(vec3(OFFING, shore.open, 9), texture(shore.map, at).level(float(0)).xyz, on) as unknown as Vec3; };
-    const open = (l: Vec3) => l.y.mul(mix(float(LEFT), float(1), smoothstep(...FLATTENS, l.x))) as Float;
+    const open = (l: Vec3) => l.y.mul(Math.max(0.35, ruffled)).mul(mix(float(LEFT), float(1), smoothstep(...FLATTENS, l.x))) as Float;
     const foam = property('float', 'seaFoam') as unknown as Float & { assign(v: unknown): void }, wave = property('vec3', 'seaWave') as unknown as Vec3 & { assign(v: unknown): void }, tilt = property('vec2', 'seaTilt') as unknown as Vec2 & { assign(v: unknown): void }, rough = property('float', 'seaRough') as unknown as Float & { assign(v: unknown): void };
     m.positionNode = Fn(() => { const p = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz.toVar(), l = land(p).toVar(); return positionGeometry.add(vec3(0, 0, trains(p, cellAt(length(positionGeometry.xy))).x.mul(open(l)))); })();
     m.colorNode = Fn(() => {
@@ -66,7 +66,7 @@ export class Sea {
       // The gusts that reach the road darken the water on their way there and make it break.
       const squall = push ? squalls(push, p, run).toVar() : null, blown = squall ? (gust.mul(0.78).add(squall.mul(0.4)).toVar() as unknown as typeof gust) : gust, wind = smoothstep(0.34, 0.62, blown).mul(l.y.mul(0.6).add(0.4)).toVar();
       const { froth, old, young, covered } = laceOf(picture, p, time, 0.41);
-      const { slope, lost } = windWaves(p, { picture, way: WAY, time, layers: LAYERS, much: () => wind.mul(0.8).add(0.45) as Float });
+      const { slope, lost } = windWaves(p, { picture, way: WAY, time, layers: LAYERS, much: () => wind.mul(0.8 * ruffled).add(0.45 * ruffled) as Float });
       // ---- Colour: dark and green in the deep, lighter over the rock of the shore ----
       const c = vec3(0.007, 0.034, 0.043).mul(squall ? gust.mul(0.5).add(0.9).sub(squall.mul(0.55)) : gust.mul(0.5).add(0.75)).toVar(); c.assign(mix(c, vec3(0.016, 0.085, 0.085), smoothstep(6, 0.3, l.z).mul(0.8)));
       wave.assign(trains(p).mul(much)); foam.assign(0);
@@ -99,7 +99,7 @@ export class Sea {
   update(time: number, seconds: number, eye: Vector3, run = 0) {
     this.run.value = run; if (this.wind && seconds) this.torn(this.wind, seconds, run, eye);
     this.time.value = time; this.water.position.set(eye.x, 0, eye.z); this.ferries.update(time, (x, z) => this.high(x, z));
-    this.ferries.ships.forEach((s: Ship, n) => this.ships[n]!.set(s.x, s.z, s.fx, s.fz));
+    if (this.sails) this.ferries.ships.forEach((s: Ship, n) => this.ships[n]!.set(s.x, s.z, s.fx, s.fz));
     this.breaks(time, eye); this.spray.update(seconds, eye);
   }
   /** A gust tears water off the sea and carries it along, where it comes towards the road. */

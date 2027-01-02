@@ -35,6 +35,7 @@ import { norway } from './norway.ts';
 import { peaks } from './peaks.ts';
 import { Roadside } from './roadside.ts';
 import { Sea } from './sea.ts';
+import { village } from './village.ts';
 import { TunnelView } from './tunnel.ts';
 import { Windsocks } from './windsock.ts';
 
@@ -50,6 +51,8 @@ export type LightName = keyof typeof LIGHTS;
 const CONTENT = 'content/package/';
 /** Where in a landscape the origin of its stage lies. */
 const ORIGINS: { readonly [id: string]: readonly [x: number, z: number] | undefined } = { 'frozen-fjord': FJORD, 'atlantic-road': [0, 0] };
+/** Stages whose trees are of the same kinds as those of another: mostly birch in Lofoten. */
+const WOODS_AS: Partial<Record<Stage['id'], Stage['id']>> = { hamnoy: 'trollstigen-rv63' };
 /** Whether the landscape in this build is the place of the stage. A build holds one landscape, and its list says which place that is. */
 async function holds(id: string) { const r = await fetch(new URL('content/content.json', document.baseURI)); return r.ok && ((await r.json()) as { place?: string }).place === id; }
 /** Half the width of the land around the car that has shadows, and how high the eye stands for what is chosen once. */
@@ -72,7 +75,7 @@ export class World {
   /** Open water, where the stage has it. */ sea: Sea | null = null;
   ground!: SnowGround; private passing: PassingPicture | null = null; private close: NearLand | null = null; private opened: Landscape | null = null; private powder!: Powder; private sky!: ReturnType<typeof skyMaterial>; private sphere!: SkyAround; private dome!: Mesh; private time = 0; /** How much snow the wheels have thrown up from deep snow lately, 0 to about 1. */ private thick = 0;
 
-  private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName, car: Model) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light]; this.light = facing(l, stage.hills?.around ? NORTHERN : SIDE); this.lamps = lamps; this.car = new CarView(car); this.ghost = new CarView(car, true); }
+  private constructor(renderer: WebGPURenderer, stage: Stage, light: LightName, car: Model) { this.renderer = renderer; this.stage = stage; const [l, lamps] = LIGHTS[light]; this.light = facing(l, stage.hills?.sun ? new Vector3(stage.hills.sun[0], 0, stage.hills.sun[1]).normalize() : stage.hills?.around ? NORTHERN : SIDE); this.lamps = lamps; this.car = new CarView(car); this.ghost = new CarView(car, true); }
   static async open(renderer: WebGPURenderer, stage: Stage, camera: PerspectiveCamera, light: LightName, car: Model, openLand: OpenLandscape | null, note: (text: string) => void) { const w = new World(renderer, stage, light, car); await w.build(camera, openLand, note); return w; }
 
   private async build(camera: PerspectiveCamera, given: OpenLandscape | null, note: (text: string) => void) {
@@ -95,7 +98,7 @@ export class World {
       // Rock is dear, and the road runs for kilometres along its foot: only what is close by is drawn in full.
       note('Painting the mountains…'); await breathe(); this.weather(); this.shadow.follow(new Vector3(), light.sun, 130); const pieces = landIn(l.root), p = road.pointAt(stage.start); this.passing = new PassingPicture(renderer, pieces, scene, sun, this.fill, { size: debugged('far'), patient: new URLSearchParams(location.search).has('still') }); this.passing.whole(renderer, new Vector3(p.x, ground.height(p.x, p.z) + 2.5, p.z)); this.close = new NearLand(pieces, this.passing.worn); }
     }
-    if (stage.hills?.around) { note('Raising the mountains…'); await breathe(); scene.add(peaks(stage.hills.around, stage.land, light.sun)); this.fall = new Waterfall(stage); scene.add(this.fall.root); }
+    if (stage.hills?.around) { note('Raising the mountains…'); await breathe(); scene.add(peaks(stage.hills.around, stage.land, light.sun)); if (stage.hills.river) { this.fall = new Waterfall(stage); scene.add(this.fall.root); } }
     else if (!openLand || islands) { const all = new Group(), wide = islands ? 6.4 : 3.4; /* Drawn larger they stand as much further off, and the haze of their own size would hide them. */ all.add(mountains({ sun: light.sun, air: 1.6 / wide, ...(islands ? { open: Math.PI, ends: [1.15, 1.9] as const } : {}) })); all.scale.set(wide, 3.4 * (stage.hills?.peaks ?? 1), wide); scene.add(all); }
     if (stage.paved) scene.add(bridges(stage, openLand ? SHADE : null, this.lamps));
     if (stage.tunnel) {
@@ -104,7 +107,8 @@ export class World {
     }
     if (stage.sea) { note('Letting the sea in…'); await breathe(); this.sea = new Sea(renderer, stage, !!openLand, this.lamps); scene.add(this.sea.root); }
     if (stage.wind) { this.socks = new Windsocks(stage, stage.wind); scene.add(this.socks.root); }
-    if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, stage.wind ?? WIND, this.lamps)); const trees = stage.solid.all.filter((b) => b.kind === 'tree').map((b) => treeOf(stage.id, b, stage.ground.height(b.x, b.z))); if (trees.length) { this.woods = new Woods(trees, stage.wind ?? WIND, light.colour.map((v) => v * light.strength) as unknown as Rgb); scene.add(this.woods.root); } }
+    if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, stage.wind ?? WIND, this.lamps)); const trees = stage.solid.all.filter((b) => b.kind === 'tree').map((b) => treeOf(WOODS_AS[stage.id] ?? stage.id, b, stage.ground.height(b.x, b.z))); if (trees.length) { this.woods = new Woods(trees, stage.wind ?? WIND, light.colour.map((v) => v * light.strength) as unknown as Rgb); scene.add(this.woods.root); } }
+    if (stage.hills?.found) { note('Building the houses…'); await breathe(); scene.add(village(stage, this.lamps)); }
     this.weather();
   }
   private weather() {

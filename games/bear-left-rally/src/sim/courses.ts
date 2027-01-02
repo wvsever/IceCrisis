@@ -1,11 +1,13 @@
 /**
  * The stages as data: where each road goes, where it rises, and where the wind has swept it bare. `stage.ts` makes the land from it.
- * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road and Trollstigen Rv63 are the real ones, as Kartverket measured them: see `atlantic.ts` and `trollstigen.ts`. `vallavik.ts` has the road through the mountain.
+ * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road, Trollstigen Rv63 and Hamnøy are the real ones, as Kartverket measured them: see `atlantic.ts`, `trollstigen.ts` and `hamnoy.ts`. `vallavik.ts` has the road through the mountain.
  * A new stage is one more entry here; `tests/courses.test.ts` says whether it can be driven.
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
 import type { Area } from '../../../../arctic-engine/sim/ground.ts';
 import { ATTRIBUTION, BRIDGES, depthOf, heightOf, HEIGHTS, POINTS, SKERRIES } from './atlantic.ts';
+import * as hamnoy from './hamnoy.ts';
+import type { House } from './hamnoy.ts';
 import type { Grid } from './survey.ts';
 import * as trollstigen from './trollstigen.ts';
 import * as vallavik from './vallavik.ts';
@@ -20,9 +22,13 @@ export interface Hills {
   /** The road goes over a frozen lake, so the ice is pushed up into heaps and there are no rocks. */ readonly lake?: boolean;
   /** Islands along the open sea, which lies to the left, at -x: no mountains there. The sea is open water, as deep as this in metres, and 0 on land. */ readonly ocean?: (x: number, z: number) => number;
   /** That water is a fjord between mountains on all sides, without swell, and not the ocean. */ readonly fjord?: boolean;
-  /** The real mountains around it, which the land joins at its border; then it does not come down to 0, and there is no sea. */ readonly around?: Grid;
+  /** Hardly any wind on that water, so it mirrors the sky. */ readonly still?: boolean;
+  /** The real mountains around it, which the land joins at its border; then it does not come down to 0. There is a sea only with `ocean`. */ readonly around?: Grid;
   /** How much the land rises for each metre: no tree stands on a rock face. */ readonly steep?: (x: number, z: number) => number;
   /** A river that falls over the rock: x, z and height, every ten metres. */ readonly river?: readonly (readonly [x: number, z: number, y: number])[];
+  /** Where that sea is as deep as anywhere, far from every shore and from the road: how deep, or 0. It saves working out every metre of it. */ readonly plain?: (x: number, z: number) => number;
+  /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[] };
+  /** Where the sun stands, from x to z, where it is not as over the other stages. */ readonly sun?: readonly [x: number, z: number];
   /** How high the mountains around it are, as a share of those around the fjord. */ readonly peaks: number;
 }
 export interface Course {
@@ -147,6 +153,13 @@ export const COURSES = [
     points: trollstigen.POINTS, rises: [], swept: [],
     medals: [316, 332, 360], land: trollstigen.LAND, ridges: 0, clear: 2, tar: { credit: trollstigen.ATTRIBUTION, heights: trollstigen.HEIGHTS, bridges: [trollstigen.BRIDGE], stone: true },
     hills: { height: trollstigen.heightOf, around: trollstigen.MOUNTAINS, steep: trollstigen.steepAt, river: trollstigen.RIVER, woods: 0.55, line: 440, cabins: 0, cairns: 0, peaks: 1 }, heaps: 60,
+  },
+  {
+    id: 'hamnoy', name: 'Hamnøy', about: 'Norway, the real E10 in Lofoten, measured from the air: from island to island over calm water, past red cabins on posts and racks of cod, under the peaks of Reine.',
+    points: hamnoy.POINTS, rises: [], swept: [],
+    medals: [213, 224, 243], land: hamnoy.LAND, ridges: 0, clear: 2, tar: { credit: hamnoy.ATTRIBUTION, heights: hamnoy.HEIGHTS, bridges: hamnoy.BRIDGES },
+    // At noon in February it stands low in the south: over the open sea to the left.
+    hills: { height: hamnoy.heightOf, ocean: hamnoy.depthOf, plain: hamnoy.openSea, fjord: true, still: true, around: hamnoy.PEAKS, steep: hamnoy.steepAt, found: { houses: hamnoy.HOUSES, trees: hamnoy.TREES, racks: hamnoy.RACKS }, sun: [-0.94, -0.34], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 75,
   },
 ] as const satisfies readonly Course[];
 export type CourseId = (typeof COURSES)[number]['id'];

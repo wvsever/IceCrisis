@@ -57,6 +57,15 @@ class SurveyTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[4]; b = (root / "arctic-factory/sources/measured/trollstigen.json").read_bytes(); r = json.loads(RECEIPT.with_name("SRC-AF-KARTVERKET-TROLLSTIGEN-001.json").read_text(encoding="utf-8"))
         self.assertEqual((root / "games/bear-left-rally/src/sim/trollstigen.json").read_bytes(), b); self.assertEqual((r["bytes"], r["sha256"]), (len(b), hashlib.sha256(b).hexdigest())); self.assertIn("Kartverket", r["licence"]["attribution"])
 
+    def test_hamnoy_has_its_receipt_and_the_game_the_same_numbers(self):
+        root = Path(__file__).resolve().parents[4]; b = (root / "arctic-factory/sources/measured/hamnoy.json").read_bytes(); r = json.loads(RECEIPT.with_name("SRC-AF-KARTVERKET-HAMNOY-001.json").read_text(encoding="utf-8"))
+        self.assertEqual((root / "games/bear-left-rally/src/sim/hamnoy.json").read_bytes(), b); self.assertEqual((r["bytes"], r["sha256"]), (len(b), hashlib.sha256(b).hexdigest())); self.assertIn("Kartverket", r["licence"]["attribution"]); self.assertLess(len(b), 500_000)
+        d = json.loads(b)
+        for g in (d["ground"], d["peaks"]):                                    # every piece of land lies in its row, apart from the next
+            self.assertEqual(len(g["rows"]), g["height"])
+            for row in g["rows"]:
+                ends = [0] + [v for first, _, *steps in row for v in (first, first + len(steps) + 1)]; self.assertEqual(ends, sorted(ends)); self.assertLessEqual(ends[-1], g["width"])
+
     def test_ground_carries_the_road_and_leaves_the_bridges_open(self):
         x, z, y, _, masks = skerries.relief(7); at = lambda p: y[np.rint((p[:, 2] - z[0]) / skerries.CELL).astype(int), np.rint((p[:, 0] - x[0]) / skerries.CELL).astype(int)]
         s = np.arange(5, 3235, 5.0); on = np.zeros(len(s), bool); near = on.copy()
