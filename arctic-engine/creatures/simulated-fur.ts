@@ -18,6 +18,7 @@ import { FurLockHistory } from './fur-lock-history.ts';
 import { drawGuideFibres, fineFibres, guideFibreGeometry } from './guide-fibres.ts';
 import { wetClumpOffset, wetSpring, wetSpringNode } from './fur-wet-response.ts';
 import { readAuthoredGroom, groomTriangleWeight, groomFaceAt, blendGroomDirection } from './authored-groom.ts';
+import { smooth } from '../core/rolling.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
 /** Four small numbers out of one; the types of three.js do not know what comes out. */
@@ -30,7 +31,6 @@ const GROUP = 64, OWN = 800 * GROUP, OTHER = 300 * GROUP, BEARS = 8, BONES = 41,
 /** The spring of a lock: how fast it swings, in radians a second, and how soon that dies down. */
 // Spring coefficients live with the wet-response contract.
 
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const hash = (n: number, s: number) => { const v = Math.sin(n * 12.9898 + s * 78.233) * 43758.5453; return v - Math.floor(v); };
 
 // ---- The coat, once for all bears ----

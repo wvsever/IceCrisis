@@ -1,11 +1,11 @@
 /** Shapes of broken ice: plates, pancakes, chunks and seracs. All are made in code and always the same. */
 import { BufferAttribute, BufferGeometry, IcosahedronGeometry, Vector3 } from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { smooth } from '../core/rolling.ts';
+import { hash, value } from '../core/scatter.ts';
 
-export const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-export const hash = (x: number, y: number, s = 0) => { const v = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
-/** Soft noise from 0 to 1 with one bump in each unit. */
-export const value = (x: number, y: number, s = 0) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (hash(i, j, s) * (1 - a) + hash(i + 1, j, s) * a) * (1 - b) + (hash(i, j + 1, s) * (1 - a) + hash(i + 1, j + 1, s) * a) * b; };
+/** Shapes of ice are made with these, in the games too. */
+export { hash, smooth, value };
 
 /** Smooth where the ice has melted round, sharp where it broke. */
 export const creased = (g: BufferGeometry, angle = 0.62) => { g.deleteAttribute('uv'); g.deleteAttribute('normal'); return toCreasedNormals(g, angle); };

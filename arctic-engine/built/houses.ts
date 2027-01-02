@@ -5,6 +5,7 @@
 import { BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, Vector3, type Material, type Texture } from 'three';
 import { max } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
+import { smooth } from '../core/rolling.ts';
 import { weathered } from './weathered.ts';
 import { glazing } from './glazing.ts';
 
@@ -34,7 +35,7 @@ class Part {
 }
 
 const TRIM = 0xd6d3c6, SNOW = 0xe4ecf2, WOOD = 0x6d5a45, GREY = 0x7b7264, IRON = 0x2b2f33, WARM = 0xffa53d;
-const clamp = (v: number) => Math.max(0, Math.min(1, v)), smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
 /** A quarter of a circle: 0 at the edge, 1 from `r` inwards. */
 const round = (e: number, r: number) => { const t = 1 - clamp(e / r); return Math.sqrt(1 - t * t); };
 const paints = new Map<number, Color>(), paintOf = (hex: number) => { let c = paints.get(hex); if (!c) paints.set(hex, c = new Color(hex)); return c; };

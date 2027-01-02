@@ -1,6 +1,7 @@
 /** The quay walls. They are built along a straight line, x metres along the wall, y up and z out over the water, and then bent along the edge of the channel. */
-import { ConeGeometry, Matrix4, type BufferAttribute, type BufferGeometry, type Vector3 } from 'three';
+import { ConeGeometry, Matrix4, type BufferAttribute, type BufferGeometry, type Material, type Texture, type Vector3 } from 'three';
 import { block, CEMENT, chance, dim, faces, IRON, Kit, lathe, letters, ring, rod, ROPE, rope, RUBBER, shade, sheet, slab, SNOW, tint, v, YELLOW, OLD, GALV } from '../../../../arctic-engine/built/kit.ts';
+import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 
 /** Where the wall stands: a place on it, and the way out over the water. */
 export type Edge = (x: number) => { x: number; z: number; ox: number; oz: number };
@@ -13,6 +14,10 @@ function run(profile: Profile, from: number, to: number, colour: number, closed 
   return faces(list, colour);
 }
 const TOP = 2, wave = (x: number, seed: number) => 0.5 + 0.22 * Math.sin(x * 0.9 + seed) + 0.17 * Math.sin(x * 2.3 + seed * 2.7) + 0.11 * Math.sin(x * 5.7 + seed * 1.3);
+
+/** Frozen spray on quays and ships. The same material for all of them. */
+let frost: Material | null = null;
+export const sprayIce = (noise: Texture): Material => frost ??= iceMaterial(noise, { light: 0xd3eef6, deep: 0x6fb4d0, glow: 0.1, snow: 0.6 });
 
 export function bollard(kit: Kit, x: number, z: number, y = TOP) {
   kit.add('steel', block(0.62, 0.05, 0.5, x, y + 0.025, z, IRON, 0.012), lathe([[0.2, 0], [0.15, 0.06], [0.13, 0.26], [0.17, 0.34], [0.25, 0.37], [0.26, 0.42], [0.2, 0.47], [0, 0.49]], 14, 0x2b3033, x, y + 0.05, z));

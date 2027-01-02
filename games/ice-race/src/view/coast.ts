@@ -15,8 +15,8 @@ import { weathered } from '../../../../arctic-engine/built/weathered.ts';
 import { wreckSteel } from './wreck-steel.ts';
 import { cloud, inPoint, whole } from '../../../../arctic-engine/effects/particles.ts';
 import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
+import { smooth } from '../../../../arctic-engine/core/rolling.ts';
 
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** 1 in a part of the lap, 0 outside it, with soft ends. */
 const within = (s: number, [from, to]: readonly [number, number]) => { const half = ((to - from) * LENGTH) / 2, d = Math.abs(between(((from + to) / 2) * LENGTH, s)); return 1 - smooth(half - 6, half + 8, d); };
 /** Part of the lap, side (0 is both) and how bare the ground is. */

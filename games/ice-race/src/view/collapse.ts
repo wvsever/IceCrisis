@@ -8,9 +8,9 @@ import { cloud, inPoint, solid, whole, type Cloud } from '../../../../arctic-eng
 import { CRUMB, DROP, MIST, SHEET } from './jets.ts';
 import type { Spray } from './spray.ts';
 import { shared } from '../../../../arctic-engine/tsl/uniforms.ts';
+import { smooth } from '../../../../arctic-engine/core/rolling.ts';
+import { hash } from '../../../../arctic-engine/core/scatter.ts';
 
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-const hash = (x: number, y: number) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
 
 const PUFFS = 420;
 /** Ice dust: large soft clouds that spread over the water, thin out and drift away. */

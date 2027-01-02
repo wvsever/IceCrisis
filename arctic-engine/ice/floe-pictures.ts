@@ -1,9 +1,9 @@
 /** Three pictures that sea ice is drawn from, made in code once: snow that the wind has packed, the ice below it, and how a floe breaks. */
 import { ClampToEdgeWrapping, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat } from 'three';
+import { smooth } from '../core/rolling.ts';
 
 const SIZE = 512, ALL = SIZE * SIZE, LAST = SIZE - 1;
 const hash = (n: number, s: number) => { const v = Math.sin(n * 127.1 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const byte = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
 
 /** Adds gradient noise, about -0.7 to 0.7, with `px` by `py` bumps in the picture. A whole picture at once, as that is many times faster than point by point. */

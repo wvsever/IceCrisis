@@ -3,9 +3,9 @@ import { BufferAttribute, BufferGeometry, Color, DataTexture, Euler, Group, Inst
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { attribute, cross, dFdx, dFdy, dot, float, mix, normalize, normalView, positionView, sign, smoothstep, texture, uv, vec3 } from 'three/tsl';
+import { smooth } from '../../../../arctic-engine/core/rolling.ts';
+import { hash } from '../../../../arctic-engine/core/scatter.ts';
 
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-const hash = (x: number, y: number, s = 0) => { const v = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453; return v - Math.floor(v); };
 const value = (x: number, y: number, s = 0) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (hash(i, j, s) * (1 - a) + hash(i + 1, j, s) * a) * (1 - b) + (hash(i, j + 1, s) * (1 - a) + hash(i + 1, j + 1, s) * a) * b; };
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z);
 type P3 = readonly [number, number, number];
