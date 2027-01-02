@@ -130,7 +130,7 @@
     "weather_mast": {"family": "weather_mast", "title": "Weather mast"},
     "pipeline": {"family": "pipeline", "title": "Pipeline", "each": {"shape": ["straight", "corner", "riser"]}, "length": 8.0},
     "walkway": {"family": "walkway", "title": "Steel walkway", "each": {"height": [0.5, 1.4, 3]}},
-    "generator": {"family": "generator", "title": "Generator"},
+    "generator": {"family": "generator", "title": "Generator", "condition": "maintained"},
     "beacon": {"family": "beacon", "title": "Beacon", "each": {"colour": ["red", "green", "yellow"]}},
     "floodlight": {"family": "floodlight", "title": "Floodlight"},
     "landing_pad": {"family": "landing_pad", "title": "Landing pad"}

@@ -54,5 +54,55 @@ class WeatheringTest(unittest.TestCase):
         self.assertNotEqual(values[0], .3)
 
 
+    def test_generator_conditions_are_visual_only(self):
+        # Same seed and part name are essential for matched geometry.
+        from af_producer.structures.station import generator
+        from af_producer.structures.surfaces import INDEX
+
+        for detail in range(3):
+            with self.subTest(detail=detail):
+                def draw(condition):
+                    k = Kit(11, detail, "generator")
+                    generator(k, condition=condition)
+                    self.assertIsNone(k.weathering)
+                    return k.chunks
+
+                baseline = draw("legacy")
+                new, maintained, aged = (draw(c) for c in ("new", "maintained", "aged"))
+                repeat = draw("maintained")
+                self.assertEqual(len(baseline), len(new))
+                self.assertEqual(len(baseline), len(maintained))
+                self.assertEqual(len(baseline), len(aged))
+                self.assertEqual(len(baseline), len(repeat))
+                steel = 0
+                for a, b, c, d, e in zip(baseline, new, maintained, aged, repeat):
+                    for candidate in (b, c, d):
+                        for i in (0, 1, 2, 4, 5, 6):
+                            np.testing.assert_array_equal(a[i], candidate[i])
+                        np.testing.assert_array_equal(a[3][:, :3], candidate[3][:, :3])
+                    for left, right in zip(c, e):
+                        np.testing.assert_array_equal(left, right)
+                    if a[4][0] == INDEX["painted-steel"]:
+                        steel += 1
+                        self.assertTrue(np.all(b[3][:, 3] == 0))
+                        self.assertTrue(np.all(c[3][:, 3] > b[3][:, 3]))
+                        self.assertTrue(np.all(d[3][:, 3] > c[3][:, 3]))
+                        self.assertTrue(np.all(d[3][:, 3] <= .85))
+                    if a[4][0] in (INDEX["glass"], INDEX["snow"], INDEX["ice"]):
+                        for candidate in (b, c, d):
+                            np.testing.assert_array_equal(a[3], candidate[3])
+                self.assertGreater(steel, 0)
+                # The exposed skid already has greater local wear than the hood.
+                self.assertGreater(maintained[0][3][0, 3], maintained[6][3][0, 3])
+
+    def test_generator_catalogue_condition(self):
+        from af_producer.structures.items import all_items
+        part, family, options = next(entry for entry in all_items()["AF-STATION-001"]
+                                     if entry[0].name == "generator")
+        self.assertEqual(options["condition"], "maintained")
+        self.assertEqual(family.options["condition"][1], "legacy")
+        self.assertEqual(part.name, "generator")
+
+
 if __name__ == "__main__":
     unittest.main()
