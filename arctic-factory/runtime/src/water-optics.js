@@ -44,3 +44,11 @@ export function waterTransmission(profile, depth, cosine) {
   const path = waterOpticalPath(depth, cosine);
   return WATER_PROFILES[profile].map(extinction => Math.exp(-extinction * path));
 }
+
+/** Linear-light blend of submerged surface radiance and the water in-scattering
+ * approximation, with transmission supplied by shared Arctic Engine absorption.
+ * Operates on scalar witnesses or RGB TSL nodes; no opacity or second attenuation.
+ */
+export function submergedIceRadianceNode(body, ice, transmission) {
+  return body.add(ice.sub(body).mul(transmission));
+}

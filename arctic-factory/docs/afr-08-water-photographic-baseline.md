@@ -72,3 +72,11 @@ The shared Arctic Engine absorption expression is extracted without altering its
 For an isolated A/B comparison, use the same verified package, exact runtime commit, dimensions, time, backend, camera and lighting, but separate empty output directories, with `--water-optical-profile legacy` and `--water-optical-profile fjord`. Prioritize the coast and waterline. Do not mix the profiles in the same comparison or infer a photo-quality improvement from arithmetic tests.
 
 Added CPU scalar-interpreter parity and selection tests plus a WebGPU browser capture test for the opt-in profile. Full repository tests, shader compilation and new matched photographs remain unverified in this session. Earlier wind comparison still requires its isolated REF captures; do not retry quota-rejected requests until capacity is available.
+
+### Increment 07 — spectral submerged ice candidate
+
+PR #1425 merged at `fff16cda094f094c645bd26d491b007418dcf2dd`; all 21 final check runs on PR head `fabefac64248bf503e8f05c6d0a0328941893470` succeeded, including Factory software WebGPU and Engine shader tests. These are technical results, not photographic acceptance.
+
+The experimental clear/fjord/harbour profiles now use their extinction coefficients for the existing six sampled submerged-ice sections. Flat-interface refraction and two-leg path length use the same IOR as the seabed optics. Each hit blends a provisional diffuse ice colour toward the local water body using the shared absorption expression, then composites it over the body. Mask strength is separate from optical transmission; displaced samples fade at the baked map boundary. This avoids applying transmission twice or fading premultiplied colour toward black at the outer boundary. No new texture, render pass, underwater camera, geometry or gameplay change. Legacy profile retains its original algorithm.
+
+Added a scalar regression for radiance endpoints, convex blending and depth convergence; extended software WebGPU coverage to coast and waterline using one shared scene. The new tests and original candidate screenshots have not been executed in this session. Keep foam as a separate subsequent candidate to isolate the visual effect. Prioritize a matched comparison with the same profile at the before/after revision as well as a same-revision legacy comparison when capture capacity permits.

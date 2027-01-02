@@ -40,6 +40,7 @@ on:
       - 'arctic-factory/scenes/AF-LANDSCAPE-002.layout.json'
       - 'arctic-factory/scenes/AF-LANDSCAPE-007.layout.json'
       - 'arctic-factory/scenes/AF-LANDSCAPE-009.layout.json'
+      - 'arctic-factory/definitions/structures/industrial/plants/process-plant.yaml'
       - 'arctic-factory/docs/afr-19-industrial-review.md'
       - 'arctic-factory/producer/af_producer/structures/roads.py'
       - 'arctic-factory/docs/afr-16-road-parking.md'
@@ -136,7 +137,7 @@ jobs:
           changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
           road='^arctic-factory/(docs/afr-16-road-parking\.md|scenes/AF-LANDSCAPE-007\.layout\.json|producer/af_producer/structures/roads\.py)$'
           harbour='^arctic-factory/(scenes/AF-LANDSCAPE-002\.layout\.json|producer/af_producer/structures/(harbour|props|components/quayside|generators/quay)\.py)$'
-          estate='^arctic-factory/(docs/afr-19-industrial-review\.md|scenes/AF-LANDSCAPE-009\.layout\.json)$'
+          estate='^arctic-factory/(docs/afr-19-industrial-review\.md|scenes/AF-LANDSCAPE-009\.layout\.json|definitions/structures/industrial/plants/process-plant\.yaml|producer/af_producer/structures/components/process\.py)$'
           office='^arctic-factory/(docs/vegetation-photo-review\.md|scenes/AF-LANDSCAPE-006\.layout\.json|producer/af_producer/structures/(landmark|landmark_green|spruce)\.py|producer/af_producer/structures/(components/|generators/)|definitions/structures/buildings/aguilonius-headquarters\.yaml|runtime/src/(lighting|yard-lights|shadows|shadow-detail)\.js)'
           # Only choose the vegetation subset for isolated vegetation changes.
           # Mixed architectural/lighting changes retain the full office review.
@@ -151,7 +152,7 @@ jobs:
           elif grep -Eq "$harbour" <<< "$changed" && ! grep -Eq "$office|$road|$estate" <<< "$changed"; then
             echo 'SCENE=AF-LANDSCAPE-002' >> "$GITHUB_ENV"
             echo 'CASE=settlement-overview:clear-daylight,settlement-harbour:clear-daylight,settlement-village:clear-daylight,harbour-quay-deck:clear-daylight,harbour-overhead:clear-daylight' >> "$GITHUB_ENV"
-          elif grep -Eq "$estate" <<< "$changed" && ! grep -Eq "$office|$road|$harbour" <<< "$changed"; then
+          elif grep -Eq "$estate" <<< "$changed" && ! grep -Eq "$office|$road|$harbour" <<< "$(grep -vFx 'arctic-factory/producer/af_producer/structures/components/process.py' <<< "$changed" || true)"; then
             echo 'SCENE=AF-LANDSCAPE-009' >> "$GITHUB_ENV"
             echo 'CASE=estate-overview:clear-daylight,estate-boat:clear-daylight,estate-lane:clear-daylight,estate-plant:clear-daylight,estate-halls:clear-daylight' >> "$GITHUB_ENV"
           fi

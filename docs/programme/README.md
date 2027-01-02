@@ -9,6 +9,8 @@ One page for the state of the refactoring: which work there is, who owns which f
 - [PRG-01–16 rendering navigation](photorealistic-rendering.md): shared rendering ownership, existing implementations and evidence boundaries
 - [PERF-06 performance register](reports/PERF-06.md): independent DEV execution performance, measurements and evidence limitations
 
+- [BLR-MOB smartphone programme](../../games/bear-left-rally/docs/mobile-development.md): single-player iPhone/Android playtesting, motion and touch controls, private Cloudflare DEV deployment, mobile WebGPU and independent verification; orchestrator assigns subagents.
+
 ## Workstreams
 
 Nothing waits for pictures from before or for an approval ([decision 0007](../architecture/decisions/0007-nothing-is-approved-yet.md)). The dependency column records original migration prerequisites, not current work blockers. Check the linked statement and latest main before deciding what remains.

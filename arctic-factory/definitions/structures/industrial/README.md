@@ -21,6 +21,8 @@ Components that any generator may list, in [`components/`](../../../producer/af_
 - The migrated parts stay in AF-PROP-001 and AF-PLATFORM-001; everything new is in AF-INDUSTRY-001.
 - `platform_gravity` and `platform_jackup` are still Python, in `platforms.py`, and share its functions with `process.py`.
 
+The `process-pump` component accepts `detailed: true` for longitudinal motor fins, fan grille, bolted feet, guarded coupling and flange details at close and intermediate LODs. The default retains the previous geometry; the estate process plant opts in.
+
 ## On a site
 
 [AF-LANDSCAPE-009](../../../scenes/README.md) shows a selection on one estate. Place `ground_works` at a fixed height, then the yard and every building `beside` it: they stand level, and bedrock that is higher comes through at the edge. Only a part whose name begins with `ground_` carries others. Lanes of `works-yard` are (x, z) from its middle.

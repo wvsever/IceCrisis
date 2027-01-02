@@ -22,8 +22,12 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with the office of t
 
 ## The game
 
-- Hold the gas and the wheel, and the pickup slides round. A full turn in an even circle with the tail out gives 100 to 200 points. Spinning on the spot, a tour of the yard, a slalom and going backwards give nothing, and a wall ends the donut.
-- A charger that goes down in a donut gives 250, and all six 500 more. Simply run over it falls, and gives nothing. A nudge only bends it.
+- Hold the gas and a steering key, and the pickup slides round, a full turn in under four seconds. Let go, and it drives straight on the way it was going; the other key turns it round. That help is in `src/sim/hand.ts`: with keys alone a tap on the gas ended in a spin.
+- A full turn in an even circle with the tail out gives 100 to 200 points. After two on the same spot the snow is worn and gives less and less. Spinning on the spot, a tour of the yard, a slalom and going backwards give nothing, and a hard blow against a wall ends the donut.
+- A charger that goes down in a donut, or just before one that gets its full turn, gives 250, and all six 500 more. Then they are repaired and it begins again. One that is simply run over gives nothing and stands again after six seconds. A nudge only bends it. Arrows point to those that still count.
+- Each new spot and each charger raise a multiplier, up to five. Five seconds without a donut, a hard wall or going back to the start, and it is gone.
+- Holding one key for the whole run gives about 1,000 points; somebody who drives from charger to charger with keys 3,000 to 20,000 (`tests/person.ts`).
+- The engine that is heard has turns of its own (`src/revs.ts`): the real one stands at its limiter as long as the wheels spin.
 - Everybody has the same yard on the same day. The best score stays in the browser, with the keys that made it: whoever has those can work the score out again (`src/sim/replay.ts`). There is no shared list of scores yet, and [Keystone](docs/keystone.md) is not connected.
 - The drive to the garage in the cellar turns a quarter and goes down. You can drive it.
 - On the terrace a second bear makes dinner: it fetches a fish from a crate, cuts and salts it at the table, grills it on a green egg and serves it, about once a minute. It looks up for a good donut.

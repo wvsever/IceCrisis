@@ -20,9 +20,9 @@ def process_vessel(k, c, materials):
     q.vessel(k, (0, 0 if c.upright else c.radius * 1.4, 0), c.length, c.radius, c.finish, key(c), c.upright)
 
 
-@component("process-pump", key=KEY)
+@component("process-pump", key=KEY, detailed=Flag(False))
 def process_pump(k, c, materials):
-    q.pump(k, 0, 0, key(c))
+    q.pump(k, 0, 0, key(c), detailed=c.detailed)
 
 
 @component("cabinets", count=Whole(1, 12, 2), key=KEY)

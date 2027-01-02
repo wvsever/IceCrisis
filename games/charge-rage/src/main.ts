@@ -11,13 +11,13 @@ import { LEVELS, Pace } from '../../../arctic-engine/debug/pace.ts';
 import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
 import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { Held } from '../../../arctic-engine/input/held.ts';
-import { Wheel } from '../../../arctic-engine/input/wheel.ts';
 import { openPicture, partsWithout } from '../../../arctic-engine/picture/picture.ts';
 import { PICKUP, speedOf, type Car } from '../../../arctic-engine/sim/car.ts';
 import { VIEWS, YardCamera } from './camera.ts';
+import { keyWheel } from './keys.ts';
 import { autopilot } from './sim/driver.ts';
 import { check, pack, Recorder, today, unpack, type Replay } from './sim/replay.ts';
-import { DT, left, newRun, over, RATE, step, type Keys, type Run } from './sim/run.ts';
+import { CHAIN, DT, left, newRun, over, RATE, step, type Keys, type Run } from './sim/run.ts';
 import { yard as yardOf } from './sim/yard.ts';
 import { YardSound } from './sound.ts';
 import { LIVERIES, type LiveryName, type Shown } from './view/truck.ts';
@@ -36,7 +36,7 @@ panel(flags, get('flags'), () => { const url = new URL(location.href); url.searc
 /** With upscaling: which part of the width and height is drawn, at the best sharpness and at the least. */ const STEADY = [Math.min(1, Math.max(0.5, Number(query.get('share')) || 0.77)), 0.5] as const;
 
 // ---- The run ----
-const yard = yardOf(), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new YardCamera(camera, yard.floor.height), sound = new YardSound(), held = new Held(), steps = new Steps(DT, 0.25), wheel = new Wheel();
+const yard = yardOf(), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase = new YardCamera(camera, yard.floor.height), sound = new YardSound(), held = new Held(), steps = new Steps(DT, 0.25), wheel = keyWheel();
 type Phase = 'menu' | 'run' | 'paused' | 'done';
 /** The same start for everybody on one day. */
 const seed = debug && query.has('seed') ? Number(query.get('seed')) | 0 : today();
@@ -64,7 +64,7 @@ function finished() {
   const old = best, r = run, record = r.score > (old?.score ?? 0), replay = log.of(r), c = check(yard, replay); if ('wrong' in c) console.error(`The replay of this run is wrong: ${c.wrong}`);
   if (record && 'run' in c) { best = replay; store.write('best', JSON.stringify(best)); }
   get('result-title').textContent = `${record && old ? 'New best: ' : ''}${points(r.score)} points`;
-  const rows: [string, string][] = [['Full turns', String(r.turns)], ['Longest donut', `${r.best} ${r.best === 1 ? 'turn' : 'turns'}`], ['Chargers in a donut', `${r.chargers.filter((o) => o.counted).length} of ${r.chargers.length}`]]; if (r.all) rows.push(['All chargers', '+500']);
+  const rows: [string, string][] = [['Full turns', String(r.turns)], ['Longest donut', `${r.best} ${r.best === 1 ? 'turn' : 'turns'}`], ['Chargers in a donut', String(r.felled)], ['All six down', r.sets === 1 ? 'once' : `${r.sets} times`], ['Best multiplier', `×${r.bestChain}`]];
   get('table').innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join(''); showBest();
 }
 
@@ -92,7 +92,7 @@ for (const [id, [name]] of Object.entries(LIVERIES) as [LiveryName, readonly [st
 const volume = get<HTMLInputElement>('volume'); volume.value = store.read('volume') ?? '70'; const loud = () => { sound.level = Number(volume.value) / 100; store.write('volume', volume.value); }; volume.addEventListener('input', () => { sound.start(); loud(); }); loud();
 
 // ---- What is shown ----
-const hud = { score: get('score'), clock: get('clock'), speed: get('speed'), turns: get('turns'), now: get('now'), ring: get<SVGCircleElement>('ring'), donut: get('donut'), big: get('big'), chargers: yard.chargers.map(() => get('chargers').appendChild(document.createElement('i'))) };
+const hud = { score: get('score'), clock: get('clock'), speed: get('speed'), turns: get('turns'), now: get('now'), ring: get<SVGCircleElement>('ring'), donut: get('donut'), big: get('big'), chain: get('chain'), times: get('times'), holds: get('holds'), chargers: yard.chargers.map(() => get('chargers').appendChild(document.createElement('i'))) };
 let told = 4, until = 0, ends = 0;
 function big(text: string, seconds = Infinity, less = false) { hud.big.textContent = text; hud.big.classList.toggle('less', less); until = time + seconds; }
 const write = (o: Element, text: string) => { if (o.textContent !== text) o.textContent = text; };
@@ -101,16 +101,31 @@ function tell() {
   const wait = Math.ceil(-run.tick / RATE); if (run.tick <= 0 && wait < told) { told = wait; sound.count(wait === 0); if (wait) big(String(wait)); else big('Donuts!', 1.2); }
   const rest = left(run); if (rest > 0 && rest <= 5 * RATE && rest % RATE === 0) sound.count(false);
   for (const n of run.news) {
-    if (n.what === 'turn') { sound.turned(n.turns); world?.good(); if (time > until - 0.9) big(n.turns > 1 ? `${n.turns} turns` : 'Donut', 1, true); }
-    if (n.what === 'charger') { if (n.counted) { world?.good(); big('Charger +250', 1.5, true); } else if (run.drift.way && run.pending.includes(n.n)) big('Finish the turn!', 1.2, true); else big('No donut, no points', 1.5, true); }
-    if (n.what === 'all') { sound.all(); big('All of them! +500', 2.5); } if (n.what === 'back') { chase.jump(); before = pose(run.car); wheel.at = 0; }
+    if (n.what === 'turn') { sound.turned(n.turns); world?.good(); if (time > until - 0.9) big(n.fresh < 0.5 ? 'Find another spot!' : `Donut +${points(n.points)}`, 1, true); }
+    if (n.what === 'charger') { if (n.counted) { world?.good(); big('Charger down!', 1.3, true); } else big('No donut, no points', 1.5, true); }
+    if (n.what === 'chain' && n.times > 1) sound.chain(n.times);
+    if (n.what === 'all') { sound.all(); big('All six! They are being repaired', 2.5, true); } if (n.what === 'back') { chase.jump(); before = pose(run.car); wheel.at = 0; }
   }
+  if (run.pending.some((n) => run.chargers[n]!.fell === run.tick)) big('Finish the turn!', 1.2, true);
   if (over(run) && !ends) { ends = time + 2.6; sound.count(true); big('Time!'); }
 }
 function show() {
   const rest = Math.ceil(left(run) / RATE), d = run.drift; write(hud.clock, `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`); hud.clock.classList.toggle('late', rest <= 10); write(hud.score, points(run.score)); write(hud.speed, String(Math.round(speedOf(run.car) * 3.6)));
   hud.donut.classList.toggle('none', d.angle < 0.8); hud.ring.style.strokeDasharray = `${((d.angle / (Math.PI * 2)) % 1).toFixed(3)} 1`; write(hud.turns, d.turns ? String(d.turns) : ''); write(hud.now, run.now ? `+${points(run.now)}` : '');
+  hud.chain.hidden = run.chain < 2; write(hud.times, `×${run.chain}`); hud.holds.style.transform = `scaleX(${(run.holds / CHAIN.hold).toFixed(3)})`;
   hud.chargers.forEach((o, n) => { const c = run.chargers[n]!, name = `${c.state}${c.counted ? ' counted' : ''}`; if (o.className !== name) o.className = name; }); if (time > until) big('');
+}
+
+/** An arrow over each charger that still counts. What is out of the picture gets one at the edge that points to it. */
+const marks = yard.chargers.map(() => get('marks').appendChild(document.createElement('i'))), spot = new Vector3();
+function point() {
+  const w = innerWidth, h = innerHeight, edge = Math.min(w, h) * 0.06, bob = Math.sin(time * 4) * h * 0.004; camera.updateMatrixWorld();
+  marks.forEach((o, n) => {
+    const c = run.chargers[n]!, b = yard.chargers[n]!; o.hidden = c.state === 'down' || c.counted || over(run); if (o.hidden) return;
+    spot.set(b.x, b.top + 0.55, b.z).applyMatrix4(camera.matrixWorldInverse); const behind = spot.z > -0.5; if (behind) spot.z = -0.5; spot.applyMatrix4(camera.projectionMatrix); let x = (spot.x * 0.5 + 0.5) * w, y = (0.5 - spot.y * 0.5) * h + bob, turned = 0;
+    const out = behind || x < edge || x > w - edge || y < edge || y > h - edge; if (out) { x = behind || x < edge || x > w - edge ? (spot.x < 0 ? edge : w - edge) : x; y = behind ? h * 0.55 : clamp(y, h * 0.3, h * 0.7); turned = spot.x < 0 ? 90 : -90; if (!behind && x > edge && x < w - edge) turned = 0; }
+    o.className = out ? 'far' : ''; o.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${turned}deg)`;
+  });
 }
 
 // ---- Graphics ----
@@ -136,7 +151,7 @@ const SEAT = { x: 9, z: -23.5 };
 function draw(seconds: number, k: number, shown = true) {
   if (!world || failure) return; const at = between(before, pose(run.car), k), { car } = run, hit = Math.max(knock, car.hit); knock = 0;
   if (phase === 'menu') chase.watch(at, SEAT, innerWidth > 900 ? 0.22 : 0); else chase.follow(at, car, seconds, hit);
-  world.truck.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, seconds); focus.set(at.x * 0.5, at.y, at.z * 0.5 + 4); world.update(time, seconds, camera, focus, car, innerHeight * drawn(), keys.gas); world.draw(camera, shown); if (shown) frames++;
+  world.truck.update(at, car, seconds, keys.brake > 0.05, world.dark); world.moved(car, seconds); focus.set(at.x * 0.5, at.y, at.z * 0.5 + 4); world.update(time, seconds, camera, focus, car, innerHeight * drawn(), keys.gas); world.draw(camera, shown); if (phase === 'run') point(); if (shown) frames++;
 }
 let last = 0;
 function frame(now: number) {
@@ -144,7 +159,7 @@ function frame(now: number) {
   if (document.hasFocus() && !debug && seconds && pace.feed(seconds)) resize(); const moves = phase !== 'paused';
   if (moves) {
     time += seconds; steps.add(seconds); if (phase === 'run') keys = readKeys(seconds);
-    while (steps.next()) { if (phase === 'menu') { keys = autopilot(yard, run); if (over(run) || run.all) { run = demo(); fresh(); } } once(keys); }
+    while (steps.next()) { if (phase === 'menu') { keys = autopilot(yard, run); if (over(run)) { run = demo(); fresh(); } } once(keys); }
     if (phase === 'run') { show(); if (ends && time > ends) { finished(); menu('done'); } }
   }
   sound.update(run.car, keys.gas, phase === 'run'); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); } catch (e) { lost(String(e), true); }

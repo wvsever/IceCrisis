@@ -1,3 +1,4 @@
+import { packSurfaceLayers } from './surface-packing.js';
 // The `af-structure` material: one material for everything built, so a house or a ship is a single draw.
 // Vertex attributes choose the surface and its paint. `_afmask`: R settled snow, G ambient occlusion, B wetness,
 // A index of the surface. `_aftint`: RGB paint colour (sRGB), A wear, or for glass the light from inside.
@@ -54,32 +55,18 @@ export const imageBlob = bytes => new Blob([bytes], { type: bytes[0] === 0x52 ? 
 
 async function pixels(bytes, size, name) {
   const image = await createImageBitmap(imageBlob(bytes), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-  if (image.width !== size || image.height !== size) throw new Error(`${name} is ${image.width}x${image.height}, not ${size}`);
-  const context = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
-  context.drawImage(image, 0, 0); image.close();
-  return context.getImageData(0, 0, size, size).data;
+  try {
+    if (image.width !== size || image.height !== size) throw new Error(`${name} is ${image.width}x${image.height}, not ${size}`);
+    const context = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
+    context.drawImage(image, 0, 0);
+    return context.getImageData(0, 0, size, size).data;
+  } finally { image.close(); }
 }
 
-const LINEAR = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-
-/**
- * Packs four maps per surface into two texture arrays: colour + paint cover, and slopes + roughness + occlusion.
- * `grime` is one small noise map for streaks. relief.userData.surfaces holds each surface's mean luminance and variance of slope.
- */
+/** Packs full-resolution maps in bounded batches; no texture resampling or channel changes. */
 export async function createSurfaceTextures(surfaces, read, anisotropy = 1) {
-  const size = surfaces[0].resolution, layer = size * size * 4;
-  const colour = new Uint8Array(layer * surfaces.length), relief = new Uint8Array(layer * surfaces.length);
-  const measured = await Promise.all(surfaces.map(async ({ name, maps }, i) => {
-    const [base, normal, orm, paint] = await Promise.all(MAPS.map(key => pixels(read(maps[key]), size, `${name}/${key}`)));
-    let luminance = 0, variance = 0;
-    for (let p = 0, o = layer * i; p < layer; p += 4, o += 4) {
-      colour[o] = base[p]; colour[o + 1] = base[p + 1]; colour[o + 2] = base[p + 2]; colour[o + 3] = paint[p];
-      relief[o] = normal[p]; relief[o + 1] = normal[p + 1]; relief[o + 2] = orm[p + 1]; relief[o + 3] = orm[p];
-      const x = normal[p] / 127.5 - 1, y = normal[p + 1] / 127.5 - 1;
-      luminance += LINEAR[base[p]] * 0.2126 + LINEAR[base[p + 1]] * 0.7152 + LINEAR[base[p + 2]] * 0.0722; variance += x * x + y * y;
-    }
-    return { name, luminance: luminance / (size * size), variance: variance / (2 * size * size) };
-  }));
+  const size = surfaces[0].resolution;
+  const { colour, relief, measured } = await packSurfaceLayers(surfaces, (path, size, name) => pixels(read(path), size, name));
   const arrays = Object.fromEntries([['colour', colour, SRGBColorSpace], ['relief', relief, NoColorSpace]].map(([name, data, space]) => {
     const t = new DataArrayTexture(data, size, size, surfaces.length);
     t.name = `structures/${name}`; t.colorSpace = space; t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = anisotropy;
@@ -395,7 +382,8 @@ export function createSimpleStructureMaterial({ colour, relief }, { shadowPositi
   const neutral = own.dot(vec3(0.2126, 0.7152, 0.0722)).max(GLASS_BACKING_FLOOR);
   const backing = mix(own, mix(own, vec3(neutral), GLASS_BACKING_NEUTRAL_SHARE), clear).mul(distantRoomMean(clear));
   const glassPaint = mix(vec3(0.05, 0.06, 0.07), backing, optical);
-  const rough = select(isGlass, mix(float(0.12), float(0.07), optical), select(isIce, 0.3, select(isSnow, 0.9, select(id.equal(INDEX.solar), 0.23, row.y.mul(-0.3).add(0.88)))));
+  const roughRows = uniformArray(SURFACES.map(([name, textured]) => textured && !LOOK[name].paint ? measured.get(name)?.roughness ?? 0.88 : LOOK[name].paint ? 0.58 : 0.88));
+  const rough = select(isGlass, mix(float(0.12), float(0.07), optical), select(isIce, 0.3, select(isSnow, 0.9, roughRows.element(id.toInt()))));
   const paint = varying(vec4(select(isSnow, vec3(0.888, 0.90, 0.912), select(isIce, vec3(0.62, 0.69, 0.74), select(isGlass, glassPaint, own))), layer)).toVar(), kind = varying(vec4(row.xyz, row.w)).toVar();
   const windowOptics = varying(optical).toVar();
   // How much settled snow there is, shelter, roughness, and the light behind a window.
