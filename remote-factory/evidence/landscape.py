@@ -1,4 +1,4 @@
-"""Checks the archive of one landscape view with the Arctic Factory's own checker."""
+"""Checks all originals of a fixed landscape capture using the Factory checker."""
 import importlib.util
 import json
 
@@ -19,15 +19,29 @@ def verify(response, request_bytes, run, artifacts, folder, download):
     resolved = e.identity(response, request_bytes)
     e.check_run(response, run)
     name = f"ref-landscape-{response['requestId']}"
-    artifact, digest, view = e.single_archive(name, run, artifacts, folder, download, 10)
     parameters = response["parameters"]
-    case = f"{parameters['camera']}--{parameters['lighting']}"
-    problems = checker()(view, commit=resolved["sceneCommit"], cases=[case], size=SIZE, backend=parameters["backend"])
+    camera = parameters["camera"]
+    operation = e.REGISTRY["operations"]["landscape.capture"]
+    profile = operation.get("fixedCameraProfiles", {}).get(camera)
+    if profile is not None:
+        e.check(profile["scene"] == parameters["scene"], "CAPTURE_INVALID", "profile scene mismatch")
+        cases = [f"{id}--{parameters['lighting']}" for id in profile["cameras"]]
+        e.check(len(cases) == len(set(cases)) == 3 and
+                resolved.get("casesSha256") == e.sha(("\n".join(cases) + "\n").encode()),
+                "CAPTURE_INVALID", "fixed profile case digest mismatch")
+    else:
+        cases = [f"{camera}--{parameters['lighting']}"]
+        e.check("casesSha256" not in resolved, "CAPTURE_INVALID", "unexpected profile digest")
+    artifact, digest, view = e.single_archive(name, run, artifacts, folder, download, 10)
+    e.check(artifact["size_in_bytes"] <= operation["budget"]["bytes"], "BUDGET_EXCEEDED", "landscape archive budget")
+    problems = checker()(view, commit=resolved["sceneCommit"], cases=cases, size=SIZE, backend=parameters["backend"])
     e.check(not problems, "CAPTURE_INVALID", "; ".join(problems)[:1000])
-    png = (view / f"{case}.png").read_bytes()
     summary = json.loads((view / "captures.json").read_bytes())
-    return (dict(manifestSha256=e.sha((view / "captures.json").read_bytes()), verifiedCaseCount=1,
-                 backends=[summary["backend"]], modelRevision=summary["sceneRevision"],
-                 pictures=[dict(artifact=name, file=f"{case}.png", case=case, backend=summary["backend"],
-                                width=SIZE[0], height=SIZE[1], bytes=len(png), sha256=e.sha(png))]),
+    pictures = []
+    for case in cases:
+        png = (view / f"{case}.png").read_bytes()
+        pictures.append(dict(artifact=name, file=f"{case}.png", case=case, backend=summary["backend"],
+                             width=SIZE[0], height=SIZE[1], bytes=len(png), sha256=e.sha(png)))
+    return (dict(manifestSha256=e.sha((view / "captures.json").read_bytes()), verifiedCaseCount=len(cases),
+                 backends=[summary["backend"]], modelRevision=summary["sceneRevision"], pictures=pictures),
             [e.artifact_row(artifact, digest)])
