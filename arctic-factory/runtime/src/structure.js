@@ -13,7 +13,7 @@ export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structu
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
 export const SURFACES = [['painted-boards', true], ['timber', true], ['painted-steel', true], ['corrugated', true], ['concrete', true],
   ['roofing', true], ['masonry', true], ['metal', true], ['moulded', true], ['glass', false], ['snow', false], ['ice', false],
-  ['brick', true], ['solar', true], ['foliage', true], ['asphalt', true], ['facade-coating', true], ['coated-aluminium', true], ['brushed-stainless', true], ['concrete-paving', true]];
+  ['brick', true], ['solar', true], ['foliage', true], ['asphalt', true], ['facade-coating', true], ['coated-aluminium', true], ['brushed-stainless', true], ['concrete-paving', true], ['road-paint', true]];
 /** Surfaces without a set lie in the middle of the table; the layers of the textures go on behind them. */
 const PLAIN = SURFACES.filter(([, textured]) => !textured).length, BEHIND = SURFACES.findLastIndex(([, textured]) => !textured);
 const INDEX = Object.fromEntries(SURFACES.map(([name], i) => [name, i]));
@@ -29,7 +29,7 @@ const MAPS = ['baseColor', 'normal', 'orm', 'paint'];
 const LOOK = {
   'painted-boards': { pieces: [0, 28], jitter: 0.15, paint: 0.58, show: 0.42 }, timber: { pieces: [0, 26], jitter: 0.22 },
   'painted-steel': { pieces: [2, 3], jitter: 0.09, paint: 0.42, show: 0.06 }, corrugated: { pieces: [4, 2], jitter: 0.10, paint: 0.46, show: 0.15 },
-  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {}, asphalt: {}, 'facade-coating': {}, 'coated-aluminium': {}, 'brushed-stainless': {}, 'concrete-paving': {},
+  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {}, asphalt: {}, 'facade-coating': {}, 'coated-aluminium': {}, 'brushed-stainless': {}, 'concrete-paving': {}, 'road-paint': {},
 };
 
 /** Validates the surface table: every textured surface once, at its index, all of one resolution. */
@@ -37,7 +37,7 @@ export function normalizeSurfaces(json) {
   const list = json.materials, full = SURFACES.filter(([, textured]) => textured);
   // Immutable older packages keep the exact historical prefix and marker.
   const layout = json.surfaceLayout;
-  const count = layout === undefined ? 13 : layout === 'facade-coating-v1' ? 14 : layout === 'architectural-metals-v1' ? 16 : layout === 'architectural-paving-v1' ? 17 : 0;
+  const count = layout === undefined ? 13 : layout === 'facade-coating-v1' ? 14 : layout === 'architectural-metals-v1' ? 16 : layout === 'architectural-paving-v1' ? 17 : layout === 'road-paint-v1' ? 18 : 0;
   if (!count) throw new Error('Unknown surface layout');
   const wanted = full.slice(0, count);
   if (!Array.isArray(list) || list.length !== wanted.length) throw new Error(`Surface table needs ${wanted.length} surfaces`);
