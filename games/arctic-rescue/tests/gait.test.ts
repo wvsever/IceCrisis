@@ -1,8 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { Vector3, type Group, type Object3D } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { ADULT } from '../../../arctic-engine/sim/walker.ts';
+import { TOP } from '../../../arctic-engine/sim/floes.ts';
+import { CUB } from '../src/sim/rescue.ts';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ClipBlender } from '../../../arctic-engine/creatures/clips.ts';
+import { climbing } from '../../../arctic-engine/creatures/climb.ts';
 import { cycleLength, Gait } from '../../../arctic-engine/creatures/gait.ts';
 
 const top = new URL('../../../', import.meta.url), text = (path: string) => readFileSync(new URL(path, top), 'utf8');
@@ -40,4 +44,21 @@ describe('the gaits of the bears', () => {
     const clips = new ClipBlender(models.adult!), gait = new Gait(models.adult!, clips, 1); expect(gait.go(-3, 0.1, true)).toMatchObject({ walk: 1, run: 0, gallop: 0 }); expect(gait.phase).toBeLessThan(0); expect(gait.go(0, 0.1)).toMatchObject({ idle: 1, walk: 0 }); clips.dispose();
   });
   it('leaves the bear as it stands', () => { const toes = models.adult!.getObjectByName('toesL')!, before = toes.quaternion.clone(); cycleLength(models.adult!, 'walk'); expect(toes.quaternion.equals(before)).toBe(true); });
+});
+
+describe('climbing out of the water', () => {
+  it.each([['adult', 1.7, ADULT, 0], ['cub', 0.82, CUB, 0], ['cub', 0.82, CUB, 0.9]] as const)('the %s of size %f holds the edge with its fore paws and does not go through the ice', (who, size, body, corner) => {
+    const model = models[who]!, clips = new ClipBlender(model), at = new Vector3(), way = { cx: 0, cz: (body.reach + 0.75 + corner) / body.climb }, edge = body.reach, floor = TOP + REST * size; model.scale.setScalar(size);
+    const held: number[] = []; let last = -9, lastY = -9;
+    for (let n = 0; n <= body.climb; n++) {
+      const c = climbing(way, -0.42, n, body.climb, size); clips.at('climb', c.part * clips.length('climb'), false); clips.show({ climb: 1 }, 1);
+      model.position.set(0, c.y, way.cz * n + c.ahead); model.updateMatrixWorld(true);
+      if (n) { expect(model.position.z - last).toBeGreaterThan(-0.04 * size); expect(c.y - lastY).toBeLessThan(0.12 * size); } last = model.position.z; lastY = c.y;
+      if (n / body.climb < 0.24) continue;
+      for (const name of ['fingersL', 'fingersR']) { at.setFromMatrixPosition(model.getObjectByName(name)!.matrixWorld); expect(at.y).toBeGreaterThan(floor - 0.03 * size); if (n / body.climb < 0.36) { expect(at.z).toBeGreaterThan(edge); held.push(at.z); } }
+      // The chest stays above the ice, once it is over it.
+      at.setFromMatrixPosition(model.getObjectByName('chest')!.matrixWorld); if (at.z > edge) expect(at.y).toBeGreaterThan(TOP + 0.06 * size);
+    }
+    expect(Math.max(...held) - Math.min(...held)).toBeLessThan(0.05 * size); expect(last).toBeCloseTo(edge + 0.5 * size, 5); expect(lastY).toBeCloseTo(TOP, 5); clips.dispose(); model.scale.setScalar(1); model.position.set(0, 0, 0);
+  });
 });
