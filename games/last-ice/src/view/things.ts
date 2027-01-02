@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { glowTexture } from './effects';
 import { type Stage } from './stage';
 import { iceMaterial } from './materials';
-import { Solid } from './solid';
+import { named, Solid } from './solid';
 import { mix, smoothstep, vec3 } from './tsl';
 import type { Extra } from './photos';
 import { altar, BOWLS, carved, menhir, pebble } from './nature-carve';
@@ -30,7 +30,7 @@ const SPECKLED: Extra = ({ albedo, grain }) => { albedo.assign(mix(albedo, vec3(
 /** What she finds: hearts, altar, fish, memory stones, plates and icicles. */
 export function things(stage: Stage, ice: Material) {
   const { level } = stage.game, glow = glowTexture(), scene = stage.scene;
-  const rime = rimeTexture(), star = starTexture(), halo = (color: number, size: number, opacity = 0.3) => { const s = new Sprite(new SpriteMaterial({ map: glow, color, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity })); s.scale.setScalar(size); return s; };
+  const rime = rimeTexture(), star = starTexture(), halo = (color: number, size: number, opacity = 0.3) => { const s = new Sprite(new SpriteMaterial({ name: 'halo', map: glow, color, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity })); s.scale.setScalar(size); return s; };
   const splinter = chunk(4, 0), hearts = new Map<string, Group>(), fish: Object3D[] = [], stones = new Map<string, Solid>(), plates = new Map<string, Solid>(), icicles: Mesh[] = [], { game, noise, models } = stage;
   // Hearts.
   for (const h of level.hearts) {
@@ -52,7 +52,7 @@ export function things(stage: Stage, ice: Material) {
   // Fish to eat.
   for (const at of level.fish) { const f = new Group(); for (const c of models.fish.children) if (c instanceof SkinnedMesh) f.add(new Mesh(c.geometry, c.material)); f.scale.setScalar(2.1); fish.push(f); f.position.set(...at);
     // They lie where the birds or the waves have left them; in the water they swim.
-    const n = fish.length, swims = level.water.some((w) => at[0] > w.min[0] && at[0] < w.max[0] && at[1] < w.max[1] && at[2] > w.min[2] && at[2] < w.max[2]), glint = new Sprite(new SpriteMaterial({ map: star, color: 0xe4f4ff, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+    const n = fish.length, swims = level.water.some((w) => at[0] > w.min[0] && at[0] < w.max[0] && at[1] < w.max[1] && at[2] > w.min[2] && at[2] < w.max[2]), glint = new Sprite(new SpriteMaterial({ name: 'halo', map: star, color: 0xe4f4ff, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
     f.userData = { swims, glint, seed: n * 2.4 }; scene.add(glint); stage.add(f);
     if (!swims) { f.rotation.set(0, n * 2.4, 0); f.rotateZ(n % 2 ? 1.42 : -1.42); f.rotateX(-0.05); f.position.y = at[1] + 0.055; } }
   // Memory stones.
@@ -79,7 +79,7 @@ export function things(stage: Stage, ice: Material) {
   }
   // Icicles that may fall: thick and heavy, unlike the thin fringes elsewhere.
   const heavy = iceMaterial(noise, { snow: 0, deep: 0x86b4c6, light: 0xe2eff4, glow: 0.1, wet: 1, own: true, size: 0.4, dust: 0 }, models.photos), spike = icicle(18, 26).scale(2.1, 1.9, 2.1).translate(0, 0.95, 0);
-  for (const i of level.icicles) { const m = new Mesh(spike, heavy); m.position.set(...i.at); stage.add(m); icicles.push(m); }
+  named('thing', { heavy, snowy, slabIce }); for (const i of level.icicles) { const m = new Mesh(spike, heavy); m.position.set(...i.at); stage.add(m); icicles.push(m); }
   stage.each(({ time, eye }) => {
     for (const h of game.level.hearts) {
       const g = hearts.get(h.id)!, placed = game.placed.indexOf(h.id);

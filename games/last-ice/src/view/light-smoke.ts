@@ -1,6 +1,7 @@
 import { AdditiveBlending, CustomBlending, DoubleSide, DynamicDrawUsage, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Mesh, OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, RenderTarget, Vector3, type Color, type Texture } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
+import { CULL } from './light-cull';
 import { Step } from './light-screen';
 import { LAMPS, SHARE, softly, sunDepth } from './light-shade';
 import { fogColor, fogDensity, through } from './nature-sky';
@@ -112,7 +113,7 @@ export class Pool {
     this.at = new Float32Array(count * 3); this.look = new Float32Array(count * 4); this.tint = new Float32Array(count * 3); this.way = new Float32Array(count * 4); this.v = new Float32Array(count * SPEED); this.life = new Float32Array(count * 2);
     const put = (name: string, a: Float32Array, n: number) => { const b = new InstancedBufferAttribute(a, n); b.setUsage(DynamicDrawUsage); g.setAttribute(name, b); };
     put('at', this.at, 3); put('look', this.look, 4); put('tint', this.tint, 3); put('way', this.way, 4); g.instanceCount = count;
-    const material = Object.assign(new NodeMaterial(), { transparent: true, depthWrite: false, side: DoubleSide, fog: false, lights: false, vertexNode: stand(bright), fragmentNode: paint(smoke, bright, fade), ...(bright ? { blending: AdditiveBlending } : { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor }) });
+    const material = Object.assign(new NodeMaterial(), { transparent: true, depthWrite: false, side: DoubleSide, /* They always face the camera, so there is no back to draw first. */ forceSinglePass: true, fog: false, lights: false, vertexNode: stand(bright), fragmentNode: paint(smoke, bright, fade), ...(bright ? { blending: AdditiveBlending } : { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor }) });
     this.mesh = new Mesh(g, material);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 5;
   }
@@ -122,16 +123,18 @@ export class Pool {
     this.look.set([p.size, 0, Math.random() * 6.283, 0], n * 4); this.tint.set([p.color.r, p.color.g, p.color.b], n * 3); this.way.set([...p.v, p.long ?? 0], n * 4);
   }
   update(dt: number, alpha: number) {
-    const { v, look, at, way, life } = this;
+    const { v, look, at, way, life } = this; let any = false;
     for (let n = 0; n < this.count; n++) {
       const left = life[n * 2]!, k = n * SPEED;
       if (left <= 0) { look[n * 4 + 1] = 0; continue; }
-      life[n * 2] = left - dt; v[k + 1]! -= v[k + 3]! * dt; const slow = Math.exp(-v[k + 5]! * dt);
+      any = true; life[n * 2] = left - dt; v[k + 1]! -= v[k + 3]! * dt; const slow = Math.exp(-v[k + 5]! * dt);
       for (let a = 0; a < 3; a++) { v[k + a]! *= slow; at[n * 3 + a]! += v[k + a]! * dt; way[n * 4 + a] = v[k + a]!; }
       const t = 1 - left / life[n * 2 + 1]!;
       look[n * 4]! += v[k + 4]! * dt * (1.4 - t * 0.8); look[n * 4 + 2]! += v[k + 7]! * dt; look[n * 4 + 3] = t;
       look[n * 4 + 1] = alpha * v[k + 6]! * Math.min(1, (1 - t) * 2, t * 12 + 0.3);
     }
+    // An empty pool costs nothing, once the picture after its last one is gone. While a level is prepared it stays, to have its program.
+    if (!any && !this.mesh.visible) return; this.mesh.visible = any || CULL.off;
     for (const name of ['at', 'look', 'tint', 'way']) this.mesh.geometry.attributes[name]!.needsUpdate = true;
   }
 }

@@ -77,7 +77,7 @@ const FLURRY = {
 function flurry(kind: 'ground' | 'beam', count: number, map: Texture) {
   const g = new InstancedBufferGeometry(), plane = new PlaneGeometry(1, 1), seeds = Float32Array.from({ length: count * 4 }, (_, n) => { const v = Math.sin(n * 91.17 + 3.1) * 43758.5; return v - Math.floor(v); });
   g.index = plane.index; g.setAttribute('position', plane.attributes.position!); g.setAttribute('seed', new InstancedBufferAttribute(seeds, 4)); g.instanceCount = count;
-  const m = glowing(FLURRY[kind], { map, base: new Vector3(), high: 1, wide: TUNE.sight }), grains = new Mesh(g, m); grains.frustumCulled = false; grains.renderOrder = 4; return { grains, own: m.own };
+  const m = glowing({ name: `drone ${kind}`, ...FLURRY[kind] }, { map, base: new Vector3(), high: 1, wide: TUNE.sight }), grains = new Mesh(g, m); grains.frustumCulled = false; grains.renderOrder = 4; return { grains, own: m.own };
 }
 
 let smear: CanvasTexture | undefined;
@@ -133,10 +133,10 @@ function head(p: Parts) {
 
 /** The company's guard drones, each with its searchlight. */
 export function drones(stage: Stage, kit: Kit) {
-  const { game, scene } = stage, map = smeared(), glow = glowTexture(), blur = new Solid({ map, transparent: true, depthWrite: false, side: DoubleSide, roughness: 0.5 });
+  const { game, scene } = stage, map = smeared(), glow = glowTexture(), blur = new Solid({ name: 'drone blades', map, transparent: true, depthWrite: false, side: DoubleSide, roughness: 0.5 });
   const discs = mergeGeometries(rotors.flatMap(([x, z]): BufferGeometry[] => [0.178, 0.2].map((y, n) => new CircleGeometry(BLADE, 36).rotateX(-Math.PI / 2).rotateY(n * 1.1 + x).translate(x, y, z))));
   const all = game.level.drones.map(() => {
-    const body = new Group(), eye = new Solid({ color: 0x100a04, emissive: 0xffd9a0, emissiveIntensity: 5 }), iris = new Solid({ color: 0x080303, emissive: 0xffd9a0, emissiveIntensity: 2, roughness: 0.1 });
+    const body = new Group(), eye = new Solid({ name: 'drone lamp', color: 0x100a04, emissive: 0xffd9a0, emissiveIntensity: 5 }), iris = new Solid({ name: 'drone eye', color: 0x080303, emissive: 0xffd9a0, emissiveIntensity: 2, roughness: 0.1 });
     body.add(thing(kit, (p) => frame(kit, p)));
     const lens = new Mesh(new SphereGeometry(0.104, 22, 8, 0, 7, 1.57, 1.6), eye), blades = new Mesh(discs, blur); lens.position.set(0, -0.343, -0.08); lens.scale.y = 0.4;
     const still = thing(kit, (p) => { for (const [n, [x, z]] of rotors.entries()) for (const k of [0, 1]) p.put(CARBON, new CircleGeometry(1, 3).rotateX(-Math.PI / 2).scale(BLADE * 0.92, 1, 0.035), new Matrix4().makeRotationY(n * 0.9 + k * Math.PI).setPosition(x, 0.185, z)); }, false);
@@ -146,8 +146,8 @@ export function drones(stage: Stage, kit: Kit) {
     body.add(lens, blades, still, yoke);
     // Its mood also runs along the edge of the hull.
     const strips = new Mesh(mergeGeometries([-1, 1].flatMap((x) => [new BoxGeometry(0.006, 0.01, 0.24).translate(x * 0.2715, -0.02, 0.02), new BoxGeometry(0.006, 0.01, 0.2).rotateY(-x * 0.375).translate(x * 0.213, -0.02, 0.3), new BoxGeometry(0.05, 0.004, 0.012).translate(x * 0.1, -0.077, 0.34)])), iris); body.add(strips);
-    const cone = new Mesh(new ConeGeometry(TUNE.sight, 1, 64, 1, true), glowing({ ...OVER, fragmentNode: BEAM }, { day: 1, noise: stage.noise, lamp: new Vector3(), high: 1, wide: TUNE.sight, inside: 0 })), spot = new Mesh(new CircleGeometry(TUNE.sight, 72), glowing({ ...OVER, fragmentNode: POOL }, { day: 1, noise: stage.noise })); spot.rotation.x = -Math.PI / 2;
-    const halo = new Sprite(new SpriteMaterial({ map: glow, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.4 })), gust = flurry('ground', 150, glow), dust = flurry('beam', 260, glow); halo.scale.setScalar(0.9);
+    const cone = new Mesh(new ConeGeometry(TUNE.sight, 1, 64, 1, true), glowing({ name: 'drone beam', ...OVER, fragmentNode: BEAM }, { day: 1, noise: stage.noise, lamp: new Vector3(), high: 1, wide: TUNE.sight, inside: 0 })), spot = new Mesh(new CircleGeometry(TUNE.sight, 72), glowing({ name: 'drone spot', ...OVER, fragmentNode: POOL }, { day: 1, noise: stage.noise })); spot.rotation.x = -Math.PI / 2;
+    const halo = new Sprite(new SpriteMaterial({ name: 'halo', map: glow, blending: AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.4 })), gust = flurry('ground', 150, glow), dust = flurry('beam', 260, glow); halo.scale.setScalar(0.9);
     cone.renderOrder = 3; spot.renderOrder = 2; scene.add(body, cone, spot, halo, gust.grains, dust.grains); const light = new Vector3(); stage.lamp(light, 0xffcf94, 5);
     return { body, light, lamp: stage.lamps.at(-1)!, cone, spot, blades, still, eye, iris, yoke, ball, halo, gust, dust, power: 1, last: [0, 0] as [number, number], yaw: 0, lean: 0, tone: new Color(0xffb45a), look: [0, 0] as [number, number] };
   });

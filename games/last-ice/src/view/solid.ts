@@ -1,4 +1,4 @@
-import { DoubleSide, type Material, type MeshStandardMaterial, type Object3D } from 'three';
+import { DoubleSide, Material, type MeshStandardMaterial, type Object3D } from 'three';
 import { MeshStandardNodeMaterial, PhysicalLightingModel } from 'three/webgpu';
 import { printSun, SHARE, shadeAround, LIGHTS } from './light-shade';
 import { abs, cameraViewMatrix, clamp, diffuseColor, diffuseContribution, dot, exp2, faceDirection, Fn, If, length, materialMetalness, materialReference, materialRoughness, max, metalness, min, mix, modelNormalMatrix, normalize, normalWorldGeometry, pow, positionWorld, property, roughness, smoothstep, vec2, vec3, vec4, type N } from './tsl';
@@ -103,6 +103,9 @@ export class Solid extends MeshStandardNodeMaterial {
   setupEnvironment(builder: N): N { return this.indoors ? null : (MeshStandardNodeMaterial.prototype as N).setupEnvironment.call(this, builder); }
   setupLightingModel(): N { return new Shading(); }
 }
+
+/** Gives the materials among some things the name that each has there, such as `ship red`, so that a list of what a picture costs can be read. The first name stays; that of a photograph alone (`paint #93281b`) says less and does not. */
+export function named<T extends object>(of: string, things: T): T { for (const [k, m] of Object.entries(things)) if (m instanceof Material && (!m.name || m.name.includes('#'))) m.name = `${of} ${k}`; return things; }
 
 /** The same material in the light of the game. A material is turned only once. */
 const turned = new WeakMap<Material, Solid>();

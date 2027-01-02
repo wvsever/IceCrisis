@@ -21,6 +21,12 @@ describe('what walls hide on the ship', () => {
     }
     expect(left).toBe(0); expect(free).toBeGreaterThan(5000); expect(saved).toBeGreaterThan(3000);
   });
+  it('hides the walls of the shaft from outside although their box reaches out of it, and shows them from within and from the bridge', () => {
+    const walls = new Mesh(new BoxGeometry(13, 12.4, 7.5)); walls.position.set(0, 14.2, 64.25); walls.updateMatrixWorld(); const ridge: V3 = [12, 4, -3];
+    expect(sight.from(eyeAt(ridge, [0, 14, 64]))(walls)).toBe(true);
+    const same = walls.clone(); same.userData.rooms = ['shaft', 'top']; same.updateMatrixWorld();
+    expect(sight.from(eyeAt(ridge, [0, 14, 64]))(same)).toBe(false); expect(sight.from(eyeAt([0, 10, 62], [0, 12, 68]))(same)).toBe(true); expect(sight.from(eyeAt([3, 19, 55], [3, 19, 66]))(same)).toBe(true);
+  });
   it('leaves out the ice from the engine room, and shows it from the bridge', () => {
     const ice = new Mesh(new BoxGeometry(10, 4, 10)); ice.position.set(0, 0, -40); ice.updateMatrixWorld();
     expect(sight.from(eyeAt([0, 3, 60], [0, 3, 0]))(ice)).toBe(false); expect(sight.from(eyeAt([0, 19, 52], [0, 15, 0]))(ice)).toBe(true);

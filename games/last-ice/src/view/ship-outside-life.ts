@@ -1,4 +1,5 @@
 import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, PlaneGeometry, Quaternion, Sphere, SphereGeometry, SRGBColorSpace, TorusGeometry, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { NodeMaterial } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
 import { Batch } from './kit';
@@ -42,7 +43,7 @@ function plumes(stage: Stage, wind: Wind) {
   const square = new PlaneGeometry(1, 1), g = new InstancedBufferGeometry(); g.index = square.index; g.setAttribute('position', square.attributes.position!); g.instanceCount = at.length / 3;
   for (const [name, list, size] of [['start', at, 3], ['going', move, 3], ['looks', look, 3], ['span', life0, 4], ['tint', tint, 3]] as const) g.setAttribute(name, new InstancedBufferAttribute(new Float32Array(list), size));
   const gust = uniform(0), map = texture(stage.noise, vec2(0)), color = varyingProperty('vec4', 'vCloud'), turn = varyingProperty('vec3', 'vTurn'), soft = varyingProperty('float', 'vSoft'), m = new NodeMaterial();
-  Object.assign(m, { transparent: true, depthWrite: false, fog: false, lights: false });
+  Object.assign(m, { name: 'ship steam', transparent: true, depthWrite: false, fog: false, lights: false });
   m.vertexNode = Fn(() => {
     const start = attribute('start', 'vec3'), going = attribute('going', 'vec3'), looks = attribute('looks', 'vec3'), span = attribute('span', 'vec4'), driven = span.z.equal(1).toVar(), ship = span.z.equal(0).toVar();
     const turns = CLOCK.div(span.x).add(span.y), age = fract(turns).toVar(), s = age.mul(span.x).toVar(), w = vec3(gust.mul(4).add(1.7), 0, 0.35);
@@ -91,7 +92,7 @@ function cloths(stage: Stage, wind: Wind) {
     // Weave, dirt, and a frayed edge.
     for (let n = 0; n < h; n += 2) { x.fillStyle = `rgba(0,0,0,${0.05 + luck() * 0.08})`; x.fillRect(0, n, w, 1); } for (let n = 0; n < 60; n++) { const r = 10 + luck() * 60, px = luck() * w, py = luck() * h, g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, `rgba(${luck() < 0.5 ? '20,16,12' : '190,200,205'},.16)`); g.addColorStop(1, 'rgba(60,60,60,0)'); x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2); }
     x.globalCompositeOperation = 'destination-out'; if (holes) { for (let n = 0; n < h; n += 3) { const d = holes * (0.2 + luck() ** 3); x.fillRect(w - d, n, d, 3); } for (let n = 0; n < 7; n++) { x.beginPath(); x.ellipse(w * (0.5 + luck() * 0.5), luck() * h, 2 + luck() * 6, 1 + luck() * 3, 0, 0, 7); x.fill(); } }
-    const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return new Solid({ map: t, side: DoubleSide, roughness: 0.92, alphaTest: 0.5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.05 });
+    const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return new Solid({ name: 'ship cloth', map: t, side: DoubleSide, roughness: 0.92, alphaTest: 0.5, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.05 });
   };
   // The company's flag on the signal halyard: frayed, stiff with frost.
   const flag = cloth(512, 320, (x) => { x.fillStyle = '#6e2018'; x.fillRect(0, 0, 512, 320); x.fillStyle = '#c9c4b6'; x.fillRect(0, 128, 512, 64); x.beginPath(); x.arc(205, 160, 92, 0, 7); x.fill(); x.strokeStyle = '#6e2018'; x.lineWidth = 17; for (const y of [128, 160, 192]) { x.beginPath(); for (let k = 0; k <= 20; k++) x.lineTo(134 + k * 7.1, y + sin(k * 0.62) * 11); x.stroke(); } }, 34);
@@ -129,5 +130,8 @@ export function shafts(stage: Stage, list: readonly { at: V3; to: V3; long?: num
     const facing = abs(dot(normalize(normalWorldGeometry), normalize(cameraPosition.sub(positionWorld)))), W = positionWorld, thick = map.sample(vec2(W.x.add(W.z), W.y).mul(0.13).add(vec2(CLOCK.mul(-0.05), CLOCK.mul(0.02)))).r.mul(0.8).add(0.6);
     return vec4(vec3(1, 0.76, 0.48).mul(pow(facing, 1.8).mul(pow(uv().y.max(0), 2.4)).mul(0.16).mul(POWER).mul(smoothstep(0.3, 3, length(positionView))).mul(thick)), 1);
   })();
-  for (const { at, to, long = 5 } of list) { const d = new Vector3(...to).sub(new Vector3(...at)).normalize(), g = new ConeGeometry(long * 0.42, long, 28, 6, true).translate(0, -long / 2, 0), c = new Mesh(g, m); c.position.set(...at); c.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, -1, 0), d)); c.renderOrder = 2; stage.scene.add(c); }
+  // Light that is added looks the same in any order: so all cones are one, and are drawn once instead of back and front apart.
+  m.forceSinglePass = true; m.name = 'light of the big lamps';
+  const cones = list.map(({ at, to, long = 5 }) => { const d = new Vector3(...to).sub(new Vector3(...at)).normalize(); return new ConeGeometry(long * 0.42, long, 28, 6, true).translate(0, -long / 2, 0).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, -1, 0), d)).translate(...at); });
+  const all = new Mesh(mergeGeometries(cones), m); all.renderOrder = 2; stage.scene.add(all);
 }
