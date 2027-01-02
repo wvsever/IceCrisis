@@ -1,0 +1,15 @@
+# What the halls share. A hall gives its size; its doors, windows and roof fittings are components.
+schemaVersion: 1
+id: industrial-hall
+title: Industrial hall
+abstract: true
+generator: industrial-hall
+part: {asset: AF-INDUSTRY-001}
+parameters:
+  length: 30
+  width: 16
+  eaves: 6.5
+  roof: {type: gable, pitch: 9, overhang: 0.25, snow: 0.2}
+  bay: 6
+materials: {cladding: sheet-grey, gable: sheet-grey, roof: sheet-slate, doors: sheet-light}
+provenance: {source: original-design}

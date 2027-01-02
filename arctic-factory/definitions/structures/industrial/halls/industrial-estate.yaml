@@ -1,0 +1,33 @@
+# Sheds of a small industrial estate. Values that do not fit together, such as a door wider than its bay, are drawn again.
+schemaVersion: 1
+id: estate-shed
+title: Shed of an industrial estate
+extends: industrial-hall
+components:
+  - {id: gate, type: roller-door, host: front, position: [-4, 0, 0], width: 4, height: 4}
+  - {id: gate-2, type: roller-door, host: front, position: [-9.5, 0, 0], width: 4, height: 4}
+  - {id: door, type: service-door, host: front, position: [1, 0, 0]}
+  - {id: windows, type: window-band, host: front, position: [5.6, 1.1, 0], width: 5, height: 1.2, lit: 0.4}
+  - {id: high-windows, type: window-band, host: back, position: [0, 3.2, 0], width: 12, height: 0.9}
+  - {id: gable-vent, type: wall-vent, host: right, position: [0, 3.3, 0], width: 1.4, height: 0.9}
+  - {id: gable-windows, type: window-band, host: left, position: [1, 1.1, 0], width: 3, height: 1.1}
+  - {id: vents, type: roof-vent, host: roof, position: [-4, 0, 0], repeat: {count: 2, step: [6, 0, 0]}}
+  - {id: flue, type: flue, host: roof, position: [7, 0, 2], height: 2.6, radius: 0.15}
+variants:
+  count: 6
+  seed: 31
+  fields:
+    parameters.length: {min: 24, max: 34, step: 0.5}
+    parameters.width: {min: 11, max: 17, step: 0.5}
+    parameters.eaves: {min: 4.6, max: 7.5, step: 0.1}
+    parameters.roof.type: {choices: [gable, single, flat], weights: [4, 2, 1]}
+    parameters.roof.pitch: {min: 5, max: 18, step: 1}
+    parameters.ribs: {choices: [posts, none]}
+    materials.cladding: {choices: [sheet-red, sheet-blue, sheet-green, sheet-sand, sheet-light, sheet-grey, sheet-ochre]}
+    materials.gable: {choices: [sheet-light, sheet-grey, sheet-slate]}
+    materials.roof: {choices: [sheet-slate, sheet-grey, sheet-green]}
+    materials.doors: {choices: [sheet-light, sheet-slate, sheet-red, sheet-blue]}
+    components.gate.height: {min: 3.4, max: 4.6, step: 0.2}
+    components.gate.open: {choices: [0, 0, 0.4, 1]}
+    components.gate-2.present: {choices: [true, false]}
+    components.flue.present: {choices: [true, false]}

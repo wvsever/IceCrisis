@@ -187,9 +187,9 @@ def switch_gantry(k, c, materials):
     """Portal of a switchyard with three strings of insulators; `to` is where its lines go, measured from its place."""
     w, h, m = c.width, c.height, c.finish
     for s in (-1, 1):
-        k.box((s * w / 2, -1.2, 0), (1.3, 3.0, 1.3), "concrete", CONC, .3); lattice(k, (s * w / 2, .3, 0), (s * w / 2, h, 0), .85, .5, max(4, round(h / .9)), .09, .045, m, cross=False, coarse=(1.6, 3))
+        k.box((s * w / 2, -1.2, 0), (1.3, 3.0, 1.3), "concrete", CONC, .3); lattice(k, (s * w / 2, .3, 0), (s * w / 2, h, 0), .85, .5, max(4, round(h / .9)), .09, .045, m, cross=False, coarse=(1, 2))
         bars(k, [((s * w / 2, h, 0), (s * w / 2, h + 1.8, 0))], .06, m, 4, to=1)
-    lattice(k, (-w / 2, h - .3, 0), (w / 2, h - .3, 0), .6, .6, max(4, round(w / .8)), .08, .04, m, cross=False, coarse=(1.6, 3))
+    lattice(k, (-w / 2, h - .3, 0), (w / 2, h - .3, 0), .6, .6, max(4, round(w / .8)), .08, .04, m, cross=False, coarse=(1, 2))
     for x in (-w / 3.2, 0, w / 3.2):
         foot = np.array([x, h - .75, 0]); end = foot - (0, 1.5, 0)
         if k.detail == 0:
@@ -199,15 +199,16 @@ def switch_gantry(k, c, materials):
             k.rope(end, np.array(c.to) + (x * .45, 0, 0), .04 * float(np.linalg.norm(c.to)), .018, "metal", (.45, .46, .46), .3)
 
 
-@component("stockpile", radius=Number(1.5, 30, 6), height=Number(.8, 18, 3.6), long=Number(0, 80, 0, "metres; of its ridge, along X"), finish=Material("bulk"))
+@component("stockpile", radius=Number(1.5, 30, 6), height=Number(.8, 18, 3.6), long=Number(0, 80, 0, "metres; of its ridge, along X"), snow=Number(0, 1, .3, "share of the snow that stays on it while it is worked"), finish=Material("bulk"))
 def stockpile(k, c, materials):
     """Heap of bulk material at its angle of repose, rough with lumps and rills."""
-    rings, sides = _lod(k, (22, 72), (9, 28), (4, 12)); q = np.linspace(0, 1, rings) ** .8; t = np.arange(sides) * 2 * np.pi / sides
+    rings, sides = _lod(k, (22, 72), (9, 28), (4, 12)); q = np.linspace(0, 1, rings) ** .8; t = -np.arange(sides) * 2 * np.pi / sides
     x = q[:, None] * np.cos(t) * c.radius; z = q[:, None] * np.sin(t) * c.radius; x = x + np.clip(np.cos(t) * 3, -1, 1) * c.long / 2    # the innermost ring is the ridge
     p = np.stack([x, 0 * x, z], -1); bump = _wave(k, p, c.id, c.radius * .5); fine = _wave(k, p, c.id + "f", 1.1)
     y = c.height * (1 - q[:, None]) * (1 + .10 * bump) + .05 * c.height ** .5 * fine * (q[:, None] > .02) - .35 * (q[:, None] >= .999) - 1.2 * (q[:, None] >= .999)
     p[..., 1] = y; p[0, :, 1] = c.height * .97
-    k.grid(p[::-1], *c.finish, crease=70, close=True)
+    with k.using(snow=c.snow):
+        k.grid(p[::-1], *c.finish, crease=70, close=True)
 
 
 @component("steel-platform", size=Point(size=2), height=Number(1, 20, 3), bay=Number(2, 8, 4), stair=Flag(True), finish=Material("steel"))
