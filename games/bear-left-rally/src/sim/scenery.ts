@@ -43,6 +43,8 @@ export function sceneryOf({ road, ground, edge, start, finish, tunnel }: Places,
     // Near the road the young ones stand; the plough and the saw keep the rest away.
     const tall = (far < edge + 8 ? 3.5 : 6) + (far < edge + 8 ? 4 : 9) * some(i, j, 4); all.push({ kind: 'tree', s, side: side < 0 ? -far : far, r: 0.1 + tall * 0.014, high: tall });
   }
+  // The walls of the lodge, of the same thickness as those of the houses.
+  for (const h of hills.lodge ?? []) { const c = Math.cos(h.turn), s = Math.sin(h.turn), a = h.w / 2 - THICK, b = h.d / 2 - THICK; for (const way of [-1, 1]) for (const [x, z, ax, az] of [[h.x - s * b * way, h.z + c * b * way, c * a, s * a], [h.x + c * a * way, h.z + s * a * way, -s * b, c * b]] as const) { const at = road.locate(x, z); all.push({ kind: 'house', s: at.s, side: at.side, r: THICK, high: h.ridge, at: [x, z, ax, az] }); } }
   if (hills.boulders) for (const [x, z, r] of hills.boulders) { const { s, side, far } = road.locate(x, z); if (far > edge + r + 1.2 && s > 4 && s < road.length - 4 && clear(x, z, r + 0.3)) all.push({ kind: 'rock', s, side, r, high: ground.height(x, z) + ROCK * r, at: [x, z, 0, 0] }); }
   if (hills.found) {
     const { houses, trees, racks } = hills.found, put = (kind: Extra['kind'], x: number, z: number, ax: number, az: number, r: number, high: number) => { const { s, side } = road.locate(x, z); all.push({ kind, s, side, r, high, at: [x, z, ax, az] }); };
