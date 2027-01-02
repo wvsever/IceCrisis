@@ -1,9 +1,10 @@
-/** The first gamepad with the usual layout. */
-const pad = () => navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard') ?? null;
-const NONE = { gas: 0, wheel: 0, space: false, boost: false, back: false };
+import { A, LEFT, LT, Pad, RB, RIGHT, RT, X, Y } from '../../../arctic-engine/input/pad.ts';
+
+const pad = new Pad(), NONE = { gas: 0, wheel: 0, space: false, boost: false, back: false };
+/** How far a stick turns the wheel: little near the middle, for holding a line, and all the way at the rim. */
+export const wheelOf = (push: number) => Math.sign(push) * Math.abs(push) ** 1.5;
 /** What the gamepad says: right trigger gas, left trigger brake, stick or cross to steer, A to drift, X or right shoulder to boost, Y to go back to the middle. */
 export function gamepad() {
-  const p = pad(); if (!p) return NONE;
-  const on = (n: number) => (p.buttons[n]?.value ?? 0) > 0.3, x = p.axes[0] ?? 0;
-  return { gas: on(6) ? -1 : on(7) ? 1 : 0, wheel: x < -0.35 || on(14) ? -1 : x > 0.35 || on(15) ? 1 : 0, space: on(0), boost: on(2) || on(5), back: on(3) };
+  if (!pad.read()) return NONE;
+  return { gas: pad.on(LT) ? -1 : pad.on(RT) ? 1 : 0, wheel: Number(pad.on(RIGHT)) - Number(pad.on(LEFT)) || wheelOf(pad.left[0]), space: pad.on(A), boost: pad.on(X, RB), back: pad.on(Y) };
 }

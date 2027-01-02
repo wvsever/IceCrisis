@@ -129,7 +129,7 @@ Their numbers stay valid for what they started. New work in this programme uses 
 | REF-01 to 08 | AF-R05 |
 | V0 to V11 of the games on foot, LBS, ARC | V0 and VA are built. V2 to V8 are done in the AE workstreams; V9, the cub, in the 3D Factory; V1 and V10 in AE-10 |
 | AF-ARCH to AF-PERF, G0 to G5 | Go on in the Arctic Factory |
-| Release authority of the 3D Factory (#60 to #70) | Parked until a release is planned |
+| Release authority of the 3D Factory (#60 to #70) | Code removed, never activated. Starts afresh when a release is planned; Git history keeps the old code |
 
 ## Execution performance work
 

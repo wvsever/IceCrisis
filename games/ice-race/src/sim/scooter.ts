@@ -1,6 +1,6 @@
 import { FISH_AWAY, REACH } from './fish.ts';
 import { autopilot } from './autopilot.ts';
-import { boostPower, decode, DT, encode, finishOf, follow, hitBoats, hitIce, IDLE, MOST_FISH, press, ranking, reachOf, roomOf, slipstream, speedOf, type Boat, type Bump, type Race } from './race.ts';
+import { boostPower, decode, DT, encode, finishOf, follow, hitBoats, hitIce, IDLE, MOST_FISH, press, ranking, reachOf, roomOf, slipstream, speedOf, steers, type Boat, type Bump, type Race } from './race.ts';
 import type { SnowCourse } from './snow-course.ts';
 import type { Course, Rules } from './track.ts';
 
@@ -35,8 +35,8 @@ function drive(course: Course, b: Boat, control: number, tow: number) {
   if (back) putBack(course, b);
   const snow = snowOf(course), ground = snow.at(b.x, b.z), up = b.y > ground.y + LOFT, ice = snow.ice(b.x, b.z), deep = !up && loose(course, b), fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
   let ahead = b.vx * fx + b.vz * fz, slide = b.vz * fx - b.vx * fz;
-  const drift = !up && space && wheel !== 0 && ahead > DRIFT.from;
-  press(b, space, wheel, boost);
+  const drift = !up && space && steers(wheel) && ahead > DRIFT.from;
+  press(b, space, steers(wheel) ? wheel : 0, boost);
   if (!up) {
     const bite = 1 - 0.35 * ice, push = gas > 0 ? (TUNE.thrust + TUNE.tow * tow) * bite + TUNE.boost * boostPower(b) : gas < 0 ? (ahead > 0.5 ? -TUNE.brake * (1 - 0.6 * ice) : -TUNE.reverse) : 0;
     ahead += (push - ahead * Math.abs(ahead) * TUNE.drag - ahead * (TUNE.resist * (1 - 0.5 * ice) + (deep ? TUNE.powder * (1 - 0.45 * Math.min(1, Math.abs(ahead) / 26)) : 0))) * DT;
