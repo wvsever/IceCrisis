@@ -63,6 +63,13 @@ const SCENES: Record<string, () => Scene> = {
     const out = moment(states, (s, t) => t > climb && s.bear.mode === 'ice');
     return { seed, tape: controls.slice(0, out + 12), shots: [{ name: 'splash', tick: splash + 12 }, { name: 'swimming', tick: Math.round((splash + climb) / 2) }, { name: 'climbing', tick: climb + 40 }, { name: 'out', tick: out + 12 }] };
   },
+  /** A run that bends sharply to one side: the body bends with it. */
+  turn: () => {
+    const seed = 12, course = generateCourse(seed), tape: Controls[] = [];
+    for (let t = 0; t < 52; t++) { const way = t < 40 ? -0.6 : 1.2; tape.push({ ...looking(-0.6), moveX: Math.sin(way), moveZ: Math.cos(way) }); }
+    if (played(course, tape).some((s) => s.bear.mode !== 'ice')) throw Error('The bear leaves the floe');
+    return { seed, tape, shots: [{ name: 'turning', tick: 48 }, { name: 'turned', tick: 52 }] };
+  },
   /** Once around the fresh snow of the first floe, and a look back at the tracks: walking, then running. */
   tracks: () => {
     const seed = 12, course = generateCourse(seed), tape: Controls[] = [];

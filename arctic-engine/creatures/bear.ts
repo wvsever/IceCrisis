@@ -37,7 +37,7 @@ export class BearView {
     body.scale.setScalar(size); this.tilt.add(body); this.root.add(this.tilt); this.mover = new Mover(body, { walkSpeed: PACE.walkSpeed * size, runSpeed: PACE.runSpeed * size, swimSpeed: PACE.swimSpeed * size }); this.gait = new Gait(body, this.mover.clips, size); this.mover.pose({ idle: 1 }, 0);
   }
   /** A body that leans takes its paws along; this puts them back on the snow. */
-  private readonly level = (x: number, z: number) => { const { roll, yaw } = this.mover.turning, way = this.root.rotation.y + yaw; return -Math.sin(roll) * ((x - this.root.position.x) * Math.cos(way) - (z - this.root.position.z) * Math.sin(way)); };
+  private readonly level = (x: number, z: number) => this.mover.turning.level(x, z, this.root.position, this.root.rotation.y);
   private at(name: string, time: number, loop: boolean) { this.mover.clips.at(name, time, loop); }
 
   /** `lift` is how much the sea raises what it stands or swims in. `climbs` is how many ticks a climb takes. */
