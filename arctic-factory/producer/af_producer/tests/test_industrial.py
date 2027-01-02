@@ -111,6 +111,42 @@ changes: {remove: [bay-1], set: {bay-2: {height: 6, open: 1}}}
                     closed = (np.abs(t[:, :, 2] + 8).max(1) < .1) & (np.abs(m[:, 0] + 5) < 1.8) & (m[:, 1] > .5) & (m[:, 1] < 3.8)
                     self.assertFalse(closed.any(), (detail, c[4][0]))
 
+    def test_gas_sphere_supports_are_opt_in_and_lod_bounded(self):
+        library = defs.library()
+        terminal = library.resolve("gas-terminal")
+        self.assertTrue(all(c.detailed for c in terminal.components if c.type == "sphere-tank"))
+        def variant(enabled):
+            value = "true" if enabled else "false"
+            return self.library(f"""
+extends: gas-terminal
+changes:
+  set:
+    sphere: {{detailed: {value}}}
+    sphere-2: {{detailed: {value}}}
+    sphere-3: {{detailed: {value}}}
+""").resolve("extra")
+
+        def draw(design, detail):
+            k = Kit(11, detail, design.part)
+            design.draw(k)
+            return np.concatenate([c[0] for c in k.chunks]), sum(len(c[6]) for c in k.chunks)
+
+        old, new = variant(False), variant(True)
+        for detail in range(3):
+            with self.subTest(detail=detail):
+                a, n0 = draw(old, detail)
+                b, n1 = draw(new, detail)
+                np.testing.assert_array_equal(b, draw(new, detail)[0])
+                self.assertTrue(np.isfinite(b).all())
+                np.testing.assert_allclose(b.min(0), a.min(0), atol=.02)
+                np.testing.assert_allclose(b.max(0), a.max(0), atol=.02)
+                if detail == 2:
+                    np.testing.assert_array_equal(a, b)
+                    self.assertEqual(n0, n1)
+                else:
+                    self.assertGreater(n1, n0)
+                    self.assertLess(n1 - n0, 12000)
+
     def test_seeded_sets_are_stable_and_differ(self):
         again = defs.Library(defs.ROOT)
         for name, count in (("estate-shed", 6), ("farm-tank", 5), ("park-hall", 12), ("port-tank", 8), ("yard-silo", 8), ("container-load", 8), ("signal-mast", 5)):
