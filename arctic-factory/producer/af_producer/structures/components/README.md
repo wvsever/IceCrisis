@@ -11,3 +11,5 @@ Parts of buildings that draw with the [Kit](../kit.py) in the frame of their hos
 | `fittings.py` | cooker, work table and fish crates of a terrace |
 
 Every component has all three levels of detail. Put a new one here when a second structure needs it or when a definition has to choose it; do not copy a Kit primitive.
+
+Plain functions are called by a generator; one that several generators offer to definitions is registered with `@component` of [`design.py`](../design.py). Build on Kit, and do not repeat what it has. See the [specification](../../../../docs/structure-definitions.md#components).
