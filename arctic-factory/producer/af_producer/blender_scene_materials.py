@@ -337,7 +337,7 @@ class Library:
         spec = self.surfaces[index]
         uv = n.new("ShaderNodeUVMap", uv_map="UVMap")
         base = self.tap(n, spec, "baseColor", uv, box=False)
-        _, rough, _ = n.split(self.tap(n, spec, "orm", uv, box=False))[:3]
+        _, rough, mapped_metal = n.split(self.tap(n, spec, "orm", uv, box=False))[:3]
         if name in PAINTED:
             holds = self.tap(n, spec, "paint", uv, box=False)
             bared = n.mul(n.mul(n.math("POWER", wear, 2.0), n.ramp(n.noise(5), 0.35, 0.7)), 0.8)
@@ -354,9 +354,18 @@ class Library:
         # Only faces that could hold snow carry its mask; on upright ones the channel means something else.
         lies = n.math("GREATER_THAN", n.upward(normal), UPRIGHT)
         cover = n.mul(n.ramp(n.add(n.add(settled, -0.5), n.mul(n.add(n.noise(0.7, 5, 0.65), -0.5), 0.8)), -0.06, 0.06), lies)
-        snow, packed, _ = self.snow_look(n)
-        metal = n.mul(n.math("SUBTRACT", 1.0, cover), 1.0 if name == "brushed-stainless" else 0.8) if name in {"metal", "brushed-stainless"} else 0.0
-        return principled(n, n.mix(cover, look, snow), n.blend(cover, rough, packed), bump, metallic=metal), None
+        snow, packed, snow_height = self.snow_look(n)
+        # Match the runtime's exposed-metal factors, while honouring the
+        # material table's packed metalness channel and dielectric coatings.
+        metal = structure_metalness(n, name, mapped_metal, dirt)
+        rough = n.math("ADD", rough, n.mul(dirt, 0.2), clamp=True)
+        # On inclined surfaces use small granular relief instead of stretching
+        # large snowfield ridges across thin deposits.
+        lie = n.ramp(n.upward(normal), 0.80, 0.97)
+        grains = n.mul(n.noise(0.055, 3, 0.65), 0.006)
+        snow_normal = bumped(n, n.blend(lie, grains, n.mul(snow_height, 0.5)))
+        return snow_covered_surface(n, cover, look, rough, bump, metal,
+                                    snow, packed, snow_normal), None
 
     def mean(self, spec):
         """Mean linear luminance of a base colour map."""
@@ -364,6 +373,27 @@ class Library:
         pixels = np.empty(len(image.pixels), np.float32)
         image.pixels.foreach_get(pixels)
         return float((np.clip(pixels.reshape(-1, 4)[:, :3], 0, 1) ** 2.2 @ np.float32((0.2126, 0.7152, 0.0722))).mean())
+
+
+def structure_metalness(n, name, mapped_metal, dirt):
+    """Only exposed metal surfaces use ORM metalness; coatings stay dielectric."""
+    factor = {"metal": 0.8, "brushed-stainless": 1.0}.get(name, 0.0)
+    if not factor:
+        return 0.0
+    clean = n.math("SUBTRACT", 1.0, n.mul(dirt, 0.6), clamp=True)
+    return n.mul(n.mul(mapped_metal, factor), clean)
+
+
+def snow_covered_surface(n, cover, colour, rough, normal, metal, snow, packed, snow_normal):
+    """Mix separate surface closures, not a fictional white metallic substrate.
+
+    Partial cover represents an area fraction, not a transparent snow layer.
+    Snow has its own microgeometry instead of reflecting metal scratches.
+    """
+    exposed = principled(n, colour, rough, normal, metallic=metal)
+    deposit = principled(n, snow, packed, snow_normal,
+                         subsurface=(0.25, (0.03, 0.045, 0.06)))
+    return n.new("ShaderNodeMixShader", (cover, exposed, deposit))
 
 
 def srgb_to_linear(n, colour):
