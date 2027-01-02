@@ -230,7 +230,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
         const sunny = smoothstep(-0.3, 0.9, N.dot(SOUTH)).toVar(), open = smoothstep(0.45, 0.9, mask.g).toVar();
         const splash = smoothstep(0.75, 0, height.add(grimeAt.g.sub(0.5).mul(0.6))).mul(smoothstep(-1.2, -0.1, height).mul(0.6).add(0.4)).mul(land).mul(wall).toVar();
         // Each board, plate or sheet has faded in its own way.
-        const coating = is('facade-coating').add(is('coated-aluminium')).add(is('brushed-stainless')).toVar();
+        const coating = is('facade-coating').add(is('coated-aluminium')).add(is('brushed-stainless')).add(is('solar')).toVar();
         const vary = chance.sub(0.5).mul(piece.z).mul(smoothstep(1, 0.75, spread)).add(patchy.sub(0.5).mul(0.20)).add(large.sub(0.5).mul(0.16)).mul(mix(float(1), float(0.22), coating)).toVar();
         const shade = c.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).div(stats.x).toVar();
         // Roofs that a person could climb: grit and dust grey their covering. A spire sheds both and stays as dark as its slate.
@@ -386,7 +386,7 @@ export function createSimpleStructureMaterial({ colour, relief }, { shadowPositi
   const neutral = own.dot(vec3(0.2126, 0.7152, 0.0722)).max(GLASS_BACKING_FLOOR);
   const backing = mix(own, mix(own, vec3(neutral), GLASS_BACKING_NEUTRAL_SHARE), clear).mul(distantRoomMean(clear));
   const glassPaint = mix(vec3(0.05, 0.06, 0.07), backing, optical);
-  const rough = select(isGlass, mix(float(0.12), float(0.07), optical), select(isIce, 0.3, select(isSnow, 0.9, row.y.mul(-0.3).add(0.88))));
+  const rough = select(isGlass, mix(float(0.12), float(0.07), optical), select(isIce, 0.3, select(isSnow, 0.9, select(id.equal(INDEX.solar), 0.23, row.y.mul(-0.3).add(0.88)))));
   const paint = varying(vec4(select(isSnow, vec3(0.888, 0.90, 0.912), select(isIce, vec3(0.62, 0.69, 0.74), select(isGlass, glassPaint, own))), layer)).toVar(), kind = varying(vec4(row.xyz, row.w)).toVar();
   const windowOptics = varying(optical).toVar();
   // How much settled snow there is, shelter, roughness, and the light behind a window.
