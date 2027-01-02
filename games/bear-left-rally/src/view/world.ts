@@ -135,7 +135,7 @@ export class World {
   clear() { this.thick = 0; this.ground.clear(); this.beside.update([], 0, 1, 0); }
   /** What the car hit: snow and splinters fly. Not when it only leans against something, as it then does in every step. */
   struck({ body, hard, x, y, z }: Blow, car: Car) {
-    if (hard < SOFT) return; this.car.struck({ hard, x, z }, car); /* From bare rock in a tunnel no snow flies. */ if (body.kind === 'wall') return; const ice = body.kind === 'ice', much = Math.min(1, hard / 12); this.powder.emit(41, { kind: 'powder', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.3, vy: 1.2 + much * 3, vz: car.vz * 0.3, wide: 0.6, wild: 1.5 + much * 3, size: 0.4, life: 1.6 });
+    if (hard < SOFT) return; this.car.struck({ hard, x, z }, car); /* From bare rock in a tunnel no snow flies. */ if (body.kind === 'wall') return; const ice = body.kind === 'ice', much = Math.min(1, hard / 12); const bare = !ice && body.kind !== 'tree'; /* Stone and rails hold only a little snow, and a car that slides along them strikes them in every step: what flies must not hide the road. */ this.powder.emit(41, { kind: 'powder', count: bare ? 6 + 90 * much : 60 + 500 * much, x, y, z, vx: car.vx * 0.3, vy: (bare ? 0.6 : 1.2) + much * (bare ? 1.5 : 3), vz: car.vz * 0.3, wide: bare ? 0.3 : 0.6, wild: 1.5 + much * (bare ? 1.5 : 3), size: bare ? 0.22 : 0.4, life: bare ? 0.7 : 1.6 });
     if (ice) this.powder.emit(42, { kind: 'chips', count: 60 + 500 * much, x, y, z, vx: car.vx * 0.2, vy: 1.5 + much * 2.5, vz: car.vz * 0.2, wide: 0.5, wild: 2 + much * 4, size: 0.05, life: 1.2 });
   }
   /** The car falls into the sea. */

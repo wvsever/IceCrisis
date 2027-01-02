@@ -44,6 +44,8 @@ const VIEWS = {
   // The whole stage without pictures, and then the page with the result.
   result: async () => { rally.rival(0.6); rally.drive(182 + 60 * 300, { brave: 0.66, every: 60 * 60 }); rally.hold(false); await new Promise((go) => { const look = () => (rally.phase === 'done' ? go() : setTimeout(look, 100)); look(); }); rally.hold(true); },
   film: () => { rally.begin(); rally.drive(182 + 420, { every: 60 }); rally.film(); rally.drive(182 + 330, { every: 30 }); },
+  // The car slides along a low wall: the road must stay in sight.
+  rubbing: () => { rally.put(rally.stage.solid.all.find((o) => o.joined && o.s > 1600)?.s ?? 1600, 0); const c = rally.run.car, a = c.yaw + 0.3; Object.assign(c, { yaw: a, vx: Math.sin(a) * 18, vz: Math.cos(a) * 18 }); rally.drive(36, { every: 2, given: { gas: 1 } }); },
   // Far beside the road, where the snow is deep.
   deep: () => { rally.beside(2500, 16); rally.drive(150, { given: { gas: 1 } }); },
   // The highest bridge: before it, on its crest, and from below; only where there is one.
