@@ -243,7 +243,7 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
     surfaces, extra, workers = out / "surfaces", [], ["--workers", str(min(jobs, 4))]
     tasks = [lambda: library("materials", "materials", materials)]
     sys.path[:0] = [str(ROOT / "contracts"), str(ROOT / "scenes")]
-    from af_scenes.layout import read_layout
+    from af_scenes.layout import placed_parts, read_layout
     plan = read_layout(layout); structures, tiles = plan.get("structures"), {item["assetId"] for item in plan["tileSets"]}
     if FJORD in tiles:
         tasks.insert(0, lambda: stage("producer", [python, "-m", "af_producer", "build", "--profile", profile, "--out", str(built), *workers],
@@ -251,7 +251,8 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
     if structures:
         wanted = sorted({item["assetId"] for item in structures["placements"]} | {"AF-PROP-001" for item in structures["placements"] if "fill" in item} | (set() if FJORD in tiles else tiles))     # other ground comes from there too
         tasks += [lambda: stage("structures", [python, "-m", "af_producer.structures", "--profile", profile, "--out", str(built), *workers,
-                                               *(x for asset in wanted for x in ("--asset", asset))],
+                                               *(x for asset in wanted for x in ("--asset", asset)),
+                                               *(x for asset, parts in placed_parts(structures).items() for part in parts for x in ("--part", f"{asset}/{part}"))],
                                 ROOT / "producer", behind=True, timings=built / "timings-structures.json"),
                   lambda: library("surfaces", "structures.textures", surfaces)]
         extra = ["--surfaces", str(surfaces)]
