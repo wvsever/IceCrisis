@@ -1,0 +1,8 @@
+# Fish tubs waiting for the lorry; any quay can use them as a group.
+schemaVersion: 1
+kind: assembly
+id: days-catch
+title: Stacks of fish tubs
+components:
+  - {id: full, type: fish-tubs, position: [0, 0, -0.6], rotation: {yaw: 4}, count: 3}
+  - {id: empty, type: fish-tubs, position: [0, 0, 0.6], rotation: {yaw: -3}, count: 2, paint: [0.62, 0.64, 0.64]}

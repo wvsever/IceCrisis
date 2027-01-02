@@ -123,6 +123,35 @@ class InteriorProxyTest(unittest.TestCase):
         self.assertLess(self.pane(0, False)[3][:, :3].max(), .2)
 
 
+    def test_fractional_emission_and_residential_grid(self):
+        def draw(lit):
+            k = Kit(1, 0, "residential")
+            window_proxy(k, -.3, 0, .3, 1, -.1, lit=lit, key="a",
+                         palette=(.50, .34, .20), grid=5)
+            return k.chunks[0]
+        full, partial = draw(1), draw(.25)
+        self.assertEqual(len(full[6]), 32)
+        np.testing.assert_array_equal(full[0], partial[0])
+        np.testing.assert_allclose(partial[3][:, 3], full[3][:, 3] * .25)
+        self.assertFalse(draw(0)[3][:, 3].any())
+
+    def test_house_room_depth_respects_closed_curtains_and_unoccupied_rooms(self):
+        from af_producer.structures.houses import Win, room, DAY, CURTAIN
+        for lived, curtain, triangles in ((True, 0, 32), (True, 1, 2), (False, 0, 2)):
+            with self.subTest(lived=lived, curtain=curtain):
+                k = Kit(1, 0, "house")
+                window = Win(0, 0, .6, 1, curtain=curtain)
+                room(k, window, -.3, .3, 0, 1, -.1,
+                     CURTAIN if curtain else DAY, 0, CURTAIN, "test", lived)
+                self.assertEqual(len(k.chunks), 1)
+                p, n, uv, tint, surface, snow, tri = k.chunks[0]
+                self.assertEqual(len(tri), triangles)
+                np.testing.assert_allclose(p.min(axis=0), (-.3, 0, -.1))
+                np.testing.assert_allclose(p.max(axis=0), (.3, 1, -.1))
+                self.assertFalse(tint[:, 3].any())
+                self.assertEqual(bool(np.ptp(tint[:, 0]) > 0), lived and not curtain)
+
+
 class RoadTest(unittest.TestCase):
     def test_high_bridge_keeps_the_measured_line(self):
         """Height and bend of the real deck, and on the right side: left of +X is -Z."""

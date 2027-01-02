@@ -1,0 +1,7 @@
+# Equipment of an outpost, drawn by a family of items.json. Only ever a component of something larger.
+schemaVersion: 1
+id: site-radome
+abstract: true
+generator: family-radome
+title: Radome of an outpost
+parameters: {radius: 1.9, stand: 1.1}

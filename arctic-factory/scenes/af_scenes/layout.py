@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import functools
+import hashlib
 import math
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -24,10 +26,60 @@ def _schema() -> dict[str, Any]:
 def read_layout(path: Path) -> dict[str, Any]:
     layout = canonical.read_json(path)
     try:
+        schema.check(layout, _schema(), _schema(), "$")
+        layout = expand_collections(layout)
         check_layout(layout)
     except ContractError as error:
         raise ContractError(f"{path}: {error}") from None
     return layout
+
+
+def expand_collections(layout: dict[str, Any], library: Any = None) -> dict[str, Any]:
+    """The layout with a placement for every site of a collection, so that whatever reads it sees placements only.
+
+    Members are dealt out like cards, in an order that the seed decides: none comes back before all have been placed.
+    """
+    structures = layout.get("structures")
+    if not structures or "collections" not in structures:
+        return layout
+    if library is None:
+        producer = str(Path(__file__).resolve().parents[2] / "producer")
+        if producer not in sys.path:
+            sys.path.append(producer)
+        from af_producer.structures.definitions import library as load      # needs NumPy
+        library = load()
+    placements = list(structures["placements"])
+    for item in structures["collections"]:
+        try:
+            members = [library.resolve(name) for name in library.sets.get(item["collection"], [])]
+        except ValueError as error:
+            raise ContractError(f"collection {item['id']}: {error}") from None
+        if not members:
+            raise ContractError(f"collection {item['id']}: there is no collection {item['collection']!a}")
+        deal: list[Any] = []
+        for index, site in enumerate(item["sites"]):
+            if not deal:
+                order = lambda design: hashlib.sha256(f"{item['seed']}|{item['id']}|{index}|{design.id}".encode()).digest()
+                deal = sorted(members, key=order)
+                if len(deal) > 1 and index and placements[-1]["part"] == deal[0].part:
+                    deal.append(deal.pop(0))
+            design = deal.pop(0)
+            placements.append({"id": f"{item['id']}-{index + 1:02d}", "assetId": design.asset, "part": design.part, **site,
+                               **{key: item[key] for key in ("y", "lift", "lodPolicy", "fill") if key in item}})
+    return {**layout, "structures": {**{key: value for key, value in structures.items() if key != "collections"}, "placements": placements}}
+
+
+def placed_parts(structures: dict[str, Any]) -> dict[str, list[str]]:
+    """{asset in onlyPlaced: sorted names of its parts that the scene places}, rock fill included. Needs expanded collections."""
+    used: dict[str, set[str]] = {}
+    for item in structures["placements"]:
+        used.setdefault(item["assetId"], set()).add(item["part"])
+        if "fill" in item:
+            used.setdefault("AF-PROP-001", set()).add(item["fill"])
+    unused = sorted(set(structures.get("onlyPlaced", [])) - set(used))
+    if unused:
+        raise ContractError(f"$.structures.onlyPlaced: the scene places nothing of {', '.join(unused)}")
+    return {asset: sorted(used[asset]) for asset in sorted(structures.get("onlyPlaced", []))}
 
 
 def check_layout(layout: Any) -> None:
@@ -48,6 +100,8 @@ def check_layout(layout: Any) -> None:
     if any(a >= b for a, b in zip(low, high)):
         raise ContractError("$.extent: min must be less than max")
 
+    if structures:
+        placed_parts(structures)
     policies = {policy["id"]: policy for policy in layout["lodPolicies"]}
     for policy in layout["lodPolicies"]:
         distances = policy["minSwitchDistancesMetres"]

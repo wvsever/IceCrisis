@@ -1,0 +1,126 @@
+# Harbour tug: deep, beamy and low aft, with a high wheelhouse seen round on all sides, a towing winch and a hook, and tyres along the whole side.
+schemaVersion: 1
+id: harbour-tug
+title: Harbour tug, 24 m
+generator: ship
+part: {asset: AF-SHIP-002}
+parameters:
+  lines:
+    length: 24
+    beam: 8.4
+    stem: [[-3, 3], [-2.4, 1.9], [-1, 1.1], [0, 0.8], [2, 0.3], [4.2, 0]]
+    stern: [[-3, 20.4], [-1.2, 22.2], [0, 23], [1.4, 23.7], [2.6, 24]]
+    keel: [[0, -2.4], [6, -2.9], [18, -3], [24, -2.8]]
+    deck: [[0, 3.1], [5, 2.4], [10, 1.75], [16, 1.45], [24, 1.6]]
+    sheer: [[0, 4.2], [5, 3.45], [10, 2.75], [16, 2.35], [24, 2.5]]
+    bow: [0.42, 2.4, 1.9]
+    entry: [0.48, 1.9, 1.3]
+    cruiser: [0.34, 2.4, 2]
+    bilge: [2, 2.1]
+    thickness: 0.1
+  bootTop: [0.2, 0.5]
+  columns: 80
+  rows: [6, 6, 4]
+  plates: [0.3, 6, 0.04]
+  ports: {at: [11.5, 13.9, 16.3, 18.7, 21], width: 0.9, rust: 0.4, runs: 0.6}
+  rust: [[4.2, 2.6, 0.7, 0.4, 1.1], [15, 1.1, 0.5, 0.3, 0.7]]
+  name: {text: TUVA, size: 0.42, at: 3.2, height: 2.35, stern: [0, 1.25], sternSize: 0.3}
+  draughtMarks: {at: [5, 21.4], depth: 3}
+materials:
+  hull: ship-black
+  trim: {finish: ship-trim, tint: [0.56, 0.2, 0.13]}
+  house: ship-cream
+  gear: ship-buff
+  deck: ship-deck-green
+  boottop: ship-white
+  antifouling: {surface: painted-steel, tint: [0.36, 0.12, 0.1], wear: 0.3}
+components:
+  # hull and deck
+  - {id: bulwark, type: bulwark, cap: hull, stays: 1.1, depth: 0.3}
+  - {id: deck-plating, type: deck, camber: 0.08, across: 0.8}
+  - {id: fender-strake, type: strake, radius: 0.17}
+  - {id: side-strake, type: strake, follow: 0.4, offset: 0.35, radius: 0.1, start: 5, end: 22.6}
+  - {id: tyres-starboard, type: side-fenders, kind: tyre, side: starboard, at: [4.2, 6.2, 8.2, 10.2, 12.4, 14.6, 16.8, 19, 21]}
+  - {id: tyres-port, type: side-fenders, kind: tyre, side: port, at: [4.3, 6.1, 8.3, 10.1, 12.6, 14.5, 16.9, 18.8, 21.1]}
+  - {id: bow-pad, type: beam, position: [0, 1.15, 0.78], to: [0, 2.6, -0.7], width: 0.7, height: 0.34, paint: fender, upright: true}
+  - {id: scuttles, type: scuttles, position: [0, 1.75, 0], at: [6.4, 8, 9.6], radius: 0.15}
+  - {id: discharges, type: drains, large: true, position: [0, 0.85, 0], at: [9, 12.8]}
+  # under water
+  - {id: skeg, type: block, position: [0, -2.95, 17.2], size: [0.4, 1.2, 4.6], paint: antifouling}
+  - {id: screw, type: propeller, position: [0, -2, 20.35], radius: 0.95, nozzle: true}
+  - {id: rudder, type: rudder, position: [0, -0.95, 21.5], height: 2, chord: 1}
+  # houses
+  - id: main-house
+    type: house
+    host: deck
+    position: [0, -0.1, 13.6]
+    outline: {half: 2.55, start: 6.2, end: 13.6, nose: 1.1, chamfer: 1.1}
+    height: 2.65
+    ice: {front: 0.7, starboardCorner: 0.55, portCorner: 0.4, starboard: 0.2}
+    openings:
+      - {wall: front, kind: scuttles, width: 0.34, sill: 1.55, at: [1.45]}
+      - {wall: corners, kind: scuttles, width: 0.34, sill: 1.55, at: [0.8]}
+      - {wall: sides, kind: scuttles, width: 0.34, sill: 1.55, at: [1, 2.3, 3.6]}
+      - {wall: sides, kind: door, at: [5.3]}
+      - {wall: back, kind: door, at: [1.2]}
+      - {wall: back, count: 2, width: 0.5, height: 0.5, sill: 1.3, start: 2.5, end: 0.6}
+  - {id: boat-deck, type: deck-plate, host: main-house, position: [0, 0.02, 13.6], margin: 0.35, rails: 3, openSides: [front, port-corner, starboard-corner], icicles: 0.3, iceCover: 0.6}
+  - id: wheelhouse
+    type: house
+    host: boat-deck
+    position: [0, -0.02, 11.2]
+    outline: {half: 1.95, start: 7.2, end: 11.2, nose: 0.8, chamfer: 0.9}
+    height: 2.5
+    flare: 0.2
+    bridge: true
+    lit: 0
+    frames: {surface: painted-steel, tint: [0.22, 0.25, 0.27]}
+    ice: {front: 0.35, starboardCorner: 0.3}
+    openings:
+      - {wall: front, count: 2, height: 1.15, sill: 0.95, start: 0.14}
+      - {wall: corners, count: 1, height: 1.15, sill: 0.95, start: 0.14}
+      - {wall: sides, count: 2, height: 1.15, sill: 0.95, start: 0.14, end: 1.1}
+      - {wall: sides, kind: door, at: [2.62]}
+      - {wall: back, count: 3, height: 1.15, sill: 0.95, start: 0.14}
+  - {id: roof, type: deck-plate, host: wheelhouse, position: [0, 0.05, 11.2], margin: 0.4, thickness: 0.14, paint: {finish: deck, tint: [0.6, 0.62, 0.6]}, rails: 2, icicles: 0.24}
+  - {id: mast, type: mast, host: roof, position: [0, 0, 9.9], height: 4.6, radius: 0.14, legs: 1, yards: [[0.62, 1.1]], radars: [[0.32, 1.5, -1]]}
+  - {id: search-lights, type: search-light, host: roof, both: true, position: [1.3, 0, 7.7]}
+  - {id: side-lights, type: nav-light, kind: side, host: roof, both: true, position: [2.28, 0, 8.6]}
+  - {id: aft-lights, type: flood-light, host: roof, both: true, position: [1.5, 0.4, 11.3], rotation: {yaw: 180}}
+  - {id: monitor, type: bar, host: roof, position: [0.7, 0.05, 8.2], to: [0, 0.7, -0.9], radius: 0.07, paint: ship-red}
+  - {id: funnels, type: funnel, host: boat-deck, both: true, position: [1.55, -0.02, 12.7], height: 3.1, length: 1.1, width: 0.75, band: ship-red}
+  - {id: life-raft, type: life-raft, host: boat-deck, position: [2.35, 0.03, 10], rotation: {yaw: 90}, size: 0.8}
+  - {id: life-rings, type: life-ring, host: boat-deck, both: true, position: [1.96, 1.4, 8.35]}
+  - {id: vents, type: ventilator, host: boat-deck, position: [0, 0, 12.6], height: 0.8}
+  - {id: boat-stairs, type: stairs, host: deck, position: [1.7, 0, 15.9], to: [1.7, 0, 13.9], toHost: boat-deck, width: 0.6}
+  # foredeck
+  - {id: windlass, type: winch, host: deck, position: [0, 0, 3.8], width: 1.3, radius: 0.36}
+  - {id: anchors, type: bow-anchor, position: [0, 2.9, 2.5], size: 0.55}
+  - {id: fore-bollards, type: bollards, host: deck, both: true, position: [1.6, 0, 4.4]}
+  - {id: bow-post, type: bollards, host: deck, position: [0, 0, 2.2], size: 1.3}
+  - {id: fore-rope, type: coil, host: deck, position: [-1.1, 0.05, 5.3], radius: 0.45, turns: 6, thick: 0.05}
+  # towing deck
+  - {id: towing-winch, type: winch, host: deck, position: [0, 0, 15.3], width: 2, radius: 0.7, paint: [0.2, 0.24, 0.26]}
+  - {id: tow-bow, type: gantry, host: deck, position: [0, 0, 18], half: 2.9, height: 1.9, width: 0.2}
+  - {id: towline, type: wire, host: deck, position: [0, 1.15, 15.9], to: [0, 0.35, 6.9], radius: 0.03}
+  - {id: aft-bollards, type: bollards, host: deck, both: true, position: [3.1, 0, 19.5], size: 1.2}
+  - {id: hawser, type: coil, host: deck, position: [-1.9, 0.05, 20.4], radius: 0.62, turns: 7, thick: 0.06, colour: [0.72, 0.62, 0.3]}
+  - {id: spare-rope, type: coil, host: deck, position: [1.7, 0.05, 21], radius: 0.5, turns: 5, thick: 0.05, colour: [0.2, 0.38, 0.4]}
+  - {id: aft-hatch, type: hatch, host: deck, position: [1.6, 0, 18.9], size: [0.9, 0.5, 0.9], battens: 0}
+  - {id: deck-locker, type: locker, host: deck, position: [-2.5, 0, 16.6], size: [0.6, 0.9, 1.4]}
+  - {id: stern-light, type: nav-light, kind: stern, host: boat-deck, position: [0, 1, 14], size: 1}
+  # frozen spray, heaviest at the bow and to starboard
+  - {id: bow-ice, type: rail-ice, side: starboard, chance: bow, start: 0, end: 11, drop: 0.6, thick: 0.09, strength: 0.9, icicles: 0.4, lid: hull}
+  - {id: bow-ice-port, type: rail-ice, side: port, chance: bowp, start: 0, end: 8, drop: 0.55, thick: 0.08, strength: 0.7, icicles: 0.3, lid: hull}
+  - {id: windlass-ice, type: frozen-spray, host: deck, position: [0, 0, 3.8], size: [1.9, 0.3, 1]}
+  - {id: front-ice, type: frozen-spray, host: deck, both: true, position: [1.5, 0, 5.9], size: [1.5, 0.22, 0.9]}
+  - {id: deck-snow, type: snow-patch, host: deck, position: [-2.2, 0, 18.6], size: [1.8, 0.14, 2.2]}
+  - {id: roof-snow, type: snow-patch, host: roof, position: [-0.7, 0, 8.9], size: [1.8, 0.12, 2]}
+variations:
+  red:
+    title: Harbour tug, red hull
+    parameters: {name: {text: TUGTO}}
+    materials: {hull: ship-red, trim: ship-white, house: ship-white, gear: ship-orange}
+provenance:
+  source: original-design
+  notes: [Proportions of harbour tugs of the nineteen-eighties in general; no single ship was measured.]

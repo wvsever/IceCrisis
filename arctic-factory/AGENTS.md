@@ -12,7 +12,7 @@ Follow the [CPU-first improvement programme](docs/cpu-cloud-improvement.md). All
 
 ## Declarative structures
 
-Follow the [structure definition specification](docs/structure-definitions.md) and [implementation programme](docs/structure-definitions-programme.md). Keep Python algorithms and the existing Kit/family infrastructure; move design-specific data into validated YAML incrementally. Preserve stable IDs, exact reconstructions and deterministic variants. The orchestrator chooses agent allocation. Reserved directories are not implemented capabilities; legacy generators remain operational during migration.
+Follow the [structure definition specification](docs/structure-definitions.md) and [implementation programme](docs/structure-definitions-programme.md). Keep Python algorithms and the existing Kit/family infrastructure; move design-specific data into validated YAML incrementally. Preserve stable IDs, exact reconstructions and deterministic variants. The orchestrator chooses agent allocation. New structures and variations start from a definition; code only for geometry that no generator can draw. Legacy generators remain operational during migration.
 
 ## Scope and coordination
 
