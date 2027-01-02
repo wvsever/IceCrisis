@@ -2,6 +2,18 @@
 
 The orchestrator determines workstreams, dependencies, agent count, sequencing and allocation. This is a scope and completion checklist, not a fixed staffing plan.
 
+## State on 2 January 2027
+
+| Work | State |
+| --- | --- |
+| Reading, schema, checks, inheritance, styles, variants, collections, components, finishes | Works |
+| Cache by content, provenance, scene layouts, preview of a collection | Works |
+| All families of `items.json` as generators (`family-NAME`) | Works; `items.json` still makes its items |
+| AF-STATION-002, modules of a research station | Made from YAML alone |
+| Aguilonius headquarters; Norwegian and Greenlandic houses | In progress, each in its own pull request |
+| Bridges and harbour quays | Done: the concrete quay and the low sea bridges are definitions with the same mesh, and AF-HARBOUR-001 has 19 new designs |
+| Offices, industrial structures, ships, environmental objects | Not started, except through `family-NAME` |
+
 ## Work
 
 1. Inventory current Kit, Part, family/item registry, structure generators, material catalogue, build/cache, scene layout and tests. Agree the smallest compatible schema and extension points; avoid parallel implementations.

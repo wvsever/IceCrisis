@@ -14,6 +14,7 @@ import re
 from functools import lru_cache, partial
 from pathlib import Path
 from . import camp, course, icework, plants, roads, rocks, ruins, station  # noqa: F401  they register their families
+from .design import Defined
 from .families import FAMILIES, USES, check
 from .kit import Part
 
@@ -28,6 +29,9 @@ def expand(table):
         made = result[asset] = []
         for name, entry in entries.items():
             entry = dict(entry); where = f"{asset}/{name}"
+            if entry == {"defined": True}:                      # a YAML definition makes it, and it keeps its place in the order
+                taken.add(name); made.append((Defined(name), None, {}))
+                continue
             try:
                 f, title = FAMILIES[entry.pop("family")], entry.pop("title")
             except KeyError as missing:
@@ -54,12 +58,18 @@ def expand(table):
 
 
 @lru_cache(1)
-def all_items():
+def _expanded():
     return expand(json.loads(FILE.read_text(encoding="utf-8")))
 
 
+@lru_cache(1)
+def all_items():
+    return {asset: [item for item in made if item[1]] for asset, made in _expanded().items()}
+
+
 def parts(asset):
-    return tuple(part for part, _, _ in all_items()[asset])
+    """With a Defined where a YAML definition makes the part; assets.parts_of fills those in."""
+    return tuple(part for part, _, _ in _expanded()[asset])
 
 
 def main(argv=None):
