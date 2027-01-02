@@ -1,10 +1,12 @@
 /** What paws leave on ice: prints that stay with their floe and fill in slowly, and the shade under a paw or a body. For the eye only. */
-import { BufferAttribute, CustomBlending, DataTexture, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, MathUtils, Mesh, OneFactor, OneMinusSrcAlphaFactor, RGBAFormat, SrcAlphaFactor, Vector3, ZeroFactor } from 'three';
+import { BufferAttribute, CustomBlending, DataTexture, DstColorFactor, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, MathUtils, Mesh, OneFactor, RGBAFormat, SrcColorFactor, Vector3, ZeroFactor } from 'three';
 import { attribute, cameraProjectionMatrix, cameraViewMatrix, Fn, length, max, mix, positionGeometry, smoothstep, texture, uniform, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshBasicNodeMaterial, type Node } from 'three/webgpu';
 
 type F = Node<'float'>; type V2 = Node<'vec2'>; type V4 = Node<'vec4'>;
 const { clamp } = MathUtils;
+/** Half the width of the picture of a paw, where 1 is the edge of the hollow: there has to be room for the rim. */
+const ROOM = 1.35;
 /** A paw pressed into snow, seen from above, toes up. R: how deep. G and B: its slopes across and along. */
 function pawTexture(size = 128): DataTexture {
   const pads: readonly (readonly [number, number, number, number, number])[] = [[0, -0.14, 0.66, 0.5, 0.9], [-0.52, 0.24, 0.22, 0.27, 0.6], [-0.27, 0.42, 0.21, 0.31, 0.72], [0, 0.48, 0.2, 0.32, 0.76], [0.27, 0.42, 0.21, 0.31, 0.72], [0.52, 0.24, 0.22, 0.27, 0.6]];
@@ -12,10 +14,12 @@ function pawTexture(size = 128): DataTexture {
     // The snow gives way softly and unevenly around the paw, and further under its pads.
     const a = Math.atan2(v, u), r = Math.hypot(u / 0.86, (v - 0.04) / 0.94) * (1 + 0.05 * Math.sin(a * 3 + 1) + 0.035 * Math.sin(a * 7)), sunk = clamp(1.05 - r, 0, 1); let d = 0.42 * sunk ** 0.8 * clamp((1.05 - r) / 0.3, 0, 1);
     for (const [x, y, a, b, deep] of pads) { const k = clamp(1.25 - Math.hypot((u - x) / a, (v - y) / b), 0, 1); d = Math.max(d, d * 0.5 + 0.8 * deep * Math.min(1, k * k * (3 - 2 * k) * 1.25)); }
-    return -d;
+    // What had to make room stands up around it as a low, crumbly rim.
+    const rim = (r - 1.1) / 0.11;
+    return 0.2 * Math.exp(-rim * rim) * (0.75 + 0.25 * Math.sin(a * 5 + 2) * Math.sin(a * 11)) - d;
   };
-  const data = new Uint8Array(size * size * 4), byte = (v: number) => Math.round(clamp(v * 0.5 + 0.5, 0, 1) * 255), e = 1 / size;
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) { const u = ((i + 0.5) / size) * 2.2 - 1.1, v = ((j + 0.5) / size) * 2.2 - 1.1; data.set([byte(-height(u, v)), byte((height(u + e, v) - height(u - e, v)) / e / 14), byte((height(u, v + e) - height(u, v - e)) / e / 14), 255], (j * size + i) * 4); }
+  const data = new Uint8Array(size * size * 4), byte = (v: number) => Math.round(clamp(v * 0.5 + 0.5, 0, 1) * 255), e = ROOM / 1.1 / size;
+  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) { const u = (((i + 0.5) / size) * 2 - 1) * ROOM, v = (((j + 0.5) / size) * 2 - 1) * ROOM; data.set([byte(-height(u, v)), byte((height(u + e, v) - height(u - e, v)) / e / 14), byte((height(u, v + e) - height(u, v - e)) / e / 14), 255], (j * size + i) * 4); }
   const t = new DataTexture(data, size, size, RGBAFormat); t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
 
@@ -32,8 +36,9 @@ class Decals {
 }
 /** Place: x, y, z and turn. Look: half width, half length, strength, kind. Edge: way out over the nearest edge of the ice, and how far it is. */
 function decalMaterial(sun: Vector3, dull: F): MeshBasicNodeMaterial {
-  // Mixed in with the solid things: after the ice and before the bears.
-  const m = new MeshBasicNodeMaterial({ name: 'footprints', depthWrite: false, blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor }), place = attribute('place', 'vec4') as unknown as V4, look = attribute('look', 'vec4') as unknown as V4, edge = attribute('edge', 'vec4') as unknown as V4, paw = pawTexture();
+  // Mixed in with the solid things: after the ice and before the bears. It makes the snow that is there darker or lighter, twice the product of both, so a print
+  // suits every light: a colour of its own would vanish in the shade of a bear and glow at night.
+  const m = new MeshBasicNodeMaterial({ name: 'footprints', depthWrite: false, fog: false, blending: CustomBlending, blendSrc: DstColorFactor, blendDst: SrcColorFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor }), place = attribute('place', 'vec4') as unknown as V4, look = attribute('look', 'vec4') as unknown as V4, edge = attribute('edge', 'vec4') as unknown as V4, paw = pawTexture();
   const s = place.w.sin(), c = place.w.cos(), q = positionGeometry.xz.mul(look.xy), off = vec2(q.x.mul(c).add(q.y.mul(s)), q.y.mul(c).sub(q.x.mul(s)));
   // Pulled a little towards the eye in depth only, as the drifts of the snow are not flat.
   m.vertexNode = Fn(() => {
@@ -44,10 +49,11 @@ function decalMaterial(sun: Vector3, dull: F): MeshBasicNodeMaterial {
   m.colorNode = Fn(() => {
     const t = texture(paw, p.mul(0.5).add(0.5)).mul(2).sub(1).toVar(), hole = t.x.max(0), slope = t.yz.dot(side).mul(dull.mul(0.75).oneMinus());
     // The wall towards the sun lies in shade, the one across from it is lit. Hollows get blue light from the sky.
-    const lit = slope.max(0).mul(0.55), shade = hole.mul(0.66).add(slope.negate().max(0).mul(0.8)), all = lit.add(shade);
+    const shade = hole.mul(0.6).add(slope.negate().max(0).mul(1.3)).clamp(0, 1), lit = slope.max(0).mul(0.9);
     const r = length(p), cloud = smoothstep(1, 0, r).pow(1.1);
-    const dark = mix(vec3(0.17, 0.27, 0.41), vec3(0.1, 0.165, 0.27), kind), color = mix(mix(dark, vec3(1.05, 0.98, 0.9), lit.div(all.max(0.01))), dark, kind);
-    return vec4(color, mix(all.clamp(0, 0.85), cloud, kind).mul(strength).mul(smoothstep(0, 0.12, inside)));
+    const much = strength.mul(smoothstep(0, 0.12, inside)), left = mix(vec3(1), mix(vec3(0.3, 0.5, 0.68), vec3(0.16, 0.26, 0.38), kind), mix(shade, cloud, kind).mul(much)).mul(lit.mul(much).mul(kind.oneMinus()).add(1));
+    // The snow that is there has gone through the curve of the screen.
+    return vec4(left.pow(1 / 2.2).mul(0.5).clamp(0, 1), 1);
   })();
   return m;
 }
@@ -75,7 +81,7 @@ export class Prints {
     for (const p of this.prints) {
       const f = spots.get(p.floe)!, x = f.x + p.x * f.scale, z = f.z + p.z * f.scale; if ((x - eye.x) ** 2 + (z - eye.z) ** 2 > PRINTS_NEAR * PRINTS_NEAR) continue;
       // Wind fills them in slowly.
-      const age = now - p.born; place.set([x, p.y + f.lift + 0.012, z, p.yaw], n * 4); look.set([p.wide * 1.1, p.long * 1.1, p.deep * clamp(age * 8, 0, 1) * (1 - (age / last) ** 2), 0], n * 4); edge.set([p.nx, p.nz, p.d * f.scale, 0], n * 4); n++;
+      const age = now - p.born; place.set([x, p.y + f.lift + 0.012, z, p.yaw], n * 4); look.set([p.wide * ROOM, p.long * ROOM, p.deep * clamp(age * 8, 0, 1) * (1 - (age / last) ** 2), 0], n * 4); edge.set([p.nx, p.nz, p.d * f.scale, 0], n * 4); n++;
     }
     for (const s of this.shades) { place.set(s.slice(0, 4), n * 4); look.set(s.slice(4, 8), n * 4); edge.set(s.slice(8), n * 4); n++; }
     this.shades.length = 0; this.marks.sent(n);
