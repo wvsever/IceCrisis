@@ -1,0 +1,16 @@
+# A row of four fishing cabins for one quay.
+schemaVersion: 1
+id: norwegian-rorbuer
+title: Fishing cabin
+extends: norwegian-rorbu
+variants:
+  count: 4
+  seed: 2027
+  fields:
+    parameters.width: {min: 5, max: 6.2, step: 0.2}
+    parameters.depth: {min: 7.2, max: 10, step: 0.2}
+    parameters.roof.pitch: {min: 38, max: 46, step: 1}
+    parameters.wear: {min: 0.25, max: 0.5, step: 0.01}
+    materials.facade: {choices: [falu-red, oxide-red, barn-red, ochre, house-white], weights: [2, 1, 1, 1, 1]}
+    materials.roof: {choices: [black-felt, grey-felt]}
+    components.quay.depth: {min: 2.4, max: 3.4, step: 0.1}

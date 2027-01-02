@@ -1,0 +1,44 @@
+# Fishing cabin on piles with its gable and a quay deck to the sea. Like norway-rorbu, but with places that follow its size.
+schemaVersion: 1
+id: norwegian-rorbu
+title: Norwegian fishing cabin
+generator: house
+part: {asset: AF-HOUSE-002}
+parameters:
+  ridge: front-back
+  width: 5.4
+  depth: 8
+  floors: 1
+  floorHeight: 2.6
+  foundation: 1.5
+  foundationType: open
+  wear: 0.32
+  wind: [-1, -0.4]
+  roof: {pitch: 42, verge: 0.36}
+materials:
+  facade: falu-red
+  trim: aged-white
+  roof: black-felt
+  door: grey-door
+components:
+  - {id: front-door, type: door, host: main.front, at: -0.8}
+  - {id: sea-window, type: window, host: main.front, at: 0.75, sill: 0.7, width: 1.7, height: 1.35, columns: 3, rows: 3, lit: 0.45, curtain: 0.25}
+  - {id: front-gable-window, type: window, host: main.front, gable: true, width: 0.95, height: 1.15, rows: 3, curtain: 0.5}
+  - {id: back-door, type: door, host: main.back, at: 0.6, planks: true, glazing: 0, colour: pine-door}
+  - {id: back-gable-window, type: window, host: main.back, gable: true, width: 0.9, height: 1.1, rows: 3}
+  - {id: left-windows, type: windows, host: main.left, spacing: 3, sill: 0.85, width: 1, height: 1.2, rows: 3}
+  - {id: right-windows, type: windows, host: main.right, spacing: 3.4, sill: 0.85, width: 1, height: 1.2, rows: 3}
+  - {id: flue, type: flue, host: main, across: 0.75, along: 1.2, below: 1.1, radius: 0.11}
+  - {id: roof-ladder, type: roof-ladder, host: main, slope: 1, along: 1.85}
+  - {id: meter, type: meter, host: main.right, at: -0.95}
+  - {id: coil, type: coil, host: main.left, at: 0.3}
+  - {id: small-coil, type: coil, host: main.left, at: 0.45, radius: 0.16, colour: [0.24, 0.36, 0.4]}
+  - {id: dish, type: dish, host: main.back, at: -0.9}
+  - {id: piles, type: piles, host: main}
+  - {id: quay, type: quay, host: main.front}
+  - {id: lifebuoy, type: lifebuoy, door: front-door, offset: 1}
+  - {id: lamp, type: lamp, door: front-door, offset: 0.68}
+  - {id: shore-stair, type: shore-stair, door: back-door}
+  - {id: drifts, type: drifts, height: 0.55, reach: 1.7}
+provenance:
+  source: original-design
