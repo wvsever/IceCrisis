@@ -926,6 +926,54 @@ class ChosenTest(unittest.TestCase):
                 chosen((HOUSES, PROPS), [wrong])
 
 
+class ShipHydraulicActuatorTest(unittest.TestCase):
+    def test_actuator_detail_preserves_attachment_centres_and_bounded_envelope(self):
+        from af_producer.structures.ships import hydraulic_actuator
+        from af_producer.structures.ships_hull import ALU, STEEL, RUBBER
+        for height, reach, angle, r in ((6.6, 13., 8., .62), (7.6, 9., 8., .62), (4.6, 12., 9., .75)):
+            a = np.array((0, height + .35, -r * 1.2))
+            root = np.array((0, height + 1.2, -r * .6))
+            theta = np.radians(angle)
+            d = np.array((0, np.sin(theta), -np.cos(theta)))
+            n = np.array((0, np.cos(theta), np.sin(theta)))
+            b = root + d * reach * .32 - n * .4 * r / .55
+            radius = .11 * r / .55
+            axis = (b - a) / np.linalg.norm(b - a)
+            counts = []
+            for detail in (0, 1, 2):
+                k = Kit(3, detail, "actuator")
+                hydraulic_actuator(k, a, b, radius)
+                p = np.concatenate([c[0] for c in k.chunks])
+                self.assertTrue(np.isfinite(p).all())
+                distance = (p - a) @ axis
+                radial = np.linalg.norm(p - a - distance[:, None] * axis, axis=1)
+                self.assertLessEqual(radial.max(), 1.3 * radius + 1e-5)
+                self.assertGreaterEqual(distance.min(), -radius - 1e-5)
+                self.assertLessEqual(distance.max(), np.linalg.norm(b - a) + radius + 1e-5)
+                self.assertLessEqual(distance.min(), 1e-5)
+                self.assertGreaterEqual(distance.max(), np.linalg.norm(b - a) - 1e-5)
+                counts.append(sum(len(c[6]) for c in k.chunks))
+                if detail == 0:
+                    part = Part("actuator", "Actuator", "land", lambda kit: hydraulic_actuator(kit, a, b, radius))
+                    mesh = k.mesh(part, (4, 20000))
+                    self.assertTrue({INDEX[ALU], INDEX[STEEL], INDEX[RUBBER]} <= set(mesh.colors[:, 3]))
+            self.assertGreater(counts[0], counts[1])
+            self.assertGreater(counts[1], counts[2])
+            self.assertLess(counts[0], 1500)
+
+    def test_actuator_mesh_is_deterministic_and_invalid_span_is_rejected(self):
+        from af_producer.structures.ships import hydraulic_actuator
+        a, b = Kit(3, 0, "actuator"), Kit(3, 0, "actuator")
+        for k in (a, b):
+            hydraulic_actuator(k, (0, 0, 0), (0, 1, -3), .12)
+        self.assertEqual(len(a.chunks), len(b.chunks))
+        for x, y in zip(a.chunks, b.chunks):
+            np.testing.assert_array_equal(x[0], y[0])
+            np.testing.assert_array_equal(x[6], y[6])
+        with self.assertRaises(ValueError):
+            hydraulic_actuator(a, (0, 0, 0), (0, 0, 0), .12)
+
+
 class ShipCorrosionRunoffTest(unittest.TestCase):
     def test_runoff_profiles_are_deterministic_bounded_and_fade(self):
         from af_producer.structures.ships_details import corrosion_runoff, runoff_colours
