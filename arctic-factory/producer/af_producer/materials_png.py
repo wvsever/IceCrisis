@@ -27,10 +27,14 @@ def encode_png(pixels: np.ndarray, srgb: bool = False, level: int = 6) -> bytes:
     height, width = pixels.shape[:2]
     if height < 1 or width < 1:
         raise ValueError("empty image")
-    rows = np.frombuffer(raw.tobytes(), np.uint8).reshape(height, -1)
+    rows = np.ascontiguousarray(raw).view(np.uint8).reshape(height, -1)
     # Bound filter scratch memory independently of image height. Preserve the
     # previous row across blocks so the chosen filters and PNG bytes do not change.
-    out = np.empty((height, rows.shape[1] + 1), np.uint8)
+    # Stored (level 0) DEFLATE block boundaries depend on input chunking.
+    # Retain the one-shot path there to preserve the original byte contract.
+    compressor = zlib.compressobj(level) if level != 0 else None
+    chunks = []
+    out = np.empty((height, rows.shape[1] + 1), np.uint8) if compressor is None else None
     for start in range(0, height, 64):
         end = min(start + 64, height)
         block = rows[start:end]
@@ -44,12 +48,21 @@ def encode_png(pixels: np.ndarray, srgb: bool = False, level: int = 6) -> bytes:
         cost_up = np.abs(up.view(np.int8).astype(np.int16)).sum(1)
         cost_sub = np.abs(sub.view(np.int8).astype(np.int16)).sum(1)
         use_sub = cost_sub <= cost_up
-        out[start:end, 0] = np.where(use_sub, 1, 2)
-        out[start:end, 1:] = np.where(use_sub[:, None], sub, up)
+        filtered = (out[start:end] if compressor is None
+                    else np.empty((end - start, rows.shape[1] + 1), np.uint8))
+        filtered[:, 0] = np.where(use_sub, 1, 2)
+        filtered[:, 1:] = np.where(use_sub[:, None], sub, up)
+        if compressor is not None:
+            chunks.append(compressor.compress(filtered))
+    if compressor is None:
+        compressed = zlib.compress(out, level)
+    else:
+        chunks.append(compressor.flush())
+        compressed = b"".join(chunks)
     data = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, depth, colour, 0, 0, 0))
     if srgb:
         data += _chunk(b"sRGB", b"\0")
-    return data + _chunk(b"IDAT", zlib.compress(out, level)) + _chunk(b"IEND", b"")
+    return data + _chunk(b"IDAT", compressed) + _chunk(b"IEND", b"")
 
 
 def decode_png(data: bytes) -> np.ndarray:

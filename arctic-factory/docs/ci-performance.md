@@ -24,3 +24,17 @@ An isolated local CPU microbenchmark of the old and new filter/compression algor
 Historical REF [run 53037620965](https://github.com/wvsever/IceCrisis/actions/runs/53037620965) logged full landscape build 160.54 s, peak reported RSS 3564.4 MiB, package 124.7 MB; the capture ZIP was 2,759,437 bytes. This run predates subsequent package caching changes and is not a matched baseline for the encoder change. Do not extrapolate its timing to all assets or physical GPU performance.
 
 Remaining evidence: matched original screenshots and current full-profile cold/warm runs for office, fjord, vegetation, fixed ships and industrial structures; actual Claude Cloud memory/time; separate Cycles CPU and software WebGPU timings; shader initialization, texture memory, artifact transfer and total runner minutes. Reuse AFR-10 capture infrastructure and existing producer timers. Compare exact inputs, resolution, camera, lighting, backend and artifact hashes; do not lower photographic quality. No independent visual acceptance is claimed by this change.
+
+
+### AFR-11 follow-up: streaming texture compression
+
+Against the merged row-block implementation, feed filtered blocks directly to a single zlib compressor without intermediate flushes, and use a contiguous byte view rather than copying the whole input with tobytes(). Noncontiguous input is normalized by NumPy. Keep one-shot compression for level 0, because stored DEFLATE block boundaries can otherwise change. Preserve the PNG chunk format, filter choices and decoded pixels. Compressed output still requires memory proportional to its size.
+
+Local isolated CPU algorithm benchmark (4096 × 4096 RGB, zlib level 6, median of three fresh processes per variant):
+
+| Input | Previous seconds | Streaming seconds | Previous peak RSS MiB | Streaming peak RSS MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Repeated horizontal byte ramp | 0.5968 | 0.4507 | 241.66 | 148.43 |
+| Random bytes, NumPy seed 42 | 1.6354 | 1.8336 | 335.23 | 242.20 |
+
+Compressed streams matched SHA-256 on all repetitions for each input: ramp `a04525887d53ecd3b1cdf03e4abae1b645c15345e07d034017b60c735abeb355`, random `d06280da38516233764d9292a7cb18fbd518754bf750924c2a88e18fe4915d62`. These stress fixtures measure filtering and compression, not the complete PNG wrapper, actual Factory materials, or photographic output. The random input costs about 12% more wall time; the change prioritizes bounded memory for concurrent CPU production. Regression coverage compares full PNG bytes at levels -1 through 9 with multiple DEFLATE blocks, alongside earlier strided input and row-boundary tests. Full-scene measurements and original matched screenshots remain outstanding.
