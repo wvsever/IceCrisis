@@ -97,6 +97,8 @@ Preserve the traditional narrow gravel road, dry-stone features, irregular stone
 
 Reconstruct the road cut, compacted snow banks, irregular plough faces, meltwater, patches of ice and alpine skyline. Avoid a uniformly frozen road in a summer variant. Snow banks and collision boundaries must agree.
 
+**State (2 January 2027):** the stage `sognefjellet` follows the real Fv55, one to one, from west of Prestesteinsvatnet to just past Sognefjellshytta: 6.7 km, from 1370 to 1420 m over the sea, at most 12% steep. Centreline, heights, land, skyline and the lodge come from Kartverket's height models through [`survey_sognefjellet.py`](../../../arctic-factory/sources/survey_sognefjellet.py). Compared by eye with BLR-NO-P15 and with the pictures of BLR-NO-G05, above all one of May 2016 from nearly the same place as P15 (looked at only, none kept): walls, road, land and peaks. P16 and P17 were not opened. Where the walls stand and how high they are is invented; what else is not real is listed in the [README of the game](../README.md#the-stages). Aurlandsfjellet is not built.
+
 ### 07 — Geiranger
 
 - BLR-NO-P18 [Geirangerfjorden panorama from Ørnevegen](https://commons.wikimedia.org/wiki/File:Geirangerfjorden_panorama.jpg) — fjord shape, Geiranger settlement and Seven Sisters; verify author/licence.

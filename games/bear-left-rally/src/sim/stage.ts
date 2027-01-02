@@ -12,6 +12,7 @@ import { COURSES, LAND, type Course, type Hills, type CourseId } from './courses
 import { sceneryOf } from './scenery.ts';
 import { solidOf, type Solid } from './solid.ts';
 import { dugOf, HOOD, KERB, kerbOf } from './vallavik.ts';
+import { wallsOf, type Walls } from './snow-walls.ts';
 import { bareOf, type Blowing } from './wind.ts';
 
 export { LAND };
@@ -23,6 +24,7 @@ export const LANE = 3.6, EDGE = 5;
 /** Metres from the middle of a bridge to its railings, to the edge of what a wheel can stand on, and from which a car has left it. */ export const RAIL = 3.6, DECK = 3.9, OFF = 6;
 /** The same for a bridge that hangs on cables: a wider road, and behind its left railing a path, so the middle of the bridge lies to the left of that of the road. `outer`: the railings at the edges of the deck. */ export const HUNG = { rail: 4.6, deck: [-10.4, 7.4], off: 11.5, outer: [-10.1, 7.1], middle: -1.5 } as const;
 /** Half the width of the asphalt, where there is some. */ export const TAR = 4.2;
+/** Asphalt on which melt water stands. */ export const WET: Surface = { grip: 0.83, peak: 0.1, sliding: 0.8, drag: 0.014, plough: 0.0006 };
 /** Height of the sea ice over the water. */ const SHEET = 0.45;
 /** The way the wind blows, down the fjord, and its speed. */
 export const WIND = { x: 0.28, z: 0.96, speed: 4.2 } as const;
@@ -40,6 +42,8 @@ export interface Stage {
   /** Open water lies around the land, with its surface at 0. */ readonly sea: boolean; /** The bridges hang on cables. */ readonly hung: boolean; /** Metres from the middle of a bridge: as RAIL, DECK and OFF, or as HUNG. */ readonly across: { readonly rail: number; readonly deck: readonly [left: number, right: number]; readonly off: number };
   /** Wind that pushes the car, or null. */ readonly wind: Blowing | null;
   /** Arches and low walls of stone. */ readonly stone: boolean;
+  /** The walls of snow between which the road lies, or null. */ readonly walls: Walls | null;
+  /** Where the snow has gone from the land, 0 to 1, or null. */ readonly heath: ((x: number, z: number) => number) | null;
   /** What stands beside the road. */ readonly solid: Solid;
   /** Metres from the road from which a car is put back: LOST, and OFF beside a bridge, so nobody gets under one. */ lost(s: number): number;
   /** What a wheel stands on. */ surface(x: number, z: number): Surface;
@@ -73,6 +77,9 @@ function make(id: CourseId): Stage {
     const ridge = 1 - Math.abs(rolling(across * 0.011 + 7, along * 0.006, 41) * 2 - 1), open = smooth(EDGE + 3, EDGE + 30, far), ship = hills ? 1 : smooth(SHIP.clear - 12, SHIP.clear + 20, Math.hypot(x - SHIP.x, (z - SHIP.z))), rim = smooth(4, 46, Math.min(x - land.x, land.x + land.w - x, z - land.z, land.z + land.h - z));
     const high = hills?.height(x, z) ?? 0; return (hills?.ocean || hills?.around ? 0 : SHEET) + calm * ((rolling(across * 0.045, along * 0.016, 42) * 1.5 + rolling(across * 0.16, along * 0.05, 43) * 0.45) * (0.45 + 0.55 * open) + smooth(0.8, 0.97, ridge) * course.ridges * open * rolling(x * 0.07, z * 0.07, 44)) * (0.2 + 0.8 * ship) * rim + high - (hills?.ocean?.(x, z) ?? 0);
   };
+  const start = 20, finish = length - 70, clock = finish - start;
+  // No wall at the gates and before the lodge.
+  const walls = course.cut ? wallsOf(road, hills!.height, level, (s, way) => { const p = road.pointAt(s, way * 20); return Math.min(smooth(14, 40, s - start), smooth(40, 62, finish - s), ...[1, 2].map((k) => smooth(8, 22, Math.abs(start + (clock * k) / 3 - s))), ...(hills!.lodge ?? []).map((h) => smooth(34, 52, Math.hypot(h.x - p.x, h.z - p.z)))); }) : null;
   /** Whether a place may lie within forty metres of the road, looked up in squares: where it does not, the land is as it was, and nobody need look for the nearest place of the road. */
   const SQUARE = 20, squares = new Set<number>(), beside = (x: number, z: number) => squares.has(Math.floor(x / SQUARE) * 65536 + Math.floor(z / SQUARE)); for (const p of road.line) for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) squares.add((Math.floor(p.x / SQUARE) + i) * 65536 + Math.floor(p.z / SQUARE) + j);
   /** Rows of guard stones, those of the register first. */
@@ -91,7 +98,11 @@ function make(id: CourseId): Stage {
     if (far > EDGE + 26) return wild;
     // Bends lean inwards a little. The sides are loose, and the plough has thrown up a wall.
     const deck = onBridge(s), blend = real ? 7 : 24 - 17 * smooth(70, 15, near), turned = road.bend(s) * (1 - smooth(-20, -4, deck)) * (tar && !real ? smooth(0, 30, near) : 1), own = level(s) - Math.max(-0.05, Math.min(0.05, turned * 1.6)) * Math.max(-7, Math.min(7, side)), rough = gravel ? (rolling(x * 0.62, z * 0.62, 45) - 0.5) * (0.05 + 0.1 * smooth(half - 0.3, edge, far)) : (rolling(x * 0.45, z * 0.45, 45) - 0.5) * (tar ? 0.15 * smooth(TAR, TAR + 1, far) : 0.03 + 0.12 * smooth(LANE - 0.6, LANE + 1, far));
-    const wall = gravel ? 0 : smooth(EDGE - 1, EDGE + 1.4, far) * (0.95 + (rolling(s * 0.1, way * 9, 46) - 0.4) * 0.9) * (1 - smooth(EDGE + 2, EDGE + 7, far)) * smooth(0, 24, s) * (1 - smooth(length - 20, length, s)) * (1 - smooth(-45, -28, deck)) * smooth(2, 16, near) * (stone ? 0.12 : 1);
+    const wall = gravel ? 0 : smooth(EDGE - 1, EDGE + 1.4, far) * (0.95 + (rolling(s * 0.1, way * 9, 46) - 0.4) * 0.9) * (1 - smooth(EDGE + 2, EDGE + 7, far)) * smooth(0, 24, s) * (1 - smooth(length - 20, length, s)) * (1 - smooth(-45, -28, deck)) * smooth(2, 16, near) * (stone ? 0.12 : walls ? 0.3 : 1);
+    if (walls) {
+      // The step itself is drawn and hit as a wall; behind its edge the land lies as high as the wall, and comes down to what was measured.
+      const h = walls.high(s, way), face = walls.face(s, way), away = smooth(face + 4, face + 13 + 4 * h, far), base = own + rough + wall, high = base + (h - 0.08) * smooth(face + 2, face + 3.6, far); return h > 0 ? high + (wild - high) * away : base + (wild - base) * smooth(EDGE + 1.5, EDGE + 14, far);
+    }
     // Under a bridge the road ends just below the deck, and the real land goes on.
     return own + rough - 0.5 * smooth(1.2, 2.8, deck) + wall + (wild - own) * Math.max(stone ? smooth(EDGE + 0.5, EDGE + 4.2, far) : /* Under guard stones the road stands on a wall of stones without mortar, and the land begins at its foot. */ gravel ? (wild < own && guarded(s, way) ? smooth(edge + 0.7, edge + 2.6, far) : smooth(edge, edge + 6.5, far)) : smooth(EDGE + 1.5, EDGE + blend, far), smooth(1.2, 6, deck));
   });
@@ -101,20 +112,20 @@ function make(id: CourseId): Stage {
       // On the face of a kerb a wheel stands on a slope.
       const steep = own > 0 && own < KERB.high * 0.999 ? [(up(x + 0.02, z) - up(x - 0.02, z)) * 25, (up(x, z + 0.02) - up(x, z - 0.02)) * 25] as const : [0, 0] as const; return { y: level(s) + own, dx: rise * tx + steep[0], dz: rise * tz + steep[1] }; },
   };
+  /** No heath in a bank of snow that the plough has left. */ const heath = walls && hills?.heath ? (x: number, z: number) => { const open = hills.heath!(x, z); if (!open || !beside(x, z)) return open; const { s, side, far } = road.locate(x, z); return open * (walls.high(s, side) > 0 ? smooth(11, 20, far) : 1); } : null;
   const surface = (x: number, z: number) => {
     const { s, side, far } = road.locate(x, z); if (tunnel && toTunnel(s) < 0 && tunnel.dug(x, z) < 1) return ASPHALT;
     if (gravel) { const on = between(between(FIRM, STONES, looseAt(s, side < 0 ? -far : far, road.bend(s))), HEATH, smooth(half - 0.1, half + 0.6, far)), old = far > half ? hills!.thawed?.(x, z) ?? 0 : 0; return between(on, OLD_SNOW, old * smooth(edge, edge + 0.8, far)); }
-    if (tar?.hung && onBridge(s) > 0 && side > HUNG.deck[0] && side < HUNG.deck[1]) return ASPHALT; const on = between(between(tar ? ASPHALT : PACKED, LOOSE, tar ? smooth(TAR - 0.2, TAR + 0.2, far) : smooth(LANE - 0.7, LANE + 0.5, far)), DEEP, smooth(EDGE - 0.4, EDGE + 1.2, far)); return between(on, ICE, far > EDGE + 12 ? 0 : ice(x, z));
+    if (tar?.hung && onBridge(s) > 0 && side > HUNG.deck[0] && side < HUNG.deck[1]) return ASPHALT; const on = between(between(tar ? ASPHALT : PACKED, LOOSE, tar ? smooth(TAR - 0.2, TAR + 0.2, far) : smooth(LANE - 0.7, LANE + 0.5, far)), DEEP, smooth(EDGE - 0.4, EDGE + 1.2, far)); if (walls) return far < TAR ? between(on, WET, walls.wet(s, side)) : between(on, LOOSE, far > EDGE ? heath!(x, z) : 0); return between(on, ICE, far > EDGE + 12 ? 0 : ice(x, z));
   };
   // How much of the wind reaches the road, every five metres.
   const { wind } = course; let reach: number[] | null = null;
   const blowing: Blowing | null = wind ? { ...wind, bare(s) { reach ??= Array.from({ length: Math.ceil(length / 5) + 2 }, (_, n) => bareOf(wind, road.pointAt(n * 5), level(n * 5), hills?.height ?? (() => 0))); const at = Math.max(0, Math.min(reach.length - 1.001, s / 5)), n = Math.floor(at); return reach[n]! + (reach[n + 1]! - reach[n]!) * (at - n); } } : null;
-  const start = 20, finish = length - 70, clock = finish - start;
   // The notes read the smooth height, or every lump would be a crest.
   // Where one leg lies just above another, a gate goes on along the road until its posts stand clear of both.
   const free = (s: number): number => ([-1, 1].every((way) => { const p = road.pointAt(s, way * (EDGE + 1.6)); return road.locate(p.x, p.z).far > EDGE + 1.3; }) ? s : free(s + 10));
-  const notes = notesOf(road, { height: level, speed: 27 }), splits = inside ? [inside.from - 45, Math.max(inside.to, ...bridges.map(([, b]) => b)) + 45] : [start + clock / 3, start + (clock * 2) / 3].map((s) => (stone ? free(s) : s)), places = { road, ground, notes, edge, ...(gravel ? { guards } : {}), every: course.heaps, stones: !!hills && !hills.lake, start, splits, finish, bridges, rail: across.rail, ...(tar?.hung ? { outer: HUNG.outer } : {}), tunnel, drops: stone ? (s: number, way: number) => { const p = road.pointAt(s, way * 11); return level(s) - hills!.height(p.x, p.z) > 2.2; } : null, ...(hills?.found ? { built: (x: number, z: number, far: number) => hills.found!.houses.some((h) => Math.hypot(h.x - x, h.z - z) < Math.hypot(h.w, h.d) / 2 + 1.5 + far) || hills.found!.racks.some(([a, b]) => Math.hypot(a - x, b - z) < 5 + far) } : {}) };
-  return { id, land, hills, name: course.name, about: course.about, credit: tar?.credit ?? '', medals: [course.medals[0] * 60, course.medals[1] * 60, course.medals[2] * 60], road, ground, bed, bridges, tunnel, over, beside, level, paved: !!tar, gravel: gravel ? (x, z) => { const { s, side, far } = road.locate(x, z); return looseAt(s, side < 0 ? -far : far, road.bend(s)); } : null, half, edge, water: hills?.ocean ? () => 0 : hills?.lakes ? (x, z) => hills.lakes!.at(x, z) : () => -Infinity, sea: !!hills?.ocean, hung: !!tar?.hung, across, stone, lost: (s) => (onBridge(s) > 0 ? across.off : stone ? WALL : LOST), notes, start, splits, finish, ice, surface, wind: blowing, solid: solidOf(places, hills && ((near) => sceneryOf(places, land, hills, near))) };
+  const notes = notesOf(road, { height: level, speed: 27 }), splits = inside ? [inside.from - 45, Math.max(inside.to, ...bridges.map(([, b]) => b)) + 45] : [start + clock / 3, start + (clock * 2) / 3].map((s) => (stone ? free(s) : s)), places = { road, ground, notes, edge, ...(gravel ? { guards } : {}), every: course.heaps, stones: !!hills && !hills.lake, start, splits, finish, bridges, rail: across.rail, ...(tar?.hung ? { outer: HUNG.outer } : {}), tunnel, drops: stone ? (s: number, way: number) => { const p = road.pointAt(s, way * 11); return level(s) - hills!.height(p.x, p.z) > 2.2; } : null, walls, level, ...(walls ? { built: (x: number, z: number, far: number) => { const { s, side } = road.locate(x, z); return [-far - 2, 0, far + 2].some((d) => walls.high(s + d, side) > 0) || (hills!.lodge ?? []).some((h) => Math.hypot(h.x - x, h.z - z) < h.w / 2 + 6 + far); } } : {}), ...(hills?.found ? { built: (x: number, z: number, far: number) => hills.found!.houses.some((h) => Math.hypot(h.x - x, h.z - z) < Math.hypot(h.w, h.d) / 2 + 1.5 + far) || hills.found!.racks.some(([a, b]) => Math.hypot(a - x, b - z) < 5 + far) } : {}) };
+  return { id, land, hills, name: course.name, about: course.about, credit: tar?.credit ?? '', medals: [course.medals[0] * 60, course.medals[1] * 60, course.medals[2] * 60], road, ground, bed, bridges, tunnel, over, beside, level, paved: !!tar, gravel: gravel ? (x, z) => { const { s, side, far } = road.locate(x, z); return looseAt(s, side < 0 ? -far : far, road.bend(s)); } : null, half, edge, water: hills?.ocean ? () => 0 : hills?.lakes ? (x, z) => hills.lakes!.at(x, z) : () => -Infinity, sea: !!hills?.ocean, hung: !!tar?.hung, across, stone, walls, heath, lost: (s) => (onBridge(s) > 0 ? across.off : stone ? WALL : LOST), notes, start, splits, finish, ice, surface, wind: blowing, solid: solidOf(places, hills && ((near) => sceneryOf(places, land, hills, near))) };
 }
 const made = new Map<CourseId, Stage>();
 /** Each is made once, when somebody first asks for it. */
