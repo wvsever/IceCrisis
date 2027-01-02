@@ -553,6 +553,52 @@ class ErrorTest(unittest.TestCase):
         self.assertEqual(farthest(tri[:, 0], tri), float(surface_distance(tri[:, 0], tri).max()))
 
 
+class ShipWinchTest(unittest.TestCase):
+    def test_winding_is_continuous_and_fits_between_flange_faces(self):
+        from af_producer.structures.ships import winch_winding
+        # Small rescue-boat windlass through the largest supply-ship drum.
+        for w, r in ((.4, .14), (.5, .16), (.42, .15), (1.15, .55),
+                     (1.265, .42), (1.65, .42), (2.2, .42), (2.6, .75), (2, .55)):
+            with self.subTest(w=w, r=r):
+                points, cable = winch_winding(w, r)
+                self.assertTrue(np.isfinite(points).all())
+                self.assertTrue(np.array_equal(points, winch_winding(w, r)[0]))
+                self.assertGreater(cable, 0)
+                self.assertLessEqual(len(points), 641)
+                self.assertEqual((len(points) - 1) % 16, 0)
+                self.assertTrue((np.diff(points[:, 0]) > 0).all())
+                self.assertGreaterEqual(points[0, 0] - cable, -w / 2 + .03)
+                self.assertLessEqual(points[-1, 0] + cable, w / 2 - .03)
+                radial = np.linalg.norm(points[:, 1:] - (1.5 * r, 0), axis=1)
+                np.testing.assert_allclose(radial + cable, .72 * r, atol=1e-12)
+                pitch = points[16, 0] - points[0, 0]
+                self.assertGreaterEqual(pitch, 2 * cable - 1e-12)
+                self.assertLessEqual(pitch, 3 * cable + 1e-12)
+
+    def test_winch_mesh_is_deterministic_and_distant_lods_stay_smaller(self):
+        from af_producer.structures.ships import winch
+        levels = []
+        for detail in (0, 1, 2):
+            k = Kit(3, detail, "winch")
+            winch(k, (0, 0, 0), w=2.6, r=.75)
+            p = np.concatenate([c[0] for c in k.chunks])
+            self.assertTrue(np.isfinite(p).all())
+            levels.append(sum(len(c[6]) for c in k.chunks))
+            # All winding is within the original flange radius; the
+            # motor, base and supports define the unchanged overall bounds.
+            self.assertLessEqual(p[:, 1].max(), 2.5 * .75 + 1e-6)
+        self.assertGreater(levels[0], levels[1])
+        self.assertGreater(levels[1], levels[2])
+        self.assertLess(levels[0], 12000)
+        a, b = Kit(3, 0, "winch"), Kit(3, 0, "winch")
+        for k in (a, b):
+            winch(k, (0, 0, 0), w=2.6, r=.75)
+        self.assertEqual(len(a.chunks), len(b.chunks))
+        for x, y in zip(a.chunks, b.chunks):
+            self.assertTrue(np.array_equal(x[0], y[0]))
+            self.assertTrue(np.array_equal(x[6], y[6]))
+
+
 class AssetTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
