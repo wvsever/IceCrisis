@@ -19,6 +19,7 @@ from af_producer.structures.surfaces import INDEX  # noqa: E402
 
 CAMERA_CLEARANCE = 1.0      # metres from any surface
 CAMERA_ABOVE_GROUND = 1.5   # metres above the highest surface under the camera
+FLOATING = (SHIPS, "AF-SHIP-002")
 PLATFORM_DEPTH = -3.0       # highest ground allowed under a platform
 CHANNEL_HALF_WIDTH = 85.0   # metres kept clear on both sides of the centreline when a layout has no floes to say so
 FOOT = 0.1                  # vertices up to this height in a land part's own frame are its feet
@@ -195,7 +196,7 @@ def _aground(item: dict[str, Any], terrain: Surface) -> list[str]:
     inside = (points - m[:3, 3]) @ m[:3, :3]
     points = points[(inside[:, 0] >= low[0]) & (inside[:, 0] <= high[0]) & (inside[:, 2] >= low[2]) & (inside[:, 2] <= high[2])]
     ground = max(ground, points[:, 1].max(initial=-np.inf))
-    if ground > (world[0, 1] if item["assetId"] == SHIPS else PLATFORM_DEPTH):
+    if ground > (world[0, 1] if item["assetId"] in FLOATING else PLATFORM_DEPTH):
         return [f"{item['id']}: the ground under it reaches {ground:.1f} m"]
     return []
 
@@ -294,7 +295,7 @@ def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) 
     on_floor = lambda p: bool(floor) and bool(((p[:, 0] >= x0) & (p[:, 0] <= x1) & (p[:, 2] >= z0) & (p[:, 2] <= z1)).all())
     on_ice = {item["id"] for item in (layout.get("structures") or {}).get("placements", []) if item["y"] == "floe"}
     for item in structures:
-        if item["assetId"] in (SHIPS, PLATFORMS):
+        if item["assetId"] in (*FLOATING, PLATFORMS):
             problems += _aground(item, terrain)
         elif item["assetId"] == RIDGES and SEAICE in surfaces and item["id"] in on_ice:
             problems += _unsupported(item, surfaces[SEAICE], None, sinks=True)
