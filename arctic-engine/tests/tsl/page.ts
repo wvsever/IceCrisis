@@ -77,6 +77,8 @@ const CASES: Case[] = [
   { name: 'airAt', node: (v) => one(airAt(v.x.mul(200).sub(20), 111)), plain: (v) => [P.airAt(v[0] * 200 - 20, 111)] },
   { name: 'airBetween', node: (v) => one(airBetween(v.x.mul(40).sub(4), v.y.mul(90).sub(4), 11)), plain: (v) => [P.airBetween(v[0] * 40 - 4, v[1] * 90 - 4, 11)], off: 2e-3 },
   { name: 'airBetween across sea level', node: (v) => one(airBetween(v.x.mul(-60), v.y.mul(90), 11)), plain: (v) => [P.airBetween(-v[0] * 60, v[1] * 90, 11)], off: 2e-3 },
+  { name: 'airBetween varying scale height', node: (v) => one(airBetween(v.x.mul(-60), v.y.mul(90), v.x.mul(20).add(5))), plain: (v) => [P.airBetween(-v[0] * 60, v[1] * 90, v[0] * 20 + 5)], off: 2e-3 },
+  { name: 'airBetween uniform scale height', node: (v) => one(airBetween(v.x.mul(-60), v.y.mul(90), uniform(11))), plain: (v) => [P.airBetween(-v[0] * 60, v[1] * 90, 11)], off: 2e-3 },
   { name: 'airBetween horizontal', node: (v) => one(airBetween(v.x.mul(40).sub(4), v.x.mul(40).sub(4), 11)), plain: (v) => [P.airAt(v[0] * 40 - 4, 11)] },
   { name: 'rayleighPhase', node: (v) => one(rayleighPhase(v.x.mul(2).sub(1)).mul(4 * Math.PI)), plain: (v) => [P.rayleighPhase(v[0] * 2 - 1) * 4 * Math.PI] },
   { name: 'miePhase', node: (v) => one(miePhase(v.x.mul(2).sub(1), v.y.mul(1.6).sub(0.8)).mul(4 * Math.PI)), plain: (v) => [P.miePhase(v[0] * 2 - 1, v[1] * 1.6 - 0.8) * 4 * Math.PI], off: 3e-4 },
