@@ -145,7 +145,7 @@ function coatMaterial(source: MeshStandardMaterial, part: Part, field: Data3DTex
   m.colorNode = Fn(() => {
     // The level of the pictures follows from the size of a pixel on the bear. Left to the graphics card, their seams would show as dark dots.
     const pixel = fwidth(rest).length().toVar(), detail = pixel.mul(420).max(1).log2(), painted = (lock ? texture(source.map!, uv()) : texture(source.map!, uv()).level(detail) as unknown as V4).rgb.toVar(), fine = smoothstep(0.0012, 0.0055, pixel).oneMinus().toVar(), tufted = smoothstep(0.004, 0.014, pixel).oneMinus().toVar(), p = rest.div(TILE), a = texture3D(field, p).level(float(0)).toVar(), wide = texture3D(field, p.mul(0.31)).level(float(0)).toVar();
-    const long = smoothstep(0.005, 0.018, stand).toVar();
+    const long = smoothstep(0.005, 0.018, stand).toVar(), some = smoothstep(0.002, 0.009, stand).toVar();
     // Dark skin has no hair: nose, lips and pads. Dark dots where the hair is long are only seams of the picture.
     const furred = smoothstep(0.003, 0.009, stand).toVar(), light = smoothstep(0.12, shell ? 0.5 : 0.36, painted.r).max(furred).toVar(), hair = lock ? float(1) : smoothstep(0.0005, 0.003, stand).mul(light).toVar();
     // The model brings the shade between its broad locks. They part more when wet. Short hair has none, or the seams of the picture would show.
@@ -153,7 +153,7 @@ function coatMaterial(source: MeshStandardMaterial, part: Part, field: Data3DTex
     // Hairs that are smaller than a point give way to the tufts that they stand in, and only those, further off, to an even coat. A tuft is long the way the hair lies.
     if (shell) If(tufted.mul(fine.oneMinus()).greaterThan(0), () => {
       const q = p.mul(0.31), step = lie!.mul(TUFT * 0.31 / TILE), beside = (k: number) => texture3D(field, q.add(step.mul(k))).level(float(0)).r;
-      tuft.assign(mix(0.62, wide.r.add(beside(1)).add(beside(-1)).div(3).sub(0.55).mul(1.9).add(0.62).clamp(0.1, 1), tufted.mul(long)));
+      tuft.assign(mix(0.62, wide.r.add(beside(1)).add(beside(-1)).div(3).sub(0.55).mul(1.9).add(0.62).clamp(0.1, 1), tufted.mul(some)));
     });
     const reach = mix(tuft, a.r, fine).toVar();
     seen.tip.assign(h); seen.hair.assign(hair); seen.wet.assign(wet); seen.sky.assign(open.x); seen.ground.assign(open.y); relief.assign(0);
@@ -162,7 +162,7 @@ function coatMaterial(source: MeshStandardMaterial, part: Part, field: Data3DTex
       // Along the outline the longest of many hairs decide how far the coat reaches.
       const edge = (normalViewGeometry as unknown as V3).dot(positionViewDirection).abs().oneMinus().pow(3).mul(0.3), tall = reach.mul(0.75).add(0.3).add(edge).mul(top).toVar();
       alpha.assign(smoothstep(h.sub(0.09), h.add(0.09), tall).mul(hair)); alpha.lessThan(0.06).discard();
-      seen.gap.assign(mix(0.42, 1, smoothstep(0.1, 1, h.div(top.max(0.2)).mul(0.62).add(locks.mul(0.38))).mul(tuft.sub(0.62).mul(long).mul(wet.mul(0.5).add(0.5)).add(1)))); relief.assign(locks.sub(0.6).add(tuft.sub(0.62).mul(0.8)).mul(long));
+      seen.gap.assign(mix(0.42, 1, smoothstep(0.1, 1, h.div(top.max(0.2)).mul(0.62).add(locks.mul(0.38))).mul(tuft.sub(0.62).mul(some).mul(wet.mul(0.5).add(0.5)).add(1)))); relief.assign(locks.sub(0.6).add(tuft.sub(0.62).mul(wet.mul(0.1).add(0.8))).mul(long));
     } else if (lock) {
       const way = uv().y.oneMinus(), c = (texture(source.map!, uv()) as unknown as V4).a; alpha.assign(smoothstep(0.22, 0.6, c).mul(smoothstep(0, 0.12, way))); alpha.lessThan(0.06).discard();
       seen.tip.assign(way); seen.gap.assign(mix(0.5, 1, way.mul(0.7).add(0.3)));
@@ -171,6 +171,8 @@ function coatMaterial(source: MeshStandardMaterial, part: Part, field: Data3DTex
     const pale = max(painted.r, max(painted.g, painted.b)), tone = mix(0.5, a.b, fine).mul(0.5).add(wide.b.mul(0.5)).sub(0.5).mul(0.1).add(1), ivory = mix(vec3(0.74, 0.62, 0.47), vec3(0.8, 0.74, 0.645), seen.tip).mul(tone).mul(mix(vec3(1, 0.95, 0.87), vec3(1), locks));
     const c = mix(painted, mix(painted, ivory, smoothstep(0.3, 0.62, pale).max(furred).mul(furred.mul(0.13).add(0.85))), hair).toVar(), soaked = wet.mul(smoothstep(0.34, 0.02, positionWorld.y).mul(0.5).add(0.5));
     c.mulAssign(mix(vec3(1), mix(vec3(0.33, 0.29, 0.24), vec3(0.66, 0.62, 0.56), locks), soaked));
+    // Water draws the hairs of a tuft together into a point, and the darker, yellower roots show between them.
+    if (shell) c.mulAssign(mix(vec3(1), mix(vec3(0.72, 0.66, 0.56), vec3(1.08, 1.07, 1.05), smoothstep(0.3, 0.8, tuft)), wet.mul(tufted).mul(fine.oneMinus()).mul(some.mul(0.35).add(long.mul(0.65)))));
     // Snow stays where the back is level, in patches at first, and between the hairs of legs that wade through it.
     const level = smoothstep(0.35, 0.8, normalWorldGeometry.y), patch = wide.r.mul(0.5).add(locks.mul(0.2)).add(a.r.mul(0.3)).toVar(), lies = smoothstep(state.z.oneMinus().sub(0.18), state.z.oneMinus().add(0.22), patch.mul(level)).mul(state.z.mul(3).clamp(0, 1)), legs = state.w.mul(smoothstep(0.17, 0.03, rest.y)).mul(smoothstep(0.35, 0.6, patch)).mul(0.8);
     seen.snow.assign(max(lies, legs).mul(wet.oneMinus()).mul(hair).mul(smoothstep(0.35, 0.75, seen.tip)).clamp(0, 0.95)); seen.gap.assign(mix(seen.gap, 1, seen.snow.mul(0.6)));
