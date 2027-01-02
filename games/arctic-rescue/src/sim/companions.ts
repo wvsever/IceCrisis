@@ -5,8 +5,10 @@ import { HELPED, HOP } from './map.ts';
 import { offer, TUNE, type Cub, type World } from './rescue.ts';
 
 /** A computer bear. It knows what a player knows: where calls came from, not where the cub is. */
-export interface Companion { /** Ice it goes to, and the way there. */ goal: number; way: number[]; look: number; /** Ticks without a person as guide. */ alone: number; /** The next piece on the way that it leads the cub, and when to think about that again. */ lead: number; again: number }
-export const newCompanion = (): Companion => ({ goal: 0, way: [], look: 0, alone: 0, lead: 0, again: 0 });
+export interface Companion { /** Ice it goes to, and the way there. */ goal: number; way: number[]; look: number; /** Ticks without a person as guide. */ alone: number; /** The next piece on the way that it leads the cub, and when to think about that again. */ lead: number; again: number; /** Ticks beside a cub that nobody has calmed yet. */ met: number }
+export const newCompanion = (): Companion => ({ goal: 0, way: [], look: 0, alone: 0, lead: 0, again: 0, met: 0 });
+/** So long a computer bear leaves a cub that it found to a person who is free to come and calm it. */
+export const PATIENCE = 25 * RATE;
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 const leapCost = (width: number, to: Floe) => (width > LEAP + 4 ? Infinity : 1 + width * 0.3 + (width > LEAP ? 8 : 0) + (to.crack ? 5 : 0));
 const cubCost = (width: number, to: Floe) => (width > HELPED + 0.3 || to.crack ? Infinity : 1 + (width > HOP + 0.2 ? 6 : 0));
@@ -17,6 +19,12 @@ export function cares(w: World, n: number, bots: readonly boolean[]): number {
   const own = w.cubs.findIndex((c) => c?.guide === n && c.mode !== 'safe'); if (own >= 0) return own;
   const open = w.cubs.flatMap((c, k) => (c?.mode === 'safe' ? [] : [k])), free = open.filter((k) => { const g = w.cubs[k]?.guide ?? -1; return g < 0 || bots[g]; }), list = free.length ? free : open;
   return list.length ? list[bots.filter((b, k) => b && k < n && !w.away[k]).length % list.length]! : -1;
+}
+/** Are there people enough to take every cub that has no guide yet? */
+export function leaves(w: World, bots: readonly boolean[]): boolean {
+  const open = w.cubs.filter((c) => c?.mode !== 'safe' && (c?.guide ?? -1) < 0).length;
+  const free = w.bears.filter((b, k) => !bots[k] && !w.away[k] && b.mode !== 'out' && !w.cubs.some((c) => c?.guide === k && c.mode !== 'safe')).length;
+  return free >= open;
 }
 /** `bots` tells which bears are computers: people come first as guides. */
 export function think(bot: Companion, w: World, n: number, bots: readonly boolean[]): number {
@@ -52,7 +60,11 @@ export function think(bot: Companion, w: World, n: number, bots: readonly boolea
     if (w.mission.calls > 10 && tick > 5 * RATE && me.mode === 'ground' && !floeOf(field, me.on)?.crack && n === bots.findIndex((b, k) => b && !w.away[k] && w.bears[k]!.mode === 'ground') && (!call || tick - call.tick > 9 * RATE)) return encode({ act: true });
     const at = shoreOf(field, x, z, tick, (f) => !f.crack)!, c = centre(field, at, tick); return go(at.id, c.x, c.z, 2);
   }
-  if (cub.mode === 'lost') { if (!nearest(cub.body, -1, with_)) return flat(me, cub.body) > 9 && cub.body.on ? go(cub.body.on, cub.body.x, cub.body.z, 5) : wait(); return flat(me, cub.body) < TUNE.near - 0.6 && me.mode === 'ground' ? encode({ act: true }) : go(cub.body.on, cub.body.x, cub.body.z, 1.6); }
+  if (cub.mode === 'lost') {
+    const close = flat(me, cub.body) < 7; bot.met = close ? bot.met + 1 : 0;
+    if (close && me.mode === 'ground' && bot.met < PATIENCE && leaves(w, bots)) return wait();
+    if (!nearest(cub.body, -1, with_)) return flat(me, cub.body) > 9 && cub.body.on ? go(cub.body.on, cub.body.x, cub.body.z, 5) : wait(); return flat(me, cub.body) < TUNE.near - 0.6 && me.mode === 'ground' ? encode({ act: true }) : go(cub.body.on, cub.body.x, cub.body.z, 1.6);
+  }
 
   bot.alone = cub.guide < 0 ? bot.alone + 1 : 0;
   if (cub.guide < 0 && nearest(cub.body, -1, with_)) { if (bot.alone > (bots.every((b, k) => b || w.away[k]) ? 30 : 15 * RATE) && flat(me, cub.body) < TUNE.near - 0.4) return encode({ act: true }); return cub.body.on ? go(cub.body.on, cub.body.x, cub.body.z, 1.8) : wait(); }
