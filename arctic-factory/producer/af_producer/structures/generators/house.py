@@ -214,9 +214,10 @@ class House:
         w, l = (p["width"], p["depth"]) if turn == 0 else (p["depth"], p["width"])
         solid = (self.m.foundation.surface, self.m.foundation.tint) if p["foundationType"] == "solid" else None
         weather = self.letters(turn, p["weathered"]) if p["weathered"] is not None else self.facing(p["wind"], turn)
+        other = lambda finish: finish.tint if finish.tint and finish.tint != self.m.facade.tint else ()
         return Volume("main", h.Block(w, l, p["foundation"], p["floors"] * p["floorHeight"] + p["kneeWall"], r["pitch"], self.m.facade.tint, self.m.trim.tint, self.m.roof.tint, "corrugated" if self.m.roof.surface == "corrugated" and r["cover"] not in ("tiles", "turf") else r["cover"],
             r["eaves"], r["verge"], sides=tuple(r["slopes"]), plinth=solid, wear=p["wear"] if p["wear"] is not None else self.m.facade.wear, skin=self.m.facade.surface, gutter=r["gutter"], thick=r["thickness"], band=p["band"], weather=weather,
-            form=r["form"], low=r["lowerPitch"], brk=r["breakAt"], cladding=p["cladding"], gable_cladding=p["gableCladding"] or "", upper=self.m.upper.tint or (), peak=self.m.gable.tint or (), casing=self.m.windows.tint or (),
+            form=r["form"], low=r["lowerPitch"], brk=r["breakAt"], cladding=p["cladding"], gable_cladding=p["gableCladding"] or "", upper=other(self.m.upper), peak=other(self.m.gable), casing=self.m.windows.tint or (),
             shutter=self.m.shutters.tint or self.m.door.tint, frames=p["casing"], corner=p["cornerBoards"], ornament="" if p["gableOrnament"] == "none" else p["gableOrnament"]), (0, 0), turn)
 
     def annex(self, name, c):

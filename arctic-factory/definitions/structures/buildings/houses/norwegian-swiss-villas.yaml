@@ -21,4 +21,7 @@ variants:
     components.balcony.rail: {choices: [v, h], weights: [3, 1]}
     components.gable-windows.arch: {min: 0, max: 0.5, step: 0.05}
     components.chimney.along: {min: -2.4, max: 2.4, step: 0.2}
-    materials.door: {choices: [pine-door, green-door, red-door]}
+    materials: {palette: swiss-style-schemes}
+    materials.facade.brightness: {min: 0.9, max: 1.1, step: 0.02}
+    look: {palette: weathered-looks}
+    shape.mirror: {choices: [true, false]}

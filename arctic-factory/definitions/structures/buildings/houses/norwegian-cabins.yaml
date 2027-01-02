@@ -21,3 +21,5 @@ variants:
     components.veranda.depth: {min: 1.8, max: 3, step: 0.1}
     components.flue.along: {min: -1.6, max: 1.6, step: 0.2}
     components.firewood.present: {choices: [true, false]}
+    look: {palette: weathered-looks}
+    shape.mirror: {choices: [true, false]}

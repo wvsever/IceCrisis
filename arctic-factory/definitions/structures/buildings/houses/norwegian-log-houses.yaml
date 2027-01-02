@@ -20,3 +20,5 @@ variants:
     components.front-door.at: {min: -0.35, max: 0.35, step: 0.05}
     components.chimney.along: {min: -1.6, max: 1.6, step: 0.2}
     components.antlers.present: {choices: [true, false]}
+    look: {palette: weathered-looks}
+    shape.mirror: {choices: [true, false]}
