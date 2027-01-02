@@ -8,7 +8,7 @@ import numpy as np
 from .houses_snow import FLOWN, SNOW, cut, drifts, noise, pillow, smooth
 from .kit import Part
 from .shapes import _spline, block
-from .landmark_green import beech, hedge, spruce, spruce_small
+from .landmark_green import beech, hedge, spruce, spruce_small, spruce_broad, spruce_young_narrow
 
 BRICK, PLASTER, WHITE, FRAME = (.19, .195, .21), (.23, .235, .25), (.90, .905, .90), (.74, .75, .745)      # painted brick, the plastered foot, cladding, window frames
 JOINT, ROOF, STEEL, GREY = (.62, .63, .64), (.20, .205, .215), (.70, .72, .73), (.44, .465, .49)
@@ -1004,5 +1004,7 @@ PARTS = (
     Part("charger", "Charging post", "land", charger), Part("charger_hit", "Charging post, struck", "land", charger_hit), Part("charger_broken", "Charging post, broken off", "land", charger_broken),
     Part("fence", "Steel fence with spear tips, four metres", "land", fence), Part("gate", "Sliding gate, six metres", "land", gate),
     Part("hedge", "Laurel hedge under snow, four metres", "land", hedge), Part("yard_lamp", "Lamp of the car park", "land", yard_lamp), Part("snow_bank", "Ploughed snow, six metres", "land", snow_bank),
-    Part("spruce", "Tall spruce under snow", "land", spruce), Part("spruce_small", "Young spruce under snow", "land", spruce_small), Part("beech", "Old copper beech in winter", "land", beech),
+    Part("spruce", "Tall spruce under snow", "land", spruce), Part("spruce_small", "Young spruce under snow", "land", spruce_small), Part("spruce_broad", "Broad mature spruce under snow", "land", spruce_broad),
+    Part("spruce_young_narrow", "Slender young spruce under snow", "land", spruce_young_narrow),
+    Part("beech", "Old copper beech in winter", "land", beech),
 )
