@@ -27,6 +27,7 @@ AF-DATA selects and reviews source; AF-ARCH freezes minimum contract; AF-PROD an
 | fjord-coast | Shoreline, rock and snow transitions |
 | fjord-ridge | Distant ridge silhouette and atmosphere |
 | fjord-seam | Near tile join and LOD transition |
+| fjord-overhead | Near-nadir view of the channel and surrounding slopes; approximately 2.9° off vertical |
 
 Capture neutral overcast and clear daylight; matched golden-hour overview and waterline; optional polar night after core approval. Camera numerical transforms are frozen in a scene descriptor after layout is established, not invented in this plan. Compare original images to lawful reference links and review for scale, geology, material response, repetition, depth and gameplay readability.
 

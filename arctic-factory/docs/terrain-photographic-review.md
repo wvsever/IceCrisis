@@ -21,18 +21,18 @@ Use these as visual reference links, not texture sources or input data. They do 
 
 ## Matched review
 
-Use the full producer profile for appearance, not fixture geometry. Start on CPU-only Linux from the pinned source with the existing setup and capture runner:
+Use the full producer profile for appearance, not fixture geometry. Start on CPU-only Linux from an exact revision with the overhead camera present (omit that case on the earlier pinned baseline), using the existing setup and capture runner:
 
 ```sh
 cd arctic-factory/scenes
 source ~/.local/share/arctic-factory/env.sh
-CASES=fjord-overview:clear-daylight,fjord-bear:neutral-overcast,fjord-coast:neutral-overcast,fjord-ridge:clear-daylight,fjord-seam:neutral-overcast,fjord-glacier:clear-daylight
+CASES=fjord-overview:clear-daylight,fjord-bear:neutral-overcast,fjord-coast:neutral-overcast,fjord-ridge:clear-daylight,fjord-seam:neutral-overcast,fjord-glacier:clear-daylight,fjord-overhead:neutral-overcast
 "$AF_BLENDER_PYTHON" review_landscape.py --out /tmp/afr07-before --scene AF-LANDSCAPE-001 --cases "$CASES" --size 1280x720 --samples 48
 # Only after inspecting originals and making a scoped candidate change:
 "$AF_BLENDER_PYTHON" review_landscape.py --out /tmp/afr07-after --before /tmp/afr07-before --scene AF-LANDSCAPE-001 --cases "$CASES" --size 1280x720 --samples 48 --allow-dirty
 ```
 
-The existing camera IDs cover elevated overview, ground level, distant ridges, shoreline, glacier and a near tile join. A dedicated overhead inspection camera is missing in this layout and the REF allowlist; add it to the existing scene/capture infrastructure as a separate review-coverage increment, preserving existing camera transforms. Do not describe the elevated overview as a nadir image. For LOD transitions use matched distances and explicitly record the level selection in addition to fixed seam views. Inspect the original PNGs, not only the comparison sheet, and compare Cycles CPU with Cycles CPU and software WebGPU with software WebGPU. Keep exact render settings, actual backend, source revision, seed, camera, lighting and SHA-256 receipts; do not use AI-enhanced imagery.
+The existing camera IDs cover elevated overview, ground level, distant ridges, shoreline, glacier and a near tile join. The review-coverage increment adds `fjord-overhead` to the layout and REF allowlist. It is a near-nadir inspection camera (2.9° off vertical, avoiding a degenerate Y-up look-at), not an orthographic or exact nadir image. The original eight camera transforms are unchanged; older eight-camera revisions remain valid. Include `fjord-overhead:neutral-overcast` in matched comparisons only when both packages contain this camera. Actual rendering and clearance remain to be verified. For LOD transitions use matched distances and explicitly record the level selection in addition to fixed seam views. Inspect the original PNGs, not only the comparison sheet, and compare Cycles CPU with Cycles CPU and software WebGPU with software WebGPU. Keep exact render settings, actual backend, source revision, seed, camera, lighting and SHA-256 receipts; do not use AI-enhanced imagery.
 
 ## Candidate correction order (subject to baseline)
 

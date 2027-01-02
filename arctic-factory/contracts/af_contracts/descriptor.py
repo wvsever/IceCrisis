@@ -17,6 +17,21 @@ REFERENCE_CAMERAS = {
         "fjord-crevasse", "fjord-coast", "fjord-ridge", "fjord-seam",
     }),
 }
+# Explicitly permitted review additions preserve validation of historical revisions.
+OPTIONAL_REFERENCE_CAMERAS = {"AF-LANDSCAPE-001": frozenset({"fjord-overhead"})}
+
+
+def check_reference_cameras(scene_id: str, cameras: list[dict[str, Any]]) -> None:
+    required = REFERENCE_CAMERAS.get(scene_id)
+    if required is None:
+        return
+    present = {camera["id"] for camera in cameras}
+    missing = required - present
+    unexpected = present - required - OPTIONAL_REFERENCE_CAMERAS.get(scene_id, frozenset())
+    if missing or unexpected:
+        raise ContractError(f"$.cameras: missing {sorted(missing)}, unexpected {sorted(unexpected)}")
+
+
 _CATEGORIES_WITHOUT_GEOMETRY = ("AF-11", "AF-12")  # materials and lighting
 _EXTERNAL_URI = re.compile(r"[a-z][a-z0-9+.-]*://|^\s*//|^\s*(?:data|blob|file|javascript):", re.IGNORECASE)
 
@@ -72,11 +87,7 @@ def check_scene(descriptor: Any, stage_receipt: Any = None) -> None:
             raise ContractError(f"$.cameras[{index}]: near must be less than far")
         if camera["position"] == camera["target"]:
             raise ContractError(f"$.cameras[{index}]: position and target coincide")
-    required = REFERENCE_CAMERAS.get(descriptor["sceneId"])
-    if required is not None:
-        present = {camera["id"] for camera in descriptor["cameras"]}
-        if present != required:
-            raise ContractError(f"$.cameras: missing {sorted(required - present)}, unexpected {sorted(present - required)}")
+    check_reference_cameras(descriptor["sceneId"], descriptor["cameras"])
     instances = {instance["id"] for instance in descriptor["instances"]}
     for index, hint in enumerate(descriptor["visualCollisionHints"]):
         if hint["instanceId"] not in instances:

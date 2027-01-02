@@ -4,7 +4,7 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 
 | Path | Contents |
 | --- | --- |
-| AF-LANDSCAPE-001.layout.json | Tiles, floes, eight cameras, three lighting profiles, LOD policies, clearance anchors |
+| AF-LANDSCAPE-001.layout.json | Tiles, floes, nine cameras, three lighting profiles, LOD policies, clearance anchors |
 | AF-LANDSCAPE-002.layout.json | The same fjord with a settlement, harbour, ships and platforms; seven cameras and an afternoon light |
 | AF-LANDSCAPE-004.layout.json | The bay before the glacier, for Last Bear Standing: five kinds of iceberg around the ice of the game at (-470, -6620); five cameras. No boats, so no clear channel |
 | AF-LANDSCAPE-005.layout.json | The way home, for Arctic Rescue: a small station on the open coast behind the shore of the game at (1880, 420); five cameras |

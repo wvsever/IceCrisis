@@ -38,7 +38,8 @@
     {"id": "fjord-crevasse", "purpose": "Close view of seracs, fractures and ice material", "position": [-450, 92, -6950], "target": [-560, 46, -7060], "verticalFovDegrees": 45, "near": 0.3, "far": 14000},
     {"id": "fjord-coast", "purpose": "Shoreline with wet rock, beach and snow on the east shore", "position": [512, 5, -2915], "target": [552, 16, -3120], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
     {"id": "fjord-ridge", "purpose": "Distant ridge silhouettes and atmospheric depth", "position": [240, 250, -1500], "target": [3000, 1000, -5000], "verticalFovDegrees": 25, "near": 1, "far": 14000},
-    {"id": "fjord-seam", "purpose": "Tile joins and LOD changes on the near wall", "position": [307, 60, -1800], "target": [907, 170, -2000], "verticalFovDegrees": 50, "near": 0.3, "far": 14000}
+    {"id": "fjord-seam", "purpose": "Tile joins and LOD changes on the near wall", "position": [307, 60, -1800], "target": [907, 170, -2000], "verticalFovDegrees": 50, "near": 0.3, "far": 14000},
+    {"id": "fjord-overhead", "purpose": "Near-nadir view of fjord width, shoreline, drainage and adjacent mountain relief", "position": [40, 1950, -4000], "target": [40, 0, -4100], "verticalFovDegrees": 64, "near": 1, "far": 14000}
   ],
   "lighting": {
     "assetId": "AF-LIGHT-001",
