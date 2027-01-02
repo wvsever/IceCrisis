@@ -12,6 +12,8 @@ RECIPES = {
     "clear": {"zenith": (460, 1580, 4320), "horizon": (8620, 10780, 10750), "sunward": (31740, 30420, 26140), "cloudCover": 0.22, "cloudLuminance": 9000},
     "overcast": {"zenith": (5900, 6200, 6500), "horizon": (3150, 3400, 3700), "sunward": (3700, 3900, 4100), "cloudCover": 1, "cloudLuminance": 5600},
     "golden": {"zenith": (40, 300, 1120), "horizon": (2620, 3310, 2690), "sunward": (13560, 11090, 6870), "cloudCover": 0.35, "cloudLuminance": 2400},
+    "twilight": {"zenith": (0.65, 1.8, 5.5), "horizon": (2.4, 3.8, 6.0), "sunward": (8.0, 5.0, 4.0), "cloudCover": 0.18, "cloudLuminance": 2.8},
+    "night": {"zenith": (0.0015, 0.003, 0.008), "horizon": (0.004, 0.006, 0.012), "sunward": (0.009, 0.011, 0.016), "cloudCover": 0.12, "cloudLuminance": 0.003},
 }
 HORIZON_DECAY = 3.2
 HAZE_SUNWARD = 0.3                          # as in lighting.js
@@ -52,7 +54,9 @@ def mix(a, b, t):
 
 def describe(profile) -> Light:
     slug, given = profile["sky"]["recipe"], profile["sky"].get("parameters") or {}
-    model = next((m for m, words in (("overcast", ("overcast",)), ("golden", ("golden",)), ("clear", ("clear", "daylight"))) if any(w in slug for w in words)), None)
+    model = {"blue-hour": "twilight", "polar-night": "night"}.get(slug)
+    if model is None:
+        model = next((m for m, words in (("overcast", ("overcast",)), ("golden", ("golden",)), ("clear", ("clear", "daylight"))) if any(w in slug for w in words)), None)
     if model is None:
         raise ValueError(f"unknown sky recipe {slug!r}")
     recipe, exposure = RECIPES[model], 1 / (1.2 * 2 ** profile["exposureEv100"])
@@ -72,11 +76,11 @@ def describe(profile) -> Light:
     haze, tint = profile["haze"], profile["haze"]["colour"]
     tint = [v / max(tint) for v in tint] if max(tint) > 0 else [1, 1, 1]
     low = math.exp(-0.15 * HORIZON_DECAY)   # haze shows the sky a little above the horizon
-    lux = profile["sunIlluminanceLux"] if sun[1] > 0 else 0.0
+    lux = profile["sunIlluminanceLux"] if profile["sunElevationDegrees"] > 0 else 0.0
     return Light(
         model=model, sun=sun, azimuth=profile["sunAzimuthDegrees"], elevation=profile["sunElevationDegrees"], sun_lux=lux, sun_strength=lux * exposure,
         sun_colour=tuple(profile["sunColour"]), sun_degrees=18.0 if model == "overcast" else 0.53, exposure=exposure, **scaled, sky_illuminance=total,
-        cloud=tuple(v / body[1] * bright for v in body), cloud_cover=given.get("cloudCover", recipe["cloudCover"]),
+        cloud=tuple(v / body[1] * bright for v in body) if body[1] > 0 else (0.0, 0.0, 0.0), cloud_cover=given.get("cloudCover", recipe["cloudCover"]),
         haze=tuple(v * t for v, t in zip(mix(scaled["zenith"], scaled["horizon"], low), tint)),
         haze_sunward=tuple(v * t for v, t in zip(mix(scaled["zenith"], mix(scaled["horizon"], scaled["sunward"], HAZE_SUNWARD), low), tint)),
         haze_per_metre=haze["densityPerMetre"], haze_height=haze.get("heightFalloffMetres") or 1e7)

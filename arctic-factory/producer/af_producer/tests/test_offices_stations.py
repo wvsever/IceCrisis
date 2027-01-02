@@ -149,7 +149,7 @@ class DefinedTest(unittest.TestCase):
         lib = definitions.library()
         for asset in ("AF-OFFICE-001", "AF-STATION-002"):
             for name in lib.made(asset):
-                if name[-3:].isdecimal() and name[-3:] > "002":                       # two of each series; `definitions check --levels` looks at all
+                if name[-3:] != "002":                       # the second of each series; test_definitions looks at the first, the last and all others
                     continue
                 with self.subTest(name):
                     self.assertEqual(definitions.levels(lib.resolve(name)), [])

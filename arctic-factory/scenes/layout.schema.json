@@ -153,13 +153,13 @@
             "properties": {
               "id": {"$ref": "#/$defs/slug"},
               "sunAzimuthDegrees": {"type": "number", "minimum": 0, "exclusiveMaximum": 360},
-              "sunElevationDegrees": {"type": "number", "minimum": 0, "maximum": 90},
+              "sunElevationDegrees": {"type": "number", "minimum": -90, "maximum": 90},
               "sunColour": {"$ref": "#/$defs/rgb"},
               "sunIlluminanceLux": {"type": "number", "minimum": 0, "maximum": 130000},
               "sky": {
                 "type": "object", "additionalProperties": false, "required": ["recipe", "parameters"],
                 "properties": {
-                  "recipe": {"enum": ["overcast", "clear", "golden-hour"]},
+                  "recipe": {"enum": ["overcast", "clear", "golden-hour", "blue-hour", "polar-night"]},
                   "parameters": {
                     "type": "object", "additionalProperties": false,
                     "properties": {

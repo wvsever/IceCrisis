@@ -9,13 +9,13 @@ from af_producer.scene_light import HAZE_SUNWARD, HORIZON_DECAY, RECIPES, descri
 
 ROOT = Path(__file__).resolve().parents[3]
 LIGHTING = (ROOT / "runtime/src/lighting.js").as_uri()
-PROFILES = json.loads((ROOT / "scenes/AF-LANDSCAPE-002.layout.json").read_text("utf-8"))["lighting"]["profiles"]
+PROFILES = [p for scene in ("002", "006") for p in json.loads((ROOT / f"scenes/AF-LANDSCAPE-{scene}.layout.json").read_text("utf-8"))["lighting"]["profiles"]]
 SCRIPT = """
 const l = await import(process.argv[1]);
 console.log(JSON.stringify(JSON.parse(process.argv[2]).map(raw => {
   const p = l.normalizeLighting(raw), e = l.exposureFromEv100(p.exposureEv100);
   return { model: p.sky.model, sun: l.sunDirection(p.sun.azimuthDegrees, p.sun.elevationDegrees), exposure: e, zenith: p.sky.zenith.map(v => v * e),
-    horizon: p.sky.horizon.map(v => v * e), sunward: p.sky.sunward.map(v => v * e), sky: l.skyIlluminance(p)[1] * e, cover: p.sky.cloudCover, decay: [l.HORIZON_DECAY, l.HAZE_SUNWARD] };
+    horizon: p.sky.horizon.map(v => v * e), sunward: p.sky.sunward.map(v => v * e), sky: l.skyIlluminance(p)[1] * e, cloud: l.cloudRadiance(p).map(v => v * e), sunLux: l.directSunLux(p), cover: p.sky.cloudCover, decay: [l.HORIZON_DECAY, l.HAZE_SUNWARD] };
 })));
 """
 
@@ -30,12 +30,23 @@ class SceneLight(unittest.TestCase):
                 self.assertEqual((ours.model, ours.cloud_cover, [HORIZON_DECAY, HAZE_SUNWARD]), (theirs["model"], theirs["cover"], theirs["decay"]))
                 self.assertAlmostEqual(ours.exposure, theirs["exposure"], 12)
                 self.assertAlmostEqual(ours.sky_illuminance, theirs["sky"], 9)
-                for name in ("sun", "zenith", "horizon", "sunward"):
+                self.assertEqual(ours.sun_lux, theirs["sunLux"])
+                for name in ("sun", "zenith", "horizon", "sunward", "cloud"):
                     for a, b in zip(getattr(ours, name), theirs[name], strict=True):
                         self.assertAlmostEqual(a, b, 12)
 
     def test_all_recipes_are_covered(self):
         self.assertEqual({describe(p).model for p in PROFILES}, set(RECIPES))
+
+    def test_subhorizon_and_low_light(self):
+        blue, night = (describe(next(p for p in PROFILES if p["id"] == name)) for name in ("blue-hour", "polar-night"))
+        self.assertEqual((blue.sun_lux, night.sun_lux), (0, 0))
+        self.assertGreater(blue.sky_illuminance, night.sky_illuminance)
+        for light in (blue, night):
+            self.assertGreater(light.cloud[1], 0)
+            self.assertTrue(all(v > 0 for v in light.zenith))
+        raw = next(p for p in PROFILES if p["id"] == "blue-hour")
+        self.assertEqual(describe({**raw, "sunIlluminanceLux": 100000}).sun_lux, 0)
 
     def test_unknown_sky_is_refused(self):
         with self.assertRaises(ValueError):

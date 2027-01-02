@@ -537,7 +537,7 @@ def set_light(profile):
     n = Nodes(world.node_tree)
     direction = n.new("ShaderNodeTexCoord", output="Generated")
     up = n.math("MAXIMUM", n.new("ShaderNodeSeparateXYZ", (direction,), output=2), 0.0)
-    if light.model == "overcast":
+    if light.model in {"overcast", "twilight", "night"}:
         fall = n.math("EXPONENT", n.mul(up, -3.2))
         side = n.mix(facing_sun(n, direction, sun), rgba(light.horizon), rgba(light.sunward))
         base = n.mix(fall, rgba(light.zenith), side)
@@ -551,7 +551,7 @@ def set_light(profile):
     output = n.tree.nodes.new("ShaderNodeOutputWorld")
     n.tree.links.new(emission, output.inputs[0])
     measured = sky_illuminance(scene)
-    gain.outputs[0].default_value = light.sky_illuminance / measured
+    gain.outputs[0].default_value = light.sky_illuminance / measured if measured > 0 else 0.0
     # Cloud on a flat layer, thinning out towards the horizon.
     flat = n.new("ShaderNodeVectorMath", (direction, n.new("ShaderNodeCombineXYZ", (n.add(up, 0.16),) * 3)), operation="DIVIDE")
     at = n.new("ShaderNodeMapping", {0: flat, 3: (0.9, 1.6, 0.0)})

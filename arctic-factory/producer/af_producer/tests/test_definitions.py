@@ -331,8 +331,8 @@ class RepositoryTest(unittest.TestCase):
                 x = defs.library().resolve(name); self.assertIn(asset, MODULES); self.assertIn(x.part, {p.name for p in parts_of(asset)})
 
     def test_levels_of_detail(self):
-        """The first and last member of every set, and everything else made from definitions."""
-        lib = defs.library(); within = {i for name, members in lib.sets.items() if "variants" in lib.raw[name] or lib.raw[name]["kind"] == "collection" for i in members[1:-1]}
+        """The first and last of every series, and every design with a name of its own."""
+        lib = defs.library(); within = {i for name, members in lib.sets.items() if "variants" in lib.raw[name] or lib.raw[name]["kind"] == "collection" for i in members[1:-1] if i not in lib.raw}
         for name in lib.made():
             if name not in within:
                 with self.subTest(name):
