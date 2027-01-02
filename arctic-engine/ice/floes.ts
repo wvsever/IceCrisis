@@ -23,9 +23,12 @@ export const SHADE = 2;
 const LIGHTER = [40, 95];
 interface Piece { ice: Mesh; forms: BufferGeometry[]; floe: Floe }
 /** Draws exactly the ice that the server knows. What has gone sinks, for the eye only. */
+/** From this many metres on a heap of ice gets its light form. */
+const HEAP_FAR = 30;
+
 export class IceView {
   readonly root = new Group();
-  private readonly pieces = new Map<number, Piece>(); private sinking: { piece: Piece; age: number; lean: number }[] = []; private rev = -1; private readonly rocks: Mesh[] = [];
+  private readonly pieces = new Map<number, Piece>(); private sinking: { piece: Piece; age: number; lean: number }[] = []; private rev = -1; private readonly rocks: { mesh: Mesh; forms: readonly BufferGeometry[]; r: number }[] = [];
   readonly material: MeshStandardNodeMaterial; private readonly swell: (x: number, z: number, seconds: number) => number;
   /** Told when ice breaks or starts to crack: where and how big. */ onBreak: (x: number, z: number, r: number) => void = () => {}; onCrack: (x: number, z: number, r: number) => void = () => {};
   /** `swell` is the height of the sea in metres at a place and a time: the same that the game draws its water with. */
@@ -33,7 +36,7 @@ export class IceView {
 
   /** How much the ice under something rises with the sea. */
   bob(field: Field, f: Floe, tick: number, seconds: number) { if (f.firm) return 0; const c = centre(field, f, tick); return this.swell(c.x, c.z, seconds) * 0.7; }
-  clear() { for (const p of this.pieces.values()) this.drop(p); for (const s of this.sinking) this.drop(s.piece); this.pieces.clear(); this.sinking = []; for (const r of this.rocks.splice(0)) { this.root.remove(r); release(r); r.geometry.dispose(); } this.rev = -1; }
+  clear() { for (const p of this.pieces.values()) this.drop(p); for (const s of this.sinking) this.drop(s.piece); this.pieces.clear(); this.sinking = []; for (const { mesh, forms } of this.rocks.splice(0)) { this.root.remove(mesh); release(mesh); for (const g of forms) g.dispose(); } this.rev = -1; }
   private drop(p: Piece) { this.root.remove(p.ice); release(p.ice); for (const g of p.forms) g.dispose(); }
   /** Picks the form of each floe for the next picture, as `eye` sees it, or lighter ones by `more` steps. Without an eye all get the lightest. */
   grade(eye: Vector3 | null, more = 0) {
@@ -42,13 +45,14 @@ export class IceView {
       ice.geometry = forms[Math.min(n, forms.length - 1)]!;
     };
     for (const p of this.pieces.values()) pick(p); for (const s of this.sinking) pick(s.piece);
+    for (const { mesh, forms, r } of this.rocks) mesh.geometry = forms[!more && eye && Math.hypot(eye.x - mesh.position.x, eye.z - mesh.position.z) - r < HEAP_FAR ? 0 : 1]!;
   }
 
   /** `seconds` is the time of the sea, `passed` since the last picture. `calm` leaves out the trembling. */
   update(field: Field, tick: number, seconds: number, passed: number, calm: boolean) {
     if (field.rev !== this.rev) {
       const first = this.rev < 0, gone: Piece[] = []; this.rev = field.rev; const now = new Set(field.floes.map((f) => f.id));
-      if (!this.rocks.length) (field.rocks ?? []).forEach((k) => { const r = new Mesh(hummockGeometry(k), hummockMaterial()); r.position.set(k.x, TOP, k.z); r.castShadow = r.receiveShadow = true; this.rocks.push(r); this.root.add(r); });
+      if (!this.rocks.length) (field.rocks ?? []).forEach((k) => { const forms = [hummockGeometry(k), hummockGeometry(k, true)], mesh = new Mesh(forms[0]!, hummockMaterial()); mesh.position.set(k.x, TOP, k.z); mesh.castShadow = mesh.receiveShadow = true; this.rocks.push({ mesh, forms, r: k.r }); this.root.add(mesh); });
       for (const [id, p] of this.pieces) if (!now.has(id)) {
         const c = p.ice.position, halves = field.floes.some((f) => !this.pieces.has(f.id) && Math.hypot(f.x - p.floe.x, f.z - p.floe.z) < p.floe.r);
         this.onBreak(c.x, c.z, p.floe.r * p.floe.scale); this.pieces.delete(id); gone.push(p);

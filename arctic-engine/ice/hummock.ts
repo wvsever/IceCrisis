@@ -10,16 +10,16 @@ import type { Rock } from '../sim/floes.ts';
 
 type Float = Node<'float'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
 
-/** A slab of a broken floe, about 1 across and 1 thick: straight breaks between a few corners, chipped and stepped, with the upper edge a little worn. With a `taper` it gets narrow and thin towards +x. */
-export function slab(seed: number, taper = 0) {
+/** A slab of a broken floe, about 1 across and 1 thick: straight breaks between a few corners, chipped and stepped, with the upper edge a little worn. With a `taper` it gets narrow and thin towards +x. `light` is for far away: the same corners with straight breaks. */
+export function slab(seed: number, taper = 0, light = false) {
   const corners = 4 + Math.floor(hash(seed, 1) * 3), plan: [number, number][] = [];
   const corner = (k: number) => { const n = k % corners, a = ((n + (hash(n, seed, 2) - 0.5) * 0.6) / corners) * Math.PI * 2, r = 0.44 + 0.12 * hash(n, seed, 3); return [Math.cos(a) * r, Math.sin(a) * r] as const; };
-  const EACH = 5, N = corners * EACH;
+  const EACH = light ? 1 : 5, N = corners * EACH;
   // Between the corners the break runs in short straight stretches, some of which have fallen out.
   for (let k = 0; k < corners; k++) { const [ax, az] = corner(k), [bx, bz] = corner(k + 1); for (let e = 0; e < EACH; e++) { const t = (e + (e ? (hash(k * 9 + e, seed, 4) - 0.5) * 0.6 : 0)) / EACH, back = e ? 1 - 0.13 * hash(k * 9 + e, seed, 5) ** 2 : 1; plan.push([(ax + (bx - ax) * t) * back, (az + (bz - az) * t) * back]); } }
   const at: number[] = [], index: number[] = [];
   // From the middle of the top, over the worn edge and down the break to the underside.
-  const rows: readonly (readonly [out: number, y: number, rough: number])[] = [[0.55, 0.5, 0], [0.93, 0.49, 0.04], [0.99, 0.4, 0.04], [1, 0.14, 0.1], [0.97, -0.18, 0.16], [0.9, -0.48, 0.1], [0.5, -0.5, 0]];
+  const rows: readonly (readonly [out: number, y: number, rough: number])[] = light ? [[0.97, 0.48, 0.04], [0.92, -0.48, 0.1]] : [[0.55, 0.5, 0], [0.93, 0.49, 0.04], [0.99, 0.4, 0.04], [1, 0.14, 0.1], [0.97, -0.18, 0.16], [0.9, -0.48, 0.1], [0.5, -0.5, 0]];
   at.push(0, 0.5, 0);
   rows.forEach(([out, y, rough], r) => plan.forEach(([x, z], k) => { const o = out - rough * hash(k, seed, 10 + r); at.push(x * o, y - (hash(k, seed, 20 + r) - 0.3) * rough * (r < 3 ? 0.5 : 1.1), z * o); }));
   at.push(0, -0.5, 0); const last = at.length / 3 - 1;
@@ -55,8 +55,8 @@ export function lump(seed: number, tall = false) {
   g.translate(-(low.x + high.x) / 2, -(low.y + high.y) / 2, -(low.z + high.z) / 2); g.scale(1 / (high.x - low.x), 1 / (high.y - low.y), 1 / (high.z - low.z)); return creased(g, 0.4);
 }
 /** Made once: the pieces of all hummocks are these, turned and stretched. Slabs with four or six corners: those with five look like stars from above. */
-let kinds: { sails: Shape[]; slabs: Shape[]; lumps: Shape[] } | null = null;
-const shapes = () => kinds ??= { sails: [32, 30, 35].map((n) => shape(slab(n))), slabs: [1, 2, 12, 4, 14, 16].map((n) => shape(slab(n))), lumps: [3, 8, 14].map((n) => shape(chunk(n, 1))) };
+const kinds: { sails: Shape[]; slabs: Shape[]; lumps: Shape[] }[] = [];
+const shapes = (light: boolean) => kinds[+light] ??= { sails: [32, 30, 35].map((n) => shape(slab(n, 0, light))), slabs: [1, 2, 12, 4, 14, 16].map((n) => shape(slab(n, 0, light))), lumps: [3, 8, 14].map((n) => shape(chunk(n, light ? 0 : 1))) };
 
 /** The way the wind blows, as in the ripples of the snow. */
 const WIND = Math.atan2(0.558, 0.83);
@@ -66,9 +66,10 @@ const LOOKS = [[0.12, 0.3], [0.32, 0.4], [0.7, 0.3]] as const;
 /**
  * The heap at a place, with its foot on the ice at a height of 0. The body fills the circle of the rules. Above the knee nothing stands out more than 0.35 m
  * beyond it; below that only a drift of snow, too low to notice underfoot. Nothing here knows what the place is for: all hummocks get the same kind of heap.
+ * The `light` one is for far away: the same slabs in the same places with fewer corners, and no crumbs.
  */
-export function hummockGeometry({ x: px, z: pz, r }: Rock): BufferGeometry {
-  const own = (n: number, salt: number) => hash(px * 0.37 + n, pz * 0.53 - n * 3.1, salt), { sails: edges, slabs, lumps } = shapes();
+export function hummockGeometry({ x: px, z: pz, r }: Rock, light = false): BufferGeometry {
+  const own = (n: number, salt: number) => hash(px * 0.37 + n, pz * 0.53 - n * 3.1, salt), { sails: edges, slabs, lumps } = shapes(light);
   const ridge = own(0, 1) * Math.PI, high = 1.1 + 0.35 * own(0, 2), lee = WIND + (own(0, 3) - 0.5) * 0.7, hollow = lee + (own(0, 4) < 0.5 ? 1 : -1) * (1.3 + 0.5 * own(0, 5)), salt = Math.round(own(0, 6) * 500), most = r + 0.33;
   const apart = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
   /** Height of the packed snow: full of dents, steep where the wind has scooped it out, drawn out in the lee. */
@@ -112,10 +113,10 @@ export function hummockGeometry({ x: px, z: pz, r }: Rock): BufferGeometry {
   }
   // Blocks at the foot, but for the lee side, where the snow lies over them, and crumbs in between.
   for (let n = 0; n < 15; n++) { const k = n + 40, a = lee + (0.13 + (n / 15) * 0.74 + own(k, 26) * 0.07) * Math.PI * 2, d = r * (n % 2 ? 0.9 + 0.08 * own(k, 27) : 0.62 + 0.2 * own(k, 27)), s = 0.5 + 0.45 * own(k, 28); lay(own(k, 29) < 0.75 ? pick(slabs, k) : pick(lumps, k), Math.cos(a) * d, Math.sin(a) * d, -0.03, own(k, 30) * 6.3, own(k, 31) * 0.65, own(k, 32) * 6.3, new Vector3(s * 1.3, 0.3 + s * 0.35, s), true); }
-  for (let n = 0; n < 22; n++) { const k = n + 80, a = own(k, 33) * 6.3, d = r * (0.3 + 0.8 * own(k, 34)), s = 0.12 + 0.26 * own(k, 35) ** 2; lay(pick(lumps, k), Math.cos(a) * d, Math.sin(a) * d, s * 0.2 + own(k, 39) * 0.25, own(k, 36) * 6.3, own(k, 37) * 3, own(k, 38) * 6.3, new Vector3(s * 1.4, s, s), false); }
+  if (!light) for (let n = 0; n < 22; n++) { const k = n + 80, a = own(k, 33) * 6.3, d = r * (0.3 + 0.8 * own(k, 34)), s = 0.12 + 0.26 * own(k, 35) ** 2; lay(pick(lumps, k), Math.cos(a) * d, Math.sin(a) * d, s * 0.2 + own(k, 39) * 0.25, own(k, 36) * 6.3, own(k, 37) * 3, own(k, 38) * 6.3, new Vector3(s * 1.4, s, s), false); }
 
   // The snow in rings around the middle: close together at the edge of the body, further apart in the drift, which is longest in the lee.
-  const ROUND = 72, BODY = 20, DRIFT = 7, rings = BODY + DRIFT + 1, count = pieces.reduce((n, p) => n + p.shape.corner.length, 0), total = count + rings * ROUND;
+  const ROUND = light ? 24 : 72, BODY = light ? 7 : 20, DRIFT = light ? 3 : 7, rings = BODY + DRIFT + 1, count = pieces.reduce((n, p) => n + p.shape.corner.length, 0), total = count + rings * ROUND;
   const at = new Float32Array(total * 3), normal = new Float32Array(total * 3), pile = new Float32Array(total * 3), index = new Uint32Array(count + (rings - 1) * ROUND * 6);
   /** How open to the sky a place is, 1 for free: by looking a little way out for snow and for the pieces that are `near` enough to be met. Written out in numbers, as it is asked ten thousand times. */
   const free = (p: Vector3, n: Vector3, near: readonly Piece[]) => {
