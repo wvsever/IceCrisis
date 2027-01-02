@@ -30,6 +30,8 @@ Held on its side, with Gas, Brake, Hand (handbrake), Reset (back on the road), V
 
 The run stands still while the phone is upright, and for 1.5 s after a pause. It pauses when the page is hidden or the sensor falls silent, and then no pedal stays down. Steering by phone is in `src/tilt.ts` (pure), `src/motion.ts` and `src/touch.ts`.
 
+**How fast is it here?** in the menu has a box, *Show it while driving* (or `?diagnostics` in the address): pictures a second, size and sharpness, which backend really draws, what steers, and the build. After a few minutes of driving the same place in the menu says minute by minute how fast it was, so that one sees whether a warm phone slows down, and *Copy* takes it along. A phone that takes the graphics card away in the background opens the stage again with WebGPU.
+
 This was tried in an emulated phone in Chromium only. On a real iPhone or Android phone nothing has been tried yet: not the permission, how the steering feels, nor the speed. The [plan](docs/mobile-development.md) has what is next. [The private test site](docs/deployment.md) says how `main` gets to a phone and what the owner sets up once.
 
 ## The stages
