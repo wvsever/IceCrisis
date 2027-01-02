@@ -363,6 +363,13 @@ class Library:
         # material table's packed metalness channel and dielectric coatings.
         metal = structure_metalness(n, name, mapped_metal, dirt)
         rough = n.math("ADD", rough, n.mul(dirt, 0.2), clamp=True)
+        # Imported vertex exposure is already decoded and interpolated; do not
+        # decode the categorical land bit from interpolated AFMASK colours.
+        wet_attr = n.tree.nodes.new("ShaderNodeAttribute")
+        wet_attr.attribute_name = "AFWET"
+        wet = wet_attr.outputs["Fac"]
+        look = n.grey(n.blend(wet, 1.0, 0.7), look)
+        rough = n.blend(wet, rough, 0.25)
         # On inclined surfaces use small granular relief instead of stretching
         # large snowfield ridges across thin deposits.
         lie = n.ramp(n.upward(normal), 0.80, 0.97)
