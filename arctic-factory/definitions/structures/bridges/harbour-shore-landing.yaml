@@ -1,0 +1,18 @@
+# Last two metres of the timber shore approach, within measured terrain.
+schemaVersion: 1
+id: harbour-shore-landing
+title: Timber shore-access landing ramp
+generator: settlement-pedestrian
+part: {asset: AF-HARBOUR-001}
+parameters:
+  points: [[0, 0, 0], [2, -0.22, 0]]
+  width: 1.6
+  lift: 0.25
+  supportDepth: 1.2
+  walkGrade: 0.15
+  railing: true
+materials:
+  deck: {tint: [0.62, 0.57, 0.50], wear: 0.55}
+  framing: {tint: [0.46, 0.40, 0.34], wear: 0.6}
+  rail: {tint: [0.62, 0.57, 0.50], wear: 0.55}
+provenance: {source: original-design}
