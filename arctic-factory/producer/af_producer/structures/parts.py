@@ -1,10 +1,12 @@
 """One structure part: its levels of detail, their measured error, and the same from the cache."""
+import importlib
 import os
 import numpy as np
 from ..cache import from_environment
 from ..glb import read_glb, write_glb
 from ..lod import point_triangle_distance
 from .assets import MODULES, parts_of
+from .design import READING
 from .kit import LEVELS, Kit
 
 QUALITY = {"fixture": (10, 20_000), "full": (48, 400_000)}      # directions and surface samples of the occlusion bake
@@ -53,7 +55,11 @@ def make_part(asset, name, profile, seed):
     """All levels of one part with their measured error against LOD0."""
     part = next(p for p in parts_of(asset) if p.name == name); levels = []
     for detail in range(LEVELS):
-        kit = Kit(seed, detail, name); part.make(kit)
+        kit = Kit(seed, detail, name); READING.append(part.reads)
+        try:
+            part.make(kit)
+        finally:
+            READING.pop()
         m = kit.mesh(part, QUALITY[profile]); m.name = f"{asset}/{name}/lod{detail}"
         levels.append(m)
     p = levels[0].positions
@@ -73,7 +79,15 @@ def make_part(asset, name, profile, seed):
 def part_key(asset, name, profile, seed):
     """Key of a part, or None without a cache. Ask for it before the work is handed out, so that it names the code that is loaded."""
     cache = from_environment()
-    return cache.key("part", ["structures.parts", f"structures.{MODULES[asset]}"], asset=asset, part=name, profile=profile, seed=seed) if cache else None
+    if not cache:
+        return None
+    part = next(p for p in parts_of(asset) if p.name == name); modules, more = [f"structures.{MODULES[asset]}"], {}
+    if part.design or part.reads:                                # by what a definition says, not by its file: another house may change
+        definitions = importlib.import_module(f"{__package__}.definitions")
+        if part.design:
+            modules = sorted(m.split(".", 1)[1] for m in part.design.modules())
+        more = {"designs": [definitions.digest(x) for x in (*((part.design,) if part.design else ()), *map(definitions.resolve, part.reads))]}
+    return cache.key("part", ["structures.parts", *modules], asset=asset, part=name, profile=profile, seed=seed, **more)
 
 
 def part_levels(asset, name, profile, seed, key):

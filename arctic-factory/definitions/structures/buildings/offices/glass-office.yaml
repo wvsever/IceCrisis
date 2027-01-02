@@ -1,0 +1,37 @@
+# Four storeys behind a curtain wall with upright fins, over a dark brick ground floor, and a lower brick wing with the archive.
+schemaVersion: 1
+id: glass-office
+extends: office-block
+title: Glass office with fins
+parameters: {width: 28.0, depth: 15.0, storeys: 4, groundHeight: 4.2, storeyHeight: 3.5, floor: 0.3, panels: 1.4, roof: {parapet: 0.9}}
+materials:
+  facade: facade-graphite
+  accent: brick-dark
+  spandrel: {surface: moulded, tint: [0.10, 0.12, 0.14], wear: 0.05}
+  trim: {surface: painted-steel, tint: [0.55, 0.57, 0.58], wear: 0.12}
+components:
+  - {id: entrance, type: entrance, host: main.front, x: 4.9, width: 6.3, depth: 3.0, height: 3.3, canopy: 1.6}
+  - {id: lobby, type: glazing, host: main.front, storeys: [1], margin: 0.9, pane: 1.4, sill: 0.1, height: 3.5, rows: 2, lit: 0.9, blinds: 0, ledge: false}
+  - {id: front-glass, type: glazing, host: main.front, storeys: [2, 3, 4], margin: 0.0, pane: 1.4, sill: 0.06, height: 3.38, spandrel: 0.75, lit: 0.4, blinds: 0.3, recess: 0.05, ledge: false}
+  - {id: right-glass, type: glazing, host: main.right, storeys: [2, 3, 4], margin: 0.0, pane: 1.5, sill: 0.06, height: 3.38, spandrel: 0.75, lit: 0.3, recess: 0.05, ledge: false}
+  - {id: left-glass, type: glazing, host: main.left, storeys: [2, 3, 4], margin: 0.0, pane: 1.5, sill: 0.06, height: 3.38, spandrel: 0.75, lit: 0.3, recess: 0.05, ledge: false}
+  - {id: back-bands, type: glazing, host: main.back, storeys: [2, 3, 4], margin: 1.2, pane: 1.4, sill: 0.95, height: 1.9}
+  - {id: fins, type: fins, host: main.front, storeys: [2, 3, 4], margin: 0.02, spacing: 2.8, depth: 0.45, thickness: 0.08}
+  - {id: brick-front, type: accent, host: main.front, storeys: [1]}
+  - {id: brick-right, type: accent, host: main.right, storeys: [1]}
+  - {id: brick-back, type: accent, host: main.back, storeys: [1]}
+  - {id: brick-left, type: accent, host: main.left, storeys: [1]}
+  - {id: right-low, type: windows, host: main.right, storeys: [1], spacing: 3.4, width: 1.8, height: 1.8}
+  - {id: back-door, type: door, host: main.back, x: -6.0}
+  - {id: delivery, type: roller-door, host: main.back, x: 6.0, width: 3.4, height: 3.2}
+  - {id: archive, type: wing, position: [-20.0, 0, 2.0], width: 12.0, depth: 11.0, storeys: 2, groundHeight: 4.2, roof: {parapet: 0.6}}
+  - {id: archive-front-brick, type: accent, host: archive.front}
+  - {id: archive-left-brick, type: accent, host: archive.left}
+  - {id: archive-back-brick, type: accent, host: archive.back}
+  - {id: archive-right-brick, type: accent, host: archive.right}
+  - {id: archive-slots, type: windows, host: archive.front, spacing: 1.7, width: 0.7, height: 2.2, panes: 1, lit: 0.5}
+  - {id: archive-side, type: windows, host: archive.left, spacing: 2.4, width: 0.7, height: 2.2, panes: 1}
+  - {id: plant-a, type: air-handler, host: main.roof, position: [6.0, 0, 2.0], length: 4.6, width: 2.3, height: 1.9, fans: 3, rotation: {yaw: 90}}
+  - {id: plant-b, type: air-handler, host: main.roof, position: [-1.5, 0, 2.6], length: 2.6}
+  - {id: mast, type: antenna-mast, host: main.roof, position: [-9.0, 0, 3.0], height: 5.0}
+  - {id: archive-plant, type: air-handler, host: archive.roof, position: [-1.0, 0, 1.0], fans: 1, length: 2.0}

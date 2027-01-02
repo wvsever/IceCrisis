@@ -118,7 +118,8 @@ photographic improvement have been verified; the change is an unqualified DEV ex
 ```
 python -m af_producer.structures --profile fixture|full --out DIR [--asset AF-SHIP-001] [--part trawler]
 python -m af_producer.structures.textures --profile fixture|full --out DIR
-python -m unittest af_producer.tests.test_structures af_producer.tests.test_items
+python -m unittest af_producer.tests.test_structures af_producer.tests.test_items af_producer.tests.test_definitions
+python -m af_producer.structures.definitions list | check [--levels] | show ID | dependents ID | generators
 python -m af_producer.structures.items [--use racing] [--family boulder] [--families]
 python ../scenes/preview_structures.py --out DIR --part trawler [--views front34,near] [--light golden-hour]
 python ../scenes/preview_structures.py --out DIR --part AF-COURSE-001 --together 8
@@ -128,7 +129,8 @@ blender -b --python-exit-code 1 -P af_producer/structures/blender_parts.py -- --
 | Module | Role |
 | --- | --- |
 | `structures/kit.py` | `Kit`: boxes, pipes, lofts, roofs and frames with UVs in metres, surface, paint and wear |
-| `structures/houses.py`, `houses_snow.py`, `houses_things.py` | Buildings; roof snow, drifts and paths; what hangs on or stands by a house |
+| `structures/houses.py`, `houses_snow.py`, `houses_things.py` | What wooden houses are made of, the church and the hut; roof snow, drifts and paths; what hangs on or stands by a house |
+| `structures/generators/house.py`, `components/house_assemblies.py` | The generator of the houses in `definitions/structures/buildings/houses`; verandas, porticos, stairs, piles and quays sized from the house |
 | `structures/ships.py`, `ships_hull.py`, `ships_details.py` | Vessels; hulls; ice, lettering, lights and deck gear |
 | `structures/props.py`, `harbour.py` | Small scenery and jetties; quay wall, pontoon, light, signs, race gantry, moorings and shared harbour details |
 | `structures/platforms.py`, `ground.py` | Platforms; rock fills. One function per part, listed in `PARTS` |
@@ -138,6 +140,9 @@ blender -b --python-exit-code 1 -P af_producer/structures/blender_parts.py -- --
 | `structures/spruce.py` | `spruce_tree`: trunk, whorls of boughs, needle shoots and the snow lying on them, for every spruce |
 | `structures/blender_parts.py` | Path-traces single parts, or the structures of a layout, with Blender on the CPU |
 | `structures/rocks.py`, `icework.py`, `plants.py`, `camp.py`, `course.py`, `ruins.py`, `station.py`, `roads.py` | The families by theme |
+| `structures/definitions.py`, `design.py`, `yaml_safe.py` | [YAML definitions](../docs/structure-definitions.md): reading and resolving them; what a generator declares and receives |
+| `structures/generators/`, `components/` | Generators of definitions, one module a family, and components that several of them draw |
+| `structures/defined.py` | Assets that definitions alone fill |
 | `structures/shapes.py` | Broken rock, and uneven tubes for arches and trunks |
 | `structures/broken.py` | Ice pieces and boulders as solids that break along planes, with all levels from one surface |
 | `structures/build.py` | Levels of detail, baked occlusion, settled snow, measured errors, GLB and JSON |
