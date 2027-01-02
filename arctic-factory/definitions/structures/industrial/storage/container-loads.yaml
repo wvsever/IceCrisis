@@ -20,10 +20,10 @@ variants:
     components.c.present: {choices: [true, true, false]}
     components.d.kind: {choices: [dry, open-top, tank]}
     components.d.feet: {choices: [10, 20]}
-    components.a.finish: {choices: [container-red, container-blue, container-green, container-orange, container-white, container-grey]}
-    components.b.finish: {choices: [container-red, container-blue, container-green, container-orange, container-white, container-grey]}
-    components.c.finish: {choices: [container-red, container-blue, container-green, container-orange, container-white, container-grey]}
-    components.d.finish: {choices: [container-red, container-blue, container-green, container-orange, container-white, container-grey]}
+    components.a.finish: {palette: container-colours}
+    components.b.finish: {palette: container-colours}
+    components.c.finish: {palette: container-colours}
+    components.d.finish: {palette: container-colours}
     components.a.wordmark: {choices: ["", ARCTIC, NORD LINE]}
     components.c.wordmark: {choices: ["", POLAR, ISHAV]}
     components.a.band: {choices: [container-white, container-red, container-blue]}

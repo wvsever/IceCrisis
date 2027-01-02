@@ -42,7 +42,7 @@ Everything here is optional, and can be given by hand or drawn by chance in `var
 | `shipping-container` | `kind`, `doors`, `band`, `cover`, `wordmark`, `lettering` | `dry`, `reefer`, `open-top`, `tank` |
 | Mast | `legs`, `face`, `bands`, `colours` | three or four legs; one to five colours in turn |
 
-`park-hall`, `port-tank`, `yard-silo`, `container-load` and `signal-mast` are seeded sets that use them. Signs take capitals, digits and spaces.
+`park-hall`, `port-tank`, `yard-silo`, `container-load` and `signal-mast` are seeded sets that use them, with the palettes `industrial-schemes`, `tank-colours` and `container-colours`. A `gable` follows its `facade` unless it has a finish of its own. Signs take capitals, digits and spaces.
 
 ## Harbour quays
 

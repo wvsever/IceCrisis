@@ -3,7 +3,6 @@ schemaVersion: 1
 id: park-hall
 title: Hall of an industrial park
 extends: industrial-hall
-materials: {door: sheet-slate, trim: {finish: steel-offwhite, wear: 0.25}}
 components:
   - {id: gate, type: roller-door, host: front, position: [-8, 0, 0], width: 4, height: 3.8}
   - {id: gate-2, type: roller-door, host: front, position: [-2.6, 0, 0], width: 4, height: 3.8}
@@ -34,11 +33,9 @@ variants:
         - [{low: 0, high: 1.6}, {low: 4.1, high: 30}]
     parameters.bays: {choices: [false, false, {every: 2}, {every: 3, first: 1}]}
     parameters.mix: {choices: [0, 0, 0.25]}
-    materials.facade: {choices: [sheet-red, industrial-sheet-blue, sheet-green, sheet-sand, sheet-light, industrial-sheet-grey, sheet-ochre, sheet-slate]}
-    materials.gable: {choices: [sheet-light, industrial-sheet-grey, sheet-slate, sheet-red, sheet-sand]}
-    materials.accent: {choices: [sheet-light, sheet-ochre, sheet-slate, sheet-red, industrial-sheet-blue]}
-    materials.roof: {choices: [sheet-slate, industrial-sheet-grey, sheet-green, sheet-red]}
-    materials.door: {choices: [sheet-light, sheet-slate, sheet-red, industrial-sheet-blue, sheet-ochre]}
+    materials: {palette: industrial-schemes}
+    look.hue: {min: -8, max: 8}
+    look.brightness: {min: 0.88, max: 1.1}
     components.gate.style: {choices: [slats, sections, boards]}
     components.gate-2.present: {choices: [true, false]}
     components.gate-2.open: {choices: [0, 0, 0.5, 1]}

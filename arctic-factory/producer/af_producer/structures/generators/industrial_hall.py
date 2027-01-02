@@ -278,7 +278,7 @@ def _fits(p, components, materials):
                bands=List(Group(low=Number(0, 25), high=Number(.2, 30), finish=Material("accent")), most=6, default=()), bays=Group(optional=True, every=Whole(2, 6, 2), first=Whole(0, 5, 0), finish=Material("accent")),
                mix=Number(0, 1, 0, "share of the sheets in the accent, by chance"),
                gutters=Flag(True), drifts=Number(0, 1.5, .5, "metres")),
-           materials=dict(facade=Finish("corrugated", (.44, .47, .48), .16), gable=Finish("corrugated", (.44, .47, .48), .16), roof=Finish("corrugated", (.30, .32, .34), .2), trim=Finish("painted-steel", (.22, .25, .28), .25), accent=Finish("corrugated", (.25, .30, .34), .16),
+           materials=dict(facade=Finish("corrugated", (.44, .47, .48), .16), gable="facade", roof=Finish("corrugated", (.30, .32, .34), .2), trim=Finish("painted-steel", (.22, .25, .28), .25), accent=Finish("corrugated", (.25, .30, .34), .16),
                           foundation=Finish("concrete", CONC, .32), door=Finish("corrugated", (.62, .64, .63), .2), **{n: f for n, f in plant.MATERIALS.items()}),
            components=(*TYPES, *process.EVERYTHING, *plant.EVERYTHING, "equipment-cabin", "mesh-fence", "snow-bank", "snow-sheet", "icicle-row"))
 def industrial_hall(k, p, components, materials):
@@ -323,16 +323,17 @@ def _wall(k, p, side, L, E, holes, m):
     with k.using(shift=(k.rand(side + "u", 0, 4), 0), cell=max(k.cell, 2.5)):
         _clad(k, p, side, L, base, E, sheet, holes, m)
     way = (1, 0, 0) if p.lay == "upright" else (0, 1, 0); line = _profile(p); r = _rise(p); high = E + (r if side == "back" and p.roof.form == "mono" else 0)
+    over = next((b.finish for b in p.bands if b.high > E), sheet)   # a band that goes on above the eaves
     if side in ("left", "right") and r and p.roof.form != "hip":
         u = [(z + L / 2 if side == "left" else L / 2 - z, y) for z, y in line]     # the left wall runs from front to back, seen from outside
         if p.roof.form in ("gable", "mono"):
-            k.poly([(0, E, 0), (L, E, 0), next((x, E + y, 0) for x, y in u if y)] if p.roof.form == "gable" else [(0, E, 0), (L, E, 0), (L if side == "left" else 0, E + r, 0)], *sheet, along=way)
+            k.poly([(0, E, 0), (L, E, 0), next((x, E + y, 0) for x, y in u if y)] if p.roof.form == "gable" else [(0, E, 0), (L, E, 0), (L if side == "left" else 0, E + r, 0)], *over, along=way)
         else:
             for (a, ya), (b, yb) in zip(u, u[1:]) if side == "left" else zip(u[1:], u):
                 if b - a > 1e-6:
-                    k.poly([(a, E, 0), (b, E, 0), *([(b, E + yb, 0)] if yb > 1e-6 else []), *([(a, E + ya, 0)] if ya > 1e-6 else [])], *sheet, along=way)
+                    k.poly([(a, E, 0), (b, E, 0), *([(b, E + yb, 0)] if yb > 1e-6 else []), *([(a, E + ya, 0)] if ya > 1e-6 else [])], *over, along=way)
     elif side == "back" and p.roof.form == "mono":
-        k.panel((0, E, 0), (L, E, 0), (0, E + r, 0), *sheet, along=way)
+        k.panel((0, E, 0), (L, E, 0), (0, E + r, 0), *over, along=way)
     if d == 2:
         return
     bars(k, [((x, base, .03), (x, high, .03)) for x in (.07, L - .07)], .16, m.trim, 4, .1, cut=3)                     # corner flashings
