@@ -40,11 +40,15 @@ export interface Boat {
   /** Ticks that the space bar has been down, up to just over a tap. */ hold: number;
   /** Metres above the water, and how fast it goes up in the world. */ y: number; vy: number; /** 1 from the moment it is on a ramp until it is on the water again. */ leap: number;
 }
-/** What the keys say: gas -1, 0 or 1, wheel -1 (left), 0 or 1 (right), the space bar, the key that only boosts and the one that puts the boat back, as one number from 0 to 71. */
-export const encode = (gas: number, wheel: number, space = false, boost = false, back = false) => (back ? 36 : 0) + (boost ? 18 : 0) + (space ? 9 : 0) + (gas + 1) * 3 + wheel + 1;
-export const decode = (control: number) => ({ gas: Math.floor((control % 9) / 3) - 1, wheel: (control % 3) - 1, space: Math.floor(control / 9) % 2 === 1, boost: Math.floor(control / 18) % 2 === 1, back: control >= 36 });
+/** A stick turns the wheel in this many steps to each side; a key turns it all the way. */
+const NOTCH = 5, WHEEL = 2 * NOTCH + 1, ALL = 3 * WHEEL;
+/** What the keys or the gamepad say: gas -1, 0 or 1, wheel from -1 (left) to 1 (right), the space bar, the key that only boosts and the one that puts the boat back, as one number below `8 * ALL`. */
+export const encode = (gas: number, wheel: number, space = false, boost = false, back = false) => ((back ? 4 : 0) + (boost ? 2 : 0) + (space ? 1 : 0)) * ALL + (gas + 1) * WHEEL + Math.round(wheel * NOTCH) + NOTCH;
+export const decode = (control: number) => { const flags = Math.floor(control / ALL), rest = control % ALL; return { gas: Math.floor(rest / WHEEL) - 1, wheel: ((rest % WHEEL) - NOTCH) / NOTCH, space: (flags & 1) > 0, boost: (flags & 2) > 0, back: (flags & 4) > 0 }; };
+/** Whether the wheel is turned far enough to drift with the space bar. Less is keeping straight with a stick, and then the bar uses a fish. */
+export const steers = (wheel: number) => Math.abs(wheel) > 0.45;
 export const IDLE = encode(0, 0);
-export const isControl = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 71;
+export const isControl = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 8 * ALL;
 
 export interface Race { course: Course; tick: number; boats: Boat[]; /** For each fish the tick until which it stays away. */ fish: number[]; /** Decides when and where ice falls. */ seed: number; /** The ticks at which the great collapses hit the water. */ great: number[] }
 export interface Bump { boat: number; power: number }
@@ -70,7 +74,7 @@ export function ground(course: Course, b: Boat) {
 const DEEP = 0.2;
 export const isFlying = (course: Course, b: Boat) => course.rules ? course.rules.flying(course, b) : b.y > ground(course, b).high + DEEP;
 /** Whether a boat drifts with these keys. */
-export const drifts = (course: Course, b: Boat, control: number) => { const { wheel, space } = decode(control); return space && wheel !== 0 && b.vx * Math.sin(b.yaw) + b.vz * Math.cos(b.yaw) > DRIFT.from && !isFlying(course, b); };
+export const drifts = (course: Course, b: Boat, control: number) => { const { wheel, space } = decode(control); return space && steers(wheel) && b.vx * Math.sin(b.yaw) + b.vz * Math.cos(b.yaw) > DRIFT.from && !isFlying(course, b); };
 
 /** The space bar does two things: with the wheel straight it uses a fish, while steering it drifts. The other key always uses a fish. */
 export function press(b: Boat, space: boolean, wheel: number, boost: boolean) {
@@ -97,7 +101,7 @@ function drive(course: Course, b: Boat, control: number, tow: number, moving: re
   if (back) putBack(course, b, moving);
   const drift = drifts(course, b, control), flying = isFlying(course, b), fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
   let ahead = b.vx * fx + b.vz * fz, slide = b.vz * fx - b.vx * fz;
-  press(b, space, wheel, boost);
+  press(b, space, steers(wheel) ? wheel : 0, boost);
   const push = flying ? 0 : gas > 0 ? TUNE.thrust + TUNE.boost * boostPower(b) + TUNE.tow * tow : gas < 0 ? (ahead > 0.5 ? -TUNE.brake : -TUNE.reverse) : 0;
   if (!flying) ahead += (push - ahead * Math.abs(ahead) * TUNE.drag - ahead * (TUNE.resist + (Math.abs(b.side) > course.slushFrom(course.bank(b.progress, b.side < 0 ? -1 : 1).edge) ? TUNE.slush : 0))) * DT;
   const kept = slide * Math.exp(-(drift ? DRIFT.grip : flying ? AIR.grip : TUNE.grip) * DT);

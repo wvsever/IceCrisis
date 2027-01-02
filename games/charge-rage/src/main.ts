@@ -16,7 +16,7 @@ import { PICKUP, speedOf, type Car } from '../../../arctic-engine/sim/car.ts';
 import { VIEWS, YardCamera } from './camera.ts';
 import { keyWheel } from './keys.ts';
 import { autopilot } from './sim/driver.ts';
-import { check, pack, Recorder, today, unpack, type Replay } from './sim/replay.ts';
+import { check, course, pack, Recorder, today, unpack, type Replay } from './sim/replay.ts';
 import { CHAIN, DT, left, newRun, over, RATE, step, type Keys, type Run } from './sim/run.ts';
 import { yard as yardOf } from './sim/yard.ts';
 import { YardSound } from './sound.ts';
@@ -40,8 +40,10 @@ const yard = yardOf(), camera = new PerspectiveCamera(56, 1, 0.2, 16_000), chase
 type Phase = 'menu' | 'run' | 'paused' | 'done';
 /** The same start for everybody on one day. */
 const seed = debug && query.has('seed') ? Number(query.get('seed')) | 0 : today();
+/** The points of the best run after each step, to show who is ahead. */
+let pacer: readonly number[] = [];
 /** A best score is believed when its keys still give it, so what somebody typed into the storage does not count. */
-function readBest(): Replay | null { try { const r: unknown = JSON.parse(store.read('best') ?? 'null'), c = check(yard, r); return 'run' in c ? (r as Replay) : null; } catch { return null; } }
+function readBest(): Replay | null { try { const r: unknown = JSON.parse(store.read('best') ?? 'null'), line = course(), c = check(yard, r, undefined, line.watch); if (!('run' in c)) return null; pacer = line.points; return r as Replay; } catch { return null; } }
 let phase: Phase = 'menu', run: Run = demo(), keys: Keys = unpack(pack(autopilot(yard, run))), log = new Recorder(), world: World | null = null, graphics: Graphics | null = null, best = readBest(), failure = '', frames = 0, time = 0, still = debug && query.has('still');
 /** The truck as it was a step ago, so that pictures between two steps are smooth. */
 const pose = (c: Car): Shown => ({ x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll, steer: c.steer, press: c.wheels.map((w) => w.press) }); let before = pose(run.car);
@@ -61,8 +63,8 @@ function resume() { phase = 'run'; get('menu').hidden = true; get('hud').hidden 
 get('start').addEventListener('click', () => { sound.start(); if (phase === 'paused') resume(); else begin(); });
 const showBest = () => { get('best').textContent = best ? `Your best score: ${points(best.score)}` : ''; }; showBest();
 function finished() {
-  const old = best, r = run, record = r.score > (old?.score ?? 0), replay = log.of(r), c = check(yard, replay); if ('wrong' in c) console.error(`The replay of this run is wrong: ${c.wrong}`);
-  if (record && 'run' in c) { best = replay; store.write('best', JSON.stringify(best)); }
+  const old = best, r = run, record = r.score > (old?.score ?? 0), replay = log.of(r), line = course(), c = check(yard, replay, undefined, line.watch); if ('wrong' in c) console.error(`The replay of this run is wrong: ${c.wrong}`);
+  if (record && 'run' in c) { best = replay; pacer = line.points; store.write('best', JSON.stringify(best)); }
   get('result-title').textContent = `${record && old ? 'New best: ' : ''}${points(r.score)} points`;
   const rows: [string, string][] = [['Full turns', String(r.turns)], ['Longest donut', `${r.best} ${r.best === 1 ? 'turn' : 'turns'}`], ['Chargers in a donut', String(r.felled)], ['All six down', r.sets === 1 ? 'once' : `${r.sets} times`], ['Best multiplier', `×${r.bestChain}`]];
   get('table').innerHTML = rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join(''); showBest();
@@ -92,7 +94,7 @@ for (const [id, [name]] of Object.entries(LIVERIES) as [LiveryName, readonly [st
 const volume = get<HTMLInputElement>('volume'); volume.value = store.read('volume') ?? '70'; const loud = () => { sound.level = Number(volume.value) / 100; store.write('volume', volume.value); }; volume.addEventListener('input', () => { sound.start(); loud(); }); loud();
 
 // ---- What is shown ----
-const hud = { score: get('score'), clock: get('clock'), speed: get('speed'), turns: get('turns'), now: get('now'), ring: get<SVGCircleElement>('ring'), donut: get('donut'), big: get('big'), chain: get('chain'), times: get('times'), holds: get('holds'), chargers: yard.chargers.map(() => get('chargers').appendChild(document.createElement('i'))) };
+const hud = { score: get('score'), ahead: get('ahead'), clock: get('clock'), speed: get('speed'), turns: get('turns'), now: get('now'), ring: get<SVGCircleElement>('ring'), donut: get('donut'), big: get('big'), chain: get('chain'), times: get('times'), holds: get('holds'), chargers: yard.chargers.map(() => get('chargers').appendChild(document.createElement('i'))) };
 let told = 4, until = 0, ends = 0;
 function big(text: string, seconds = Infinity, less = false) { hud.big.textContent = text; hud.big.classList.toggle('less', less); until = time + seconds; }
 const write = (o: Element, text: string) => { if (o.textContent !== text) o.textContent = text; };
@@ -109,8 +111,13 @@ function tell() {
   if (run.pending.some((n) => run.chargers[n]!.fell === run.tick)) big('Finish the turn!', 1.2, true);
   if (over(run) && !ends) { ends = time + 2.6; sound.count(true); big('Time!'); }
 }
+/** How this run stands against the best one at the same moment. */
+function ahead() {
+  const was = pacer[Math.min(run.tick, pacer.length - 1)] ?? 0, by = run.score - was; hud.ahead.hidden = !best || run.tick <= 0 || (!run.score && !was); if (hud.ahead.hidden) return;
+  write(hud.ahead, by ? `${points(Math.abs(by))} ${by > 0 ? 'ahead of' : 'behind'} your best` : 'Level with your best'); hud.ahead.classList.toggle('good', by > 0);
+}
 function show() {
-  const rest = Math.ceil(left(run) / RATE), d = run.drift; write(hud.clock, `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`); hud.clock.classList.toggle('late', rest <= 10); write(hud.score, points(run.score)); write(hud.speed, String(Math.round(speedOf(run.car) * 3.6)));
+  const rest = Math.ceil(left(run) / RATE), d = run.drift; write(hud.clock, `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`); hud.clock.classList.toggle('late', rest <= 10); write(hud.score, points(run.score)); ahead(); write(hud.speed, String(Math.round(speedOf(run.car) * 3.6)));
   hud.donut.classList.toggle('none', d.angle < 0.8); hud.ring.style.strokeDasharray = `${((d.angle / (Math.PI * 2)) % 1).toFixed(3)} 1`; write(hud.turns, d.turns ? String(d.turns) : ''); write(hud.now, run.now ? `+${points(run.now)}` : '');
   hud.chain.hidden = run.chain < 2; write(hud.times, `×${run.chain}`); hud.holds.style.transform = `scaleX(${(run.holds / CHAIN.hold).toFixed(3)})`;
   hud.chargers.forEach((o, n) => { const c = run.chargers[n]!, name = `${c.state}${c.counted ? ' counted' : ''}`; if (o.className !== name) o.className = name; }); if (time > until) big('');

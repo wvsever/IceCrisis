@@ -69,6 +69,9 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   const off = (part: string) => debug && query.get(part) === '0', lastPass = off('picture') ? {} : { smooth: false, opened: (r: WebGPURenderer) => { openPicture(r, { over: !off('over'), parts: partsWithout(off), apart: debug && query.has('apart'), fine: debug && query.has('fine') }); } };
   const opening = openGraphics(get('view') as HTMLCanvasElement, requested, avoid, lastPass);
 
+  /** On which side of the camera a place lies; less so when it is very near, where ears can hardly tell. */
+  const side = (x: number, z: number) => { const e = camera.matrixWorld.elements, dx = x - camera.position.x, dz = z - camera.position.z; return clamp((dx * e[0]! + dz * e[2]!) / (Math.hypot(dx, dz) + 2), -1, 1) * 0.85; };
+
   // The picture.
   /** Pictures that may be on their way to the screen at once, how many are, and the time since the last one was begun. */
   const AHEAD = 3; let waiting = 0, undrawn = 0;
@@ -82,6 +85,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   function frame(stamp: number) {
     requestAnimationFrame(frame);
     const real = Math.min(0.25, Math.max(0, (stamp - last) / 1000)), { pilot, room } = session; last = stamp; now += real;
+    input.poll(real);
     if (pilot) { due += real; for (; due >= DT; due -= DT) session.tick(input.keys(follow.yaw)); pilot.settle(real); }
     if (!stage || !graphics || !models || failure) return;
     // Pictures that the graphics card has not begun yet would only come later and later. The game itself goes on without them, and so does the page.
@@ -98,7 +102,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
       v.update(w, p, lift(w), a.climbs, seconds);
       stage!.tracks.follow(v, w, a.size, stage!.ice, field, tick, seconds);
       if (v.stepped && w.mode === 'ground') { if (n === mine) sound.play('step', near); if (Math.hypot(w.vx, w.vz) > 4 && near > 0.3) stage!.bursts.add(p.x, TOP + 0.03, p.z, 0.22, true); }
-      const inWater = w.mode === 'swim' || w.mode === 'out'; if (inWater && wet[n] === false) { stage!.splash(p.x, 0, p.z, 0.95 * a.size); sound.play('splash', near); } wet[n] = inWater;
+      const inWater = w.mode === 'swim' || w.mode === 'out'; if (inWater && wet[n] === false) { stage!.splash(p.x, 0, p.z, 0.95 * a.size); sound.play('splash', near, side(p.x, p.z)); } wet[n] = inWater;
     });
     for (const [k, v] of views) if (Number(k.split(':')[0]) >= all.length) { stage.scene.remove(v.root); v.dispose(); views.delete(k); }
 
@@ -110,7 +114,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     // Another match has other ice, though its floes may have the same numbers.
     const owner = live ? pilot : still; if (owner !== shownFor) { stage.ice.clear(); stage.tracks.clear(); shownFor = owner; }
     stage.ice.update(field, tick, now, seconds, calm); stage.tracks.update(field, stage.ice, tick, now, camera.position); stage.water.shore.update(field, tick, camera.position); stage.update(now, seconds, camera, follow.focus, game.storm(world), quality()); sound.storm(game.storm(world));
-    hud.begin(now); const player: Scene<W, R>['player'] = (n) => (room ? session.player(room.slots[n]) : undefined), scene: Scene<W, R> = { world, room, mine, watched, models, stage, sound, seconds, now, pose: poseOf, player, lift, tag: hud.tag, big: hud.big };
+    hud.begin(now); const player: Scene<W, R>['player'] = (n) => (room ? session.player(room.slots[n]) : undefined), scene: Scene<W, R> = { world, room, mine, watched, models, stage, sound, seconds, now, pose: poseOf, player, lift, side, tag: hud.tag, big: hud.big };
     game.draw(scene);
     if (live && session.playing) { hud.match(world.tick, field, all, mine, poseOf, player); hud.show(seconds, () => game.hud(scene), isOut); }
     hud.end();
@@ -125,8 +129,8 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
     const g = graphics = await opening; void g.lost.then((why) => lost(why)); g.faults((what) => { fault ||= what; if (frames < 3) lost(what); }); resize();
     const hour = TIMES[query.get('light') ?? ''], s = new Stage(g.renderer, (openLand && game.land.sun) || game.sun, { night: !!hour }), m = await loading; if (hour) s.become(hour); await game.furnish(s, m);
     if (openLand) { lobby.note('Loading the landscape…'); const l = await openLand(new URL(CONTENT, document.baseURI).href, { at: game.land.at, eyes: game.land.eyes, keep: game.land.keep, far: game.land.far, scale: g.backend === 'webgpu' ? 1 : 2, structures: { lampExposure: FACTORY_LAMP_EXPOSURE, castShadows: true }, shadows: 90 }); s.wide(l, camera, game.land.middle, (query.has('debug') && Number(query.get('far'))) || undefined); land = l.receipt; }
-    s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1)); if (d < 60) for (let k = 0; k < 3; k++) s.splash(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6, true); };
-    s.ice.onCrack = (x, z) => sound.play('crack', clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 45, 0, 1) * 0.8);
+    s.ice.onBreak = (x, z, r) => { const d = Math.hypot(x - camera.position.x, z - camera.position.z); sound.play('break', clamp(1.1 - d / 60, 0, 1), side(x, z)); if (d < 60) for (let k = 0; k < 3; k++) s.splash(x + (Math.random() - 0.5) * r, 0.1, z + (Math.random() - 0.5) * r, 1.6, true); };
+    s.ice.onCrack = (x, z) => sound.play('crack', clamp(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 45, 0, 1) * 0.8, side(x, z));
     // Everything that may appear is made ready first, so nothing holds up the game later.
     const bears = game.actors(demo).slice(0, 2).map((a, n) => { const v = new BearView((a.cub && m.cub) || m.bear, a.size, n === 0); s.scene.add(v.root); return v; }); s.ice.update(game.field(demo), 0, 0, 0, true); s.tracks.update(game.field(demo), s.ice, 0, 0, camera.position); s.water.shore.update(game.field(demo), 0, camera.position); s.update(0, 0, camera, follow.focus, 0.5, 1); s.bursts.add(0, 0, 0, 1);
     await prepare(g.renderer, s.scene, camera, s.scene); for (const v of bears) { s.scene.remove(v.root); v.dispose(); }

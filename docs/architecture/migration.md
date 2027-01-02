@@ -27,13 +27,13 @@ Deleting code from the tree is enough. Git keeps it. Code that is **built but no
 
 | Adapter | Why | Goes when |
 |---|---|---|
-| Forwarding files in `games/ice-race/` | Historical migration mechanism | Removed; see [GM-02](../programme/statements/GM-02.md) |
+| Forwarding files | Let a move and the change of the importers be two steps | None are left, 2 January 2027 |
 | Film curve of Ice Race as a finish | Its materials develop their own colour ([0005](decisions/0005-materials-give-light.md)) | Its last pass takes linear light, if that ever looks as good |
 | Bear stage resolver behind the common contract | Frozen records | Stays as long as those records matter |
 
 ## Original migration waves
 
-These waves record the original extraction order, not active scheduling gates. All five games now consume shared modules; see [INT-01](../programme/reports/INT-01.md). Waves show the rough order. A workstream starts as early as it can work on files of its own, also on the open branch of the one before it, and does not wait for a wave to finish. Prerequisites are in the [programme](../programme/README.md).
+These waves record the original extraction order, not active scheduling gates. All seven games now use shared modules; see [INT-01](../programme/reports/INT-01.md). Waves show the rough order. A workstream starts as early as it can work on files of its own, also on the open branch of the one before it, and does not wait for a wave to finish. Prerequisites are in the [programme](../programme/README.md).
 
 | Wave | Workstreams | At the end |
 |---|---|---|

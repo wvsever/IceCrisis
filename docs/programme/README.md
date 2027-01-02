@@ -2,7 +2,7 @@
 
 One page for the state of the refactoring: which work there is, who owns which folder, what waits for what, and how far it is. [The architecture](../architecture/README.md) says what we are building; the [statements](statements/) are complete instructions for one agent each.
 
-**State.** REFAC-00 was merged on 31 December 2026. All six games now use shared engine modules; the [INT-01 report](reports/INT-01.md) records software verification of the original five. [Bear Left Rally](../../games/bear-left-rally/README.md) is the sixth, with its own checks and game-specific development work. The migration is not PRD acceptance. How far a workstream is stands at the top of its own page, so that two agents never change the same line. `grep -h "State\." docs/programme/statements/*.md` shows them all.
+**State.** REFAC-00 was merged on 31 December 2026. All seven games now use shared engine modules; the [INT-01 report](reports/INT-01.md) records software verification of the original five. [Bear Left Rally](../../games/bear-left-rally/README.md) and [Charge Rage](../../games/charge-rage/README.md) came after it, each with its own checks. The migration is not PRD acceptance. How far a workstream is stands at the top of its own page, so that two agents never change the same line. `grep -h "State\." docs/programme/statements/*.md` shows them all.
 
 - [Pre-refactoring inventory](inventory.md): historical implementations, duplicates and imports between games
 - [Registers](registers.md): contracts, compatibility, technical debt, regressions, risks, questions for the owner
@@ -129,7 +129,7 @@ Their numbers stay valid for what they started. New work in this programme uses 
 | REF-01 to 08 | AF-R05 |
 | V0 to V11 of the games on foot, LBS, ARC | V0 and VA are built. V2 to V8 are done in the AE workstreams; V9, the cub, in the 3D Factory; V1 and V10 in AE-10 |
 | AF-ARCH to AF-PERF, G0 to G5 | Go on in the Arctic Factory |
-| Release authority of the 3D Factory (#60 to #70) | Parked until a release is planned |
+| Release authority of the 3D Factory (#60 to #70) | Code removed, never activated. Starts afresh when a release is planned; Git history keeps the old code |
 
 ## Execution performance work
 

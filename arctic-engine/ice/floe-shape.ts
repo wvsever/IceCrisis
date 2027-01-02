@@ -2,10 +2,10 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 import { depth, TOP, type Floe } from '../sim/floes.ts';
 import { ROUND } from './floe-surface.ts';
+import { smooth } from '../core/rolling.ts';
 
 /** Chance from 0 to 1, the same for the same number. Without a sine, as one floe asks for thousands. */
 const hash = (n: number) => { let v = n * 0.1031 + 0.137; v -= Math.floor(v); v *= v + 33.33; v *= v + v; return v - Math.floor(v); };
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Soft noise from 0 to 1 with a bump in each unit. */
 const value = (x: number, z: number, s: number) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), at = (di: number, dj: number) => hash((i + di) * 1.731 + (j + dj) * 7.193 + s * 3.37); return (at(0, 0) * (1 - a) + at(1, 0) * a) * (1 - b) + (at(0, 1) * (1 - a) + at(1, 1) * a) * b; };
 /** How high the snow lies above the ice of the rules, by its place in the world, so two halves of a floe still match. Paws sink in a little and never float. */

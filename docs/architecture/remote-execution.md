@@ -4,7 +4,7 @@ The [specification](../../remote-factory/README.md) stays as it is. This page sa
 
 ## Today
 
-The [gateway](../../remote-factory/docs/gateway.md) takes a request, starts the workflow and collects the receipt. `operations.json` knows three operations, each with a budget: `visual.capture` for Frost in Arctic Leap, `landscape.capture` for one view of an Arctic Factory landscape, and `games.capture` for one part of the [fixed views](../programme/baselines/README.md) of the original five games. Bear Left Rally and `AF-LANDSCAPE-002` are not yet allowlisted; the registry, not the number of games or landscapes, defines coverage. The other names are plans. [#876](https://github.com/wvsever/IceCrisis/issues/876) holds the evidence of real requests.
+The [gateway](../../remote-factory/docs/gateway.md) takes a request, starts the workflow and collects the receipt. `operations.json` knows three operations, each with a budget: `visual.capture` for Frost in Arctic Leap, `landscape.capture` for one view of an Arctic Factory landscape, and `games.capture` for one part of the [fixed views](../programme/baselines/README.md) of the original five games or the pickup of Charge Rage. Bear Left Rally and `AF-LANDSCAPE-002` are not yet allowlisted; the registry, not the number of games or landscapes, defines coverage. The other names are plans. [#876](https://github.com/wvsever/IceCrisis/issues/876) holds the evidence of real requests.
 
 Agents that can push a branch or start a workflow already get pictures from the existing workflows. The gateway matters for agents that can only commit files through a connector. That is why it does not hold up anything else in this programme.
 

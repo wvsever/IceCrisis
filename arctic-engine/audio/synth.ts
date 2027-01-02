@@ -45,6 +45,11 @@ export class Synth {
     const c = this.ctx!, o = c.createOscillator(), t = c.currentTime + at; o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + seconds);
     o.connect(this.swell(t, seconds, loud, 0.012)); o.start(t); o.stop(t + seconds + 0.05);
   }
+  /** Lets what `play` makes come from one side: -1 is left, 1 is right. */
+  protected beside(side: number, play: () => void) {
+    const { ctx, into } = this; if (!ctx || Math.abs(side) < 0.02) { play(); return; }
+    const p = ctx.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, side)); for (const to of into) p.connect(to); this.into = [p]; try { play(); } finally { this.into = into; }
+  }
   /** Comes up fast and dies away. An exponential ramp may not touch 0. */
   private swell(t: number, seconds: number, loud: number, rise: number) {
     const g = this.ctx!.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, loud), t + rise); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);

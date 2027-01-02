@@ -47,8 +47,9 @@ The browser checks need a build in `dist/`, and without a graphics card `npx pla
 | E | Grip or release a block, pull a lever, close a valve, place a heart; in water, hold to dive |
 | Q or click | Roar: breaks thin ice, stuns drones, shakes icicles loose |
 | M, Esc | Sound, pause |
+| Gamepad | Left stick runs, right stick looks around, A jumps, X is E, B roars, Start pauses |
 
-The game saves at every checkpoint in the browser. Nothing found or solved is lost when she is caught.
+The title page shows the best time and the most fish and memory stones found in each level. The game saves at every checkpoint in the browser. Nothing found or solved is lost when she is caught.
 
 ## What comes from the Arctic Engine
 Opening and losing the graphics card, models, the basis of sound and input, noise, the movement of the bear, water that answers to her, the camera of the mirrors, northern lights, and the last pass with haze, beams and glow.

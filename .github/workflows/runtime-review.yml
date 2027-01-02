@@ -13,7 +13,6 @@ on:
       - 'source-checksums.json'
       - 'requirements.txt'
       - 'tools/*'
-      - '3d-factory/structural_ci_scope.py'
       - '.github/workflows/runtime-review.yml'
   workflow_dispatch:
     inputs:

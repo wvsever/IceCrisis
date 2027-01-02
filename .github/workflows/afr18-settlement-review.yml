@@ -1,0 +1,82 @@
+name: AFR-18 settlement pedestrian review
+# Narrow DEV review; existing Factory build, clearance, and rendering entry points.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/afr18-settlement-review.yml'
+      - 'arctic-factory/scenes/af_scenes/settlement_candidate.py'
+      - 'arctic-factory/scenes/tests/test_settlement_candidate.py'
+permissions:
+  contents: read
+concurrency:
+  group: afr18-settlement-review-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONNOUSERSITE: '1'
+      CASES: settlement-overview:neutral-overcast,settlement-village:neutral-overcast
+      PLAYWRIGHT_VERSION: '1.63.0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+          cache: npm
+          cache-dependency-path: arctic-factory/runtime/package-lock.json
+      - uses: ./.github/actions/setup-blender
+        with:
+          content: python
+      - name: Install existing viewer dependencies
+        working-directory: arctic-factory/runtime
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --global --ignore-scripts --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
+          playwright install --with-deps chromium
+      - name: Focused CPU unit tests
+        working-directory: arctic-factory/scenes
+        run: |
+          "$BLENDER_PYTHON" -m unittest discover -s tests -p 'test_settlement*.py'
+      - name: Build current settlement and capture matched baseline
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/afr18-evidence"
+          "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --scene AF-LANDSCAPE-002 --out "$RUNNER_TEMP/afr18-base"
+          cp "$RUNNER_TEMP/afr18-base/build-report.json" "$RUNNER_TEMP/afr18-evidence/baseline-build-report.json"
+          "$BLENDER_PYTHON" arctic-factory/scenes/review_landscape.py --package "$RUNNER_TEMP/afr18-base/package" --out "$RUNNER_TEMP/afr18-evidence/before" --cases "$CASES" --renderers webgpu --size 1280x720
+      - name: Propose real terrain corridor
+        working-directory: arctic-factory/scenes
+        run: |
+          PYTHONPATH="../contracts:../producer" "$BLENDER_PYTHON" -m af_scenes.settlement_candidate --layout AF-LANDSCAPE-002.layout.json --baseline "$RUNNER_TEMP/afr18-base" --out "$RUNNER_TEMP/afr18-evidence/candidate"
+      - name: Build candidate with unchanged clearance checks and capture
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/afr18-evidence/candidate"
+          if ! jq -e '.status == "candidate"' "$candidate/candidate-report.json" >/dev/null; then
+            echo "No suitable route found; original baseline and route attempts retained." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          layout=arctic-factory/scenes/AF-LANDSCAPE-002.layout.json
+          definition=arctic-factory/definitions/structures/industrial/afr18-village-corridor.yaml
+          test ! -e "$definition"
+          cp "$layout" "$RUNNER_TEMP/afr18-original-layout.json"
+          trap 'cp "$RUNNER_TEMP/afr18-original-layout.json" "$layout"; rm -f "$definition"' EXIT
+          cp "$candidate/candidate.layout.json" "$layout"
+          cp "$candidate/afr18-village-corridor.yaml" "$definition"
+          "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --scene AF-LANDSCAPE-002 --out "$RUNNER_TEMP/afr18-after" --allow-dirty 2>&1 | tee "$RUNNER_TEMP/afr18-evidence/candidate-build.log"
+          cp "$RUNNER_TEMP/afr18-after/build-report.json" "$RUNNER_TEMP/afr18-evidence/candidate-build-report.json"
+          "$BLENDER_PYTHON" arctic-factory/scenes/review_landscape.py --package "$RUNNER_TEMP/afr18-after/package" --out "$RUNNER_TEMP/afr18-evidence/after" --before "$RUNNER_TEMP/afr18-evidence/before" --cases "$CASES" --renderers webgpu --size 1280x720
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: afr18-settlement-review-${{ github.run_id }}
+          path: ${{ runner.temp }}/afr18-evidence
+          if-no-files-found: warn
+          retention-days: 14

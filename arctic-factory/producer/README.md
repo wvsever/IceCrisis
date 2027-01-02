@@ -130,6 +130,30 @@ blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blen
 
 Compare original paired images of the same office and maritime packages using identical cameras, lighting, quality settings and resolution. Inspect exposed stainless railings, galvanized metal, painted or coated aluminium and partially snow-covered surfaces. The graph regression checks the material separation and ORM wiring; it does not establish photographic acceptance or CPU render performance.
 
+### AFR-23: closed CPU water absorption medium
+
+The shared Cycles sea builder uses a closed, consistently outward-facing water boundary instead of one open quad. It preserves the sea-level surface and its 40 km half-extent, adding only distant sides and an artificial bottom 4 km below sea level. The existing water material, absorption coefficients, wave shading and shadow-ray approximation remain unchanged. The closure is a numerical rendering boundary, not measured bathymetry. Actual terrain and submerged asset geometry still come from the scene package. Whole-scene render receipts record these water bounds.
+
+From `producer/`, run:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blender_water_volume.py
+```
+
+Compare original paired fjord, harbour and iceberg images using identical packages, cameras, lighting, quality and resolution. Inspect submerged geometry, waterline colour, distant reflections and grazing-angle boundaries; include a submerged camera if available. The topology regression checks a closed, outward-oriented mesh and its volume, not optical accuracy. The water still approximates backscatter at its surface and does not model volumetric scattering or refractive caustics.
+
+### AFR-23: coupled CPU water dielectric optics
+
+The Cycles water surface uses a single GGX glass closure with IOR 1.333, sharing the existing wave normal and a roughness range of 0.012–0.06 between slick and rippled water. This couples reflection and refraction and supports total internal reflection on submerged paths. The old 45% diffuse backscatter approximation is replaced by a 5% front-face proxy; this is an artistic choice, not a measured scattering coefficient. Shadow rays retain a straight-through transparent approximation with neutral normal-incidence Fresnel transmission; the existing volume absorption coefficients are unchanged. Refractive caustics and physical volumetric scattering are still outside the reference renderer's current scope.
+
+From `producer/`, run:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blender_water_optics.py
+```
+
+Compare original paired fjord, harbour, coastal ice and waterline images at identical package revisions, cameras, lights, resolution and quality. Include near-normal and grazing views; where a submerged camera exists, inspect the transition to total internal reflection. Check dark water and shallow submerged geometry before accepting the reduced diffuse proxy. The graph regression checks the dielectric and absorption configuration, not actual optical accuracy or photographic improvement.
+
 ## Structures
 
 **AFR-17 — fictional station interior proxies (DEV):** `structures/interior_proxy.py` replaces
@@ -208,6 +232,30 @@ Preserve the first real captures as baselines, with exact asset revision, camera
 and backend recorded; compare later iterations using the same settings. Use the existing
 CPU Cycles package review route above as well. These commands have not been executed
 in this connector-only submission; no photographic improvement is certified.
+
+**Interior finishing (AFR-17):** the shared cutaway generator uses staggered timber
+board courses at LOD0, with 2 mm joints, subtle deterministic board tint variation
+and independent texture phase. `parameters.board_width` defaults to 0.19 m; set it
+to 0 for a continuous slab or choose 0.12–0.32 m. Non-timber floors and distant LODs
+retain the continuous slab. Chamfered desk, table and cabinet tops and upholstery
+edges preserve furniture dimensions and use the existing material pipeline. Painted
+walls reuse the satin facade-coating surface, and cabinet hardware uses the
+brushed-stainless surface; the new `hardware` material slot is configurable.
+Existing upholstery remains a moulded-surface approximation, not a dedicated fabric
+shader. No new texture atlas or GPU production dependency is introduced.
+
+From `producer/`, run:
+
+```sh
+python -m unittest af_producer.tests.test_definitions.InteriorFinishingTest
+python ../scenes/preview_structures.py --out /tmp/afr17-finish-review --part afr_office_cutaway --part afr_residential_cutaway --views front34,near
+```
+
+Compare against the previous merged revision using identical camera, resolution,
+lighting, LOD and backend; inspect board joints, material scale, edge highlights
+and any repetition in the original PNGs. Also inspect the technical cutaways for
+unwanted changes to non-timber flooring. This submission contains no verified
+original capture or photographic comparison; tests have been added but not run.
 
 Residential extension: the same proxy is used for rectangular LOD0 windows of lived-in
 fictional houses when curtains are not fully closed. A 5-by-5 vertex grid adds depth cues

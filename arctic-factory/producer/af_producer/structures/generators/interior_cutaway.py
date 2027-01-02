@@ -5,6 +5,7 @@ The ceiling strip supports a visible emissive fixture, not a scene light.
 """
 from .. import design as d
 from .interior_technical import TECHNICAL_TYPES
+from .interior_finishing import floor, soft_box
 
 
 @d.component("interior-desk", width=d.Number(.9, 2.4, 1.4),
@@ -12,7 +13,7 @@ from .interior_technical import TECHNICAL_TYPES
              top=d.Material("wood"), frame=d.Material("frame"))
 def desk(k, c, materials):
     w, h, z = c.width, c.height, c.depth
-    k.box((0, h - .02, 0), (w, .04, z), *c.top, along="x")
+    soft_box(k, (0, h - .02, 0), (w, .04, z), c.top, radius=.006, along="x")
     for x in (-w / 2 + .08, w / 2 - .08):
         for p in (-z / 2 + .07, z / 2 - .07):
             k.box((x, (h - .04) / 2, p), (.045, h - .04, .045), *c.frame)
@@ -29,12 +30,12 @@ def desk(k, c, materials):
 def chair(k, c, materials):
     w, z, h = c.width, c.depth, c.height
     seat = .45
-    k.box((0, seat, 0), (w, .07, z), *c.upholstery)
+    soft_box(k, (0, seat, 0), (w, .07, z), c.upholstery)
     for x in (-w / 2 + .045, w / 2 - .045):
         for p in (-z / 2 + .045, z / 2 - .045):
             k.box((x, (seat - .035) / 2, p), (.032, seat - .035, .032), *c.frame)
         k.box((x, (h + seat) / 2, z / 2 - .04), (.032, h - seat, .032), *c.frame)
-    k.box((0, h - .13, z / 2 - .04), (w, .26, .075), *c.upholstery)
+    soft_box(k, (0, h - .13, z / 2 - .04), (w, .26, .075), c.upholstery)
     if k.detail == 0:
         for x in (-w / 2 + .045, w / 2 - .045):
             k.box((x, .20, 0), (.027, .027, z - .09), *c.frame)
@@ -81,7 +82,7 @@ def bed(k, c, materials):
             k.box((x, .05, p), (.09, .10, .09), *c.frame)
     k.box((0, .46, 0), (w - .06, .20, z - .08), "moulded", (.86, .84, .78), .03)
     k.box((0, h / 2, z / 2 - .04), (w, h, .08), *c.frame)
-    k.box((0, .585, -.20), (w - .09, .05, z - .53), *c.bedding)
+    soft_box(k, (0, .585, -.20), (w - .09, .05, z - .53), c.bedding, radius=.018)
     if k.detail < 2:
         for x in (-w * .24, w * .24):
             k.box((x, .61, z / 2 - .30), (w * .43, .10, .34), "moulded", (.91, .89, .84), .03)
@@ -105,9 +106,9 @@ def sofa(k, c, materials):
     for i in range(n):
         span = (w - .30) / n
         x = -w / 2 + .15 + (i + .5) * span
-        k.box((x, .44, -.09), (span - .012, .10, z - .22), *c.upholstery)
+        soft_box(k, (x, .44, -.09), (span - .012, .10, z - .22), c.upholstery, radius=.035)
         if k.detail < 2:
-            k.box((x, h - .16, z / 2 - .22), (span - .025, .28, .12), *c.upholstery)
+            soft_box(k, (x, h - .16, z / 2 - .22), (span - .025, .28, .12), c.upholstery, radius=.035)
     if k.detail == 0:
         k.box((-w * .25, .65, .12), (.30, .30, .10), "moulded", (.59, .47, .36), .04)
 
@@ -117,7 +118,7 @@ def sofa(k, c, materials):
              top=d.Material("wood"), frame=d.Material("frame"))
 def table(k, c, materials):
     w, z, h = c.width, c.depth, c.height
-    k.box((0, h - .025, 0), (w, .05, z), *c.top, along="x")
+    soft_box(k, (0, h - .025, 0), (w, .05, z), c.top, radius=.008, along="x")
     for x in (-w / 2 + .09, w / 2 - .09):
         for p in (-z / 2 + .09, z / 2 - .09):
             k.box((x, (h - .05) / 2, p), (.055, h - .05, .055), *c.frame)
@@ -134,13 +135,13 @@ def cabinet(k, c, materials):
     w, z, h = c.width, c.depth, c.height
     k.box((0, .05, .025), (w - .10, .10, z - .10), *c.finish)
     k.box((0, (.10 + h - .04) / 2, .015), (w, h - .14, z - .03), *c.finish)
-    k.box((0, h - .02, 0), (w, .04, z), *c.counter)
+    soft_box(k, (0, h - .02, 0), (w, .04, z), c.counter, radius=.006)
     span = w / c.doors
     for i in range(c.doors):
         x = -w / 2 + (i + .5) * span
         k.box((x, (.10 + h - .04) / 2, -z / 2 + .012), (span - .008, h - .15, .024), *c.finish)
         if k.detail == 0:
-            k.box((x, h - .16, -z / 2 - .015), (.12, .018, .03), *c.counter)
+            k.box((x, h - .16, -z / 2 - .015), (.12, .018, .03), *materials.hardware)
 
 
 @d.component("interior-partition", width=d.Number(.9, 3.0, 1.8),
@@ -170,6 +171,8 @@ FLOOR_TYPES = ("interior-desk", "interior-chair", "interior-shelf", "interior-be
 
 
 def fits(p, components, materials):
+    if 0 < p.board_width < .12:
+        yield "board_width must be zero or at least .12 metres"
     for c in components:
         if c.type not in (*FLOOR_TYPES, "interior-ceiling-light"):
             continue
@@ -190,21 +193,23 @@ def fits(p, components, materials):
 
 @d.generator("interior-cutaway",
              parameters=dict(width=d.Number(3, 8, 4.8), depth=d.Number(3, 8, 4.2),
-                             height=d.Number(2.3, 3.5, 2.6), ceiling_depth=d.Number(.9, 2.0, 1.5)),
+                             height=d.Number(2.3, 3.5, 2.6), ceiling_depth=d.Number(.9, 2.0, 1.5),
+                             board_width=d.Number(0, .32, .19)),
              materials=dict(floor=d.Finish("timber", (.65, .56, .44), .05),
                             foundation=d.Finish("masonry", (.54, .53, .50), .05),
-                            wall=d.Finish("moulded", (.81, .80, .76), .04),
+                            wall=d.Finish("facade-coating", (.81, .80, .76), .02),
+                            hardware=d.Finish("brushed-stainless", (.68, .69, .69), .02),
                             wood=d.Finish("timber", (.70, .62, .51), .04),
                             frame=d.Finish("moulded", (.23, .25, .26), .04),
                             upholstery=d.Finish("moulded", (.28, .34, .39), .05)),
              components=(*FLOOR_TYPES, "interior-ceiling-light"),
-             check=fits, rests=True, snow=0, uses=("adventure", "settlement", "exploration"))
+             check=fits, version=2, rests=True, snow=0, uses=("adventure", "settlement", "exploration"))
 def cutaway(k, parameters, components, materials):
     w, z, h = parameters.width, parameters.depth, parameters.height
     with k.using(snow=0):
         # Ground-supported standalone cutaway: buried footing keeps uneven terrain from exposing a gap.
         k.box((0, -.56, 0), (w, .88, z), *materials.foundation)
-        k.box((0, -.06, 0), (w, .12, z), *materials.floor, along="x")
+        floor(k, w, z, materials.floor, parameters.board_width)
         k.box((0, h / 2, z / 2 - .06), (w, h, .12), *materials.wall)
         k.box((-w / 2 + .06, h / 2, -.06), (.12, h, z - .12), *materials.wall)
         cd = parameters.ceiling_depth

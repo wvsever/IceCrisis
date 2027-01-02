@@ -8,7 +8,7 @@ Two factories make content. A third part, the Remote Execution Factory, makes no
 |---|---|---|
 | Characters and animals: mesh, rig, clips, fur, skin, eyes | 3D Factory | Also the bear cub that Arctic Rescue needs |
 | Carried or worn objects, fish, HUD pictures, sound sets of the inventory | 3D Factory | Sound stays here until AE-09 needs something else |
-| Vehicles that somebody drives | 3D Factory | The pickup of Charge Rage. The car of Bear Left Rally is made in its own code |
+| Vehicles that somebody drives | 3D Factory | The pickup of Charge Rage and the car of Bear Left Rally |
 | Land, mountains, glaciers, shore, caves | Arctic Factory | |
 | Floes, bergs, brash, ridges | Arctic Factory for everything new | Existing floes and iceberg keep their historical 3D Factory IDs and recorded revisions; development replacements follow decision 0007. `producer/ice.py` remains historical. The files that games load now come from [`game_ice.py`](../../arctic-factory/producer/af_producer/game_ice.py), which uses the GLB export of the 3D Factory |
 | Buildings, ships, platforms, harbour, car parks and other fixed structures | Arctic Factory | |
