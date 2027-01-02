@@ -14,6 +14,7 @@ from .harbour import GALV, _lod
 from .rocks import PLAIN, ROCK, broken_rock
 from .ruins import _ashlar
 from .shapes import block, dice, normals
+from .surfaces import INDEX
 
 ROAD = ("racing", "driving", "exploration")
 DECK = Path(__file__).resolve().parents[3] / "sources" / "measured" / "storseisundet-deck.json"
@@ -90,6 +91,46 @@ def _asphalt(k, line, half, yellow, edges, tint, middle):
     if yellow:
         for dash in _dash_lines(line):
             _sweep(k, dash, strip(0, .11), "road-paint", middle, .45, False)
+
+
+def _resurfacing_factor(station):
+    """Sparse, broad resurfacing tones along continuous road chainage (metres).
+
+    Artistic maintenance variation, not a survey of actual repair locations.
+    Feathered boundaries and a modest neutral darkening avoid tile repetition.
+    Whole-width resurfacing bands remain resolvable on the coarse road mesh.
+    """
+    s = np.asarray(station, dtype=float)
+    cell = np.floor(s / 64.).astype(np.int64)
+    local = s - cell * 64.
+    active = (cell * 73 + 19) % 97 < 42
+    centre = 32. + ((cell * 29 + 11) % 17 - 8)
+    radius = 10. + (cell * 13 + 5) % 7
+    edge = np.clip((radius - np.abs(local - centre)) / 5., 0., 1.)
+    coverage = active * edge * edge * (3. - 2. * edge)
+    return 1. - coverage * (.10 + .06 * ((cell * 31 + 7) % 11) / 10.)
+
+
+def _apply_resurfacing(k, first_chunk, line, station):
+    """Modulate existing asphalt vertex tint only; never add a repair mesh.
+
+    The carriageway grid vertices lie on transverse sections of the supplied
+    line. Associate them with the nearest section in the local horizontal
+    plane, then evaluate the continuous survey-chainage field. Its positions
+    are independent of asset name, seed, texture UV and LOD.
+    """
+    line = np.asarray(line, float)
+    station = np.asarray(station, float)
+    if station.shape != (len(line),):
+        raise ValueError("one chainage per road station required")
+    inv = np.linalg.inv(k.m[:3, :3])
+    for positions, _, _, tint, surface, _, _ in k.chunks[first_chunk:]:
+        if not np.all(surface == INDEX["asphalt"]):
+            continue
+        local = (positions - k.m[:3, 3]) @ inv.T
+        delta = local[:, None, [0, 2]] - line[None, :, [0, 2]]
+        row = np.argmin(np.sum(delta * delta, axis=-1), axis=1)
+        tint[:, :3] *= _resurfacing_factor(station[row])[:, None]
 
 
 def _railing(k, line, height=1.15, coat=lambda wear: ("painted-steel", RAIL, wear)):
@@ -180,7 +221,9 @@ def surveyed_bridge(k, which="storseisundet", width=7.6):
 def surveyed_road(k, which="01", shoulder=.8):
     """Bare asphalt on its surveyed line, with its edges going down into the ground of AF-TERRAIN-003. Its lines go on over the bridges. `survey.place` says where it stands, and `survey.lowest` how high."""
     a, b = survey.stretches()[int(which) - 1]; line = survey.deck((a, b), (b - a) / max(2, round((b - a) / _lod(k, 2.5, 5, 10)))) - (0, .07 + survey.lowest((a, b)), 0); half = 3.38
+    first_chunk = len(k.chunks)
     _carriageway(k, line, half)
+    _apply_resurfacing(k, first_chunk, line, np.linspace(a, b, len(line)))
     with k.using(snow=0):
         for o in ([(-half - shoulder - .1, -.45), (-half - shoulder, .03), (-half, .05)], [(half, .05), (half + shoulder, .03), (half + shoulder + .1, -.45)]):
             _sweep(k, line, o, "asphalt", TAR, .5, False)
