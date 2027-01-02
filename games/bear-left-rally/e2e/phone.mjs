@@ -11,8 +11,6 @@ import { files, launch, listen, options, seen, witness } from '../../../arctic-e
 
 const o = options({ part: ['layout', 'drive', 'thumbs', 'motion', 'finish', 'life'], backend: ['webgpu', 'webgl2'], build: 'text' }), out = o.words[0] ?? 'test-results/phone', backend = o.backend ?? 'webgpu';
 /** What the page gets, in CSS pixels. In Safari the bars take some of the screen. `edge`: what the notch and the home bar cover, as left, top, right and bottom. */
-/** Defects that are known, as the check says them. They are told, and do not fail. One that is mended has to go from here. */
-const KNOWN = [];
 const PHONES = {
   'iphone-landscape': { width: 852, height: 393, edge: [59, 0, 59, 21] },
   'iphone-safari-landscape': { width: 734, height: 343, edge: [0, 0, 0, 21] },
@@ -22,7 +20,7 @@ const PHONES = {
 };
 mkdirSync(out, { recursive: true });
 const site = await files(o.build ?? 'dist'), browser = await launch(chromium, { backend }), receipt = { backend, parts: {} };
-let bad = 0; const met = new Set(), fail = (why) => { if (KNOWN.includes(why)) { met.add(why); console.log(`KNOWN  ${why}`); } else { bad++; console.error(`WRONG  ${why}`); } }, check = (good, why) => { if (!good) fail(why); return good; };
+let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); }, check = (good, why) => { if (!good) fail(why); return good; };
 
 const inside = (a, b) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3], over = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
@@ -35,7 +33,7 @@ async function hands(page) {
   return {
     async down(id) { const b = await page.locator(`#${id}`).boundingBox(); if (!ids.includes(id)) ids.push(id); down.set(id, { x: b.x + b.width / 2, y: b.y + b.height / 2 }); await send('touchStart'); },
     async slide(id, x) { const p = down.get(id); down.set(id, { x: p.x + x, y: p.y }); await send('touchMove'); },
-    async up(id) { down.delete(id); await send('touchEnd'); },
+    /* Chromium lets go of the fingers that are named in the end. */ async up(id) { const p = down.get(id); down.delete(id); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ ...p, id: ids.indexOf(id) }] }); },
     async cancel() { down.clear(); await send('touchCancel'); },
   };
 }
@@ -70,11 +68,14 @@ const PARTS = {
       // The fullest the screen gets: four notes, a split, a ghost ahead and a broken car.
       await page.evaluate(() => { rally.put(900, 25); rally.drive(60); const calls = document.getElementById('calls'); while (calls.children.length < 4) calls.append(calls.firstElementChild.cloneNode(true)); document.getElementById('split').textContent = 'Split 2  1:23.45  +0:01.20'; document.getElementById('gap').textContent = '+12.3'; document.getElementById('harm').textContent = 'Engine 62% · Pulls right'; });
       await page.evaluate(() => rally.settle()); await page.screenshot({ path: join(out, `${name}-road.png`), timeout: 120_000 });
-      const { boxes, canvas } = await page.evaluate((PADS) => { const box = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom].map(Math.round); }; return { canvas: box('view'), boxes: Object.fromEntries(['calls', 'clock', 'split', 'gap', 'dash', 'way', ...PADS].map((id) => [id, box(id)])) }; }, PADS), all = Object.entries(boxes), road = [width * 0.3, height * 0.45, width * 0.7, height * 0.9];
-      found[name].boxes = boxes; check(String(canvas) === String([0, 0, width, height]), `${name}: the picture is ${canvas}`);
-      for (const [id, b] of all) { check(inside(b, safe), `${name}: ${id} is off the screen or under the notch: ${b}`); check(!over(b, road), `${name}: ${id} covers the road: ${b}`); }
-      for (const id of PADS) { const [x, y, right, bottom] = boxes[id]; check(right - x >= 44 && bottom - y >= 44, `${name}: ${id} is too small for a thumb: ${boxes[id]}`); check(await page.evaluate(([id, x, y]) => document.elementFromPoint(x, y)?.closest(`#${id}`) != null, [id, (x + right) / 2, (y + bottom) / 2]), `${name}: ${id} cannot be touched`); }
-      all.forEach(([a, p], n) => { for (const [b, q] of all.slice(n + 1)) check(!over(p, q), `${name}: ${a} and ${b} are over each other: ${p} and ${q}`); });
+      for (const how of ['thumb', 'motion']) {
+        const { boxes, canvas } = await page.evaluate(([ids, tilt]) => { document.documentElement.classList.toggle('tilt', tilt); const box = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return [r.x, r.y, r.right, r.bottom].map(Math.round); }; return { canvas: box('view'), boxes: Object.fromEntries(ids.map((id) => [id, box(id)])) }; }, [['calls', 'clock', 'split', 'gap', 'dash', 'way', ...PADS.filter((id) => id !== 'pad' || how === 'thumb')], how === 'motion']);
+        // The road before the car, from under the notes to its roof. What stands beside or on the car itself is not in this.
+        const all = Object.entries(boxes), road = [width * 0.33, height * 0.36, width * 0.67, height * 0.55], here = `${name}, ${how}`; found[name][how] = boxes; check(String(canvas) === String([0, 0, width, height]), `${here}: the picture is ${canvas}`);
+        for (const [id, b] of all) { check(inside(b, safe), `${here}: ${id} is off the screen or under the notch: ${b}`); check(!over(b, road), `${here}: ${id} covers the road: ${b}`); }
+        for (const [id, [x, y, right, bottom]] of all) if (PADS.includes(id)) { check(right - x >= 44 && bottom - y >= 44, `${here}: ${id} is too small for a thumb: ${boxes[id]}`); check(await page.evaluate(([id, x, y]) => !!document.elementFromPoint(x, y)?.closest(`#${id}`), [id, (x + right) / 2, (y + bottom) / 2]), `${here}: ${id} cannot be touched`); }
+        all.forEach(([a, p], n) => { for (const [b, q] of all.slice(n + 1)) check(!over(p, q), `${here}: ${a} and ${b} are over each other: ${p} and ${q}`); });
+      }
     }
     return { cover, found, ...(await close('layout')) };
   },
@@ -162,7 +163,6 @@ const PARTS = {
       await page.evaluate(() => document.getElementById('start').click()); if (!check(await running(), `${name}: the run does not start`)) continue;
       await page.evaluate(away); found[name] = !(await running()) && (await page.locator('#start').innerText()) === 'Go on'; check(found[name], `${name}: the run is not paused`);
     }
-    for (const k of KNOWN) check(met.has(k), `this is mended, so take it from KNOWN: ${k}`);
     return { found, ...(await close('life', null)) };
   },
 };
