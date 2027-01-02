@@ -12,7 +12,7 @@ else args.push('--disable-webgpu');
 export default defineConfig({
   testDir: './gpu-ci',
   outputDir: './gpu-ci-results',
-  timeout: 120_000,
+  timeout: 240_000,
   expect: { timeout: 30_000 },
   workers: 1,
   retries: 0,

@@ -1,0 +1,58 @@
+schemaVersion: 1
+id: greenland-small-yellow
+title: Greenlandic house, yellow
+generator: house
+exact: true
+part: {asset: AF-HOUSE-001, name: greenland_small_yellow}
+parameters:
+  ridge: left-right
+  width: 8.4
+  depth: 6.6
+  floors: 1
+  floorHeight: 3.1
+  foundation: 1.1
+  weathered: [front, right]
+  roof: {pitch: 48}
+  snow: {depth: 0.23, cover: [0.75, 0.95], ice: [0.5, 0.4], bare: [[-0.6, 2, 0.48]], slides: [[1, 1.55, 3.3, 2.3]]}
+materials:
+  facade: {tint: [0.8, 0.62, 0.2]}
+  trim: aged-white
+  roof: grey-felt
+  foundation: {tint: [0.6, 0.59, 0.57]}
+components:
+  - {id: front-window, type: window, host: main.front, x: -2.6, sill: 0.9, width: 1.15, height: 1.3, rows: 3}
+  - {id: front-window-2, type: window, host: main.front, x: 0, sill: 0.9, width: 1.15, height: 1.3, rows: 3, curtain: 0.5}
+  - {id: front-window-3, type: window, host: main.front, x: 2.6, sill: 0.9, width: 1.15, height: 1.3, rows: 3, curtain: 0.5}
+  - {id: back-window, type: window, host: main.back, x: -2.4, sill: 0.9, width: 1, height: 1.2, rows: 3}
+  - {id: left-door, type: door, host: main.left, x: 1.5, colour: [0.17, 0.3, 0.22]}
+  - {id: left-window, type: window, host: main.left, x: -1.2, sill: 0.9, width: 1.15, height: 1.3, rows: 3, lit: 0.5}
+  - {id: left-window-2, type: window, host: main.left, x: 0, sill: 3.7, width: 1, height: 1.2, rows: 3}
+  - {id: right-window, type: window, host: main.right, x: -1.6, sill: 0.9, width: 1, height: 1.3, rows: 3, curtain: 0.6}
+  - {id: right-window-2, type: window, host: main.right, x: 1.6, sill: 0.9, width: 1, height: 1.3, rows: 3}
+  - {id: right-window-3, type: window, host: main.right, x: 0, sill: 3.7, width: 1, height: 1.2, rows: 3, curtain: 0.5}
+  - {id: chimney, type: chimney, host: main, across: -0.6, along: 2, above: 0.7, below: 1.3, pots: 1, colour: [0.7, 0.69, 0.66]}
+  - {id: entrance, type: entrance, host: main.left, x: 1.5, stair: right, width: 1.7, depth: 1.4, rail: v}
+  - {id: hood, type: hood, host: main.left, x: 1.5, y: 3.42, width: 1.4, depth: 0.95}
+  - {id: lamp, type: lamp, host: main.left, x: 0.62, y: 3}
+  - {id: scraper, type: scraper, host: main.left, x: 0.92, y: 1.08, out: 0.9}
+  - {id: dish, type: dish, host: main.left, x: -2.75, y: 3.4}
+  - {id: vents, type: vents, host: main.front, places: [-1.4, 1.4], y: 0.65}
+  - {id: firewood, type: firewood, host: main.front, from: -2.1, to: -0.75, out: 0.32, y: 0.08, height: 0.95}
+  - {id: shovel, type: shovel, host: main.front, x: 1.3, y: 0.08}
+  - {id: skis, type: skis, host: main.front, x: 3.42, y: 0.05, colour: [0.72, 0.56, 0.2]}
+  - {id: antlers, type: antlers, host: main.right, x: 0, y: 3.78, size: 0.9}
+  - {id: meter, type: meter, host: main.right, x: -2.82, y: 2.4, top: 3.9, foot: 0.7}
+  - {id: hatch, type: hatch, host: main.right, x: 0.1, y: 0.52, width: 0.9, height: 0.56}
+  - {id: grille, type: grille, host: main.right, x: 2.75, y: 3.4}
+  - {id: roof-ladder, type: roof-ladder, host: main, slope: -1, along: 2.75}
+  - {id: shed, type: annex, form: free, position: [-1.7, 0, 3.3], rotation: {yaw: 90}, width: 3.8, length: 3.6, wallHeight: 2.1, walls: [left, right, back], gables: [left, right], weathered: [right], roof: {pitch: 22, verge: 0.18, slopes: [-1]}, snow: {depth: 0.25, cover: [1, 1], ice: [0, 0.5], bare: [], slides: []}}
+  - {id: shed-right-door, type: door, host: shed.right, x: -1.2, colour: [0.5, 0.33, 0.1], width: 0.8, height: 1.85, glazing: 0}
+  - {id: shed-back-window, type: window, host: shed.back, x: 0, sill: 0.9, width: 0.7, height: 0.6, rows: 1}
+  - {id: entrance-2, type: entrance, host: shed.right, x: -1.2, stair: out, width: 1.1, depth: 0.5, rail: none, flight: 1}
+  - {id: gas, type: gas, host: shed.right, x: 0.9, y: 0.05}
+  - {id: drifts, type: drifts, host: main, footprints: [[-3.3, -4.2, 3.3, 4.2], [-5.2, -3.5, -3.2, 0.1]], wind: [1, 0.35], height: 0.75, reach: 1.1, paths: [{line: [[-4.3, -4.95], [-5, -5.1], [-5.5, -5.6]], half: 0.55}, {line: [[-4.5, 2.2], [-4.7, 3.4], [-5.4, 4.6]], half: 0.45}], heaps: [{line: [[3.95, 1.8], [3.95, 3.1]], radius: 0.72, height: 0.6}], lumps: [[4.05, 1.7], [4.05, 3.2]], spread: 0.4}
+  - {id: dormer, type: annex, form: free, position: [0.2, 0, -1.55], width: 2, length: 3, wallHeight: 1.8, walls: [front, right, left], gables: [front], weathered: [front], floor: 4.35, roof: {pitch: 40, eaves: 0.18}, snow: {depth: 0.17, cover: [1, 1], ice: [0.3, 0.3], bare: [], slides: []}, foundation: false}
+  - {id: dormer-front-window, type: window, host: dormer.front, x: 0, sill: 0.85, width: 0.95, height: 1.05, curtain: 0.4}
+provenance:
+  source: original-design
+  notes: [Taken over from the Python function that drew this part; its geometry stays the same.]

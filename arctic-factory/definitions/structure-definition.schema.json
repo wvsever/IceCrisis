@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:arctic-factory:schema:structure-definition:1",
+  "title": "Arctic Factory structure definition, version 1",
+  "description": "The frame of every YAML file in definitions/. What parameters, materials and components hold is declared by the generator in Python and checked after inheritance.",
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$"},
+    "componentId": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,62}$"},
+    "partName": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,79}$"},
+    "text": {"type": "string", "pattern": "^[^\\n]{1,300}$"},
+    "texts": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/text"}},
+    "number": {"type": "number", "minimum": -10000, "maximum": 10000},
+    "position": {"description": "x, y, z in metres in the frame of the structure, or of the host where the generator says so. +Y up, the front faces -Z.", "type": "array", "minItems": 3, "maxItems": 3, "items": {"$ref": "#/$defs/number"}},
+    "rotation": {
+      "description": "Degrees; yaw about +Y, then pitch about +X, then roll about +Z.",
+      "type": "object", "additionalProperties": false,
+      "properties": {"yaw": {"$ref": "#/$defs/number"}, "pitch": {"$ref": "#/$defs/number"}, "roll": {"$ref": "#/$defs/number"}}
+    },
+    "component": {
+      "type": "object", "required": ["id", "type"],
+      "properties": {
+        "id": {"$ref": "#/$defs/componentId"},
+        "type": {"description": "A component type of the generator, or group or structure.", "type": "string"},
+        "host": {"type": "string"},
+        "position": {"$ref": "#/$defs/position"},
+        "rotation": {"$ref": "#/$defs/rotation"},
+        "present": {"type": "boolean"},
+        "repeat": {
+          "type": "object", "additionalProperties": false, "required": ["count", "step"],
+          "properties": {"count": {"type": "integer", "minimum": 0, "maximum": 200}, "step": {"$ref": "#/$defs/position"}}
+        },
+        "components": {"$ref": "#/$defs/components"},
+        "assembly": {"$ref": "#/$defs/id"},
+        "definition": {"$ref": "#/$defs/id"}
+      }
+    },
+    "components": {"type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/component"}},
+    "changes": {
+      "description": "Changes to inherited components: remove, then set, then add.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "remove": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "set": {"type": "object", "additionalProperties": {"type": "object"}},
+        "add": {"type": "array", "items": {"$ref": "#/$defs/component"}}
+      }
+    },
+    "part": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "asset": {"type": "string", "pattern": "^AF-[A-Z]+-[0-9]{3}$"},
+        "name": {"$ref": "#/$defs/partName"},
+        "kind": {"enum": ["land", "water"]},
+        "snow": {"type": "number", "minimum": 0, "maximum": 2},
+        "rests": {"type": "boolean"},
+        "dry": {"type": "boolean"}
+      }
+    },
+    "provenance": {
+      "type": "object", "additionalProperties": false, "required": ["source"],
+      "properties": {
+        "source": {"enum": ["original-design", "licensed-reference", "owner-photographs"]},
+        "references": {"$ref": "#/$defs/texts"}, "measured": {"$ref": "#/$defs/texts"}, "estimated": {"$ref": "#/$defs/texts"}, "notes": {"$ref": "#/$defs/texts"}
+      }
+    },
+    "fields": {
+      "type": "object",
+      "additionalProperties": {
+        "anyOf": [
+          {"type": "object", "additionalProperties": false, "required": ["min", "max"], "properties": {"min": {"$ref": "#/$defs/number"}, "max": {"$ref": "#/$defs/number"}, "step": {"type": "number", "exclusiveMinimum": 0}}},
+          {"type": "object", "additionalProperties": false, "required": ["choices"], "properties": {"choices": {"type": "array", "minItems": 1, "maxItems": 100}, "weights": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "number", "minimum": 0}}}}
+        ]
+      }
+    },
+    "variants": {
+      "type": "object", "additionalProperties": false, "required": ["count", "seed", "fields"],
+      "properties": {"count": {"type": "integer", "minimum": 1, "maximum": 200}, "seed": {"type": "integer", "minimum": 0}, "fields": {"$ref": "#/$defs/fields"}}
+    },
+    "variation": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "title": {"$ref": "#/$defs/text"}, "style": {"$ref": "#/$defs/id"}, "part": {"$ref": "#/$defs/part"}, "parameters": {"type": "object"},
+        "materials": {"type": "object"}, "components": {"$ref": "#/$defs/components"}, "changes": {"$ref": "#/$defs/changes"}
+      }
+    },
+    "structure": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "id"],
+      "properties": {
+        "schemaVersion": {"const": 1}, "kind": {"const": "structure"}, "id": {"$ref": "#/$defs/id"}, "title": {"$ref": "#/$defs/text"},
+        "generator": {"$ref": "#/$defs/id"}, "extends": {"$ref": "#/$defs/id"},
+        "abstract": {"description": "Only a base for others; no part is made of it.", "type": "boolean"},
+        "exact": {"description": "An exact reconstruction: neither it nor what extends it may be randomized.", "type": "boolean"},
+        "style": {"$ref": "#/$defs/id"}, "part": {"$ref": "#/$defs/part"}, "parameters": {"type": "object"}, "materials": {"type": "object"},
+        "components": {"$ref": "#/$defs/components"}, "changes": {"$ref": "#/$defs/changes"},
+        "variations": {"type": "object", "additionalProperties": {"$ref": "#/$defs/variation"}},
+        "variants": {"$ref": "#/$defs/variants"}, "provenance": {"$ref": "#/$defs/provenance"}
+      }
+    },
+    "style": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "kind", "id", "generator"],
+      "properties": {
+        "schemaVersion": {"const": 1}, "kind": {"const": "style"}, "id": {"$ref": "#/$defs/id"}, "title": {"$ref": "#/$defs/text"}, "generator": {"$ref": "#/$defs/id"},
+        "parameters": {"type": "object"}, "materials": {"type": "object"}, "changes": {"$ref": "#/$defs/changes"}
+      }
+    },
+    "assembly": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "kind", "id", "components"],
+      "properties": {
+        "schemaVersion": {"const": 1}, "kind": {"const": "assembly"}, "id": {"$ref": "#/$defs/id"}, "title": {"$ref": "#/$defs/text"}, "components": {"$ref": "#/$defs/components"}
+      }
+    },
+    "finishes": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "kind", "id", "finishes"],
+      "properties": {
+        "schemaVersion": {"const": 1}, "kind": {"const": "finishes"}, "id": {"$ref": "#/$defs/id"}, "title": {"$ref": "#/$defs/text"},
+        "finishes": {"type": "object"}
+      }
+    },
+    "collection": {
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "kind", "id", "title", "members"],
+      "properties": {
+        "schemaVersion": {"const": 1}, "kind": {"const": "collection"}, "id": {"$ref": "#/$defs/id"}, "title": {"$ref": "#/$defs/text"}, "part": {"$ref": "#/$defs/part"},
+        "members": {
+          "type": "array", "minItems": 1, "maxItems": 100,
+          "items": {
+            "anyOf": [
+              {"type": "object", "additionalProperties": false, "required": ["definition"], "properties": {"definition": {"$ref": "#/$defs/id"}}},
+              {"type": "object", "additionalProperties": false, "required": ["definition", "variants"], "properties": {"id": {"$ref": "#/$defs/id"}, "definition": {"$ref": "#/$defs/id"}, "variants": {"$ref": "#/$defs/variants"}}}
+            ]
+          }
+        }
+      }
+    }
+  }
+}

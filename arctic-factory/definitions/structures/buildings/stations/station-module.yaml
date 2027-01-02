@@ -1,0 +1,34 @@
+# The cabins of a research station or an outpost. Each is a part of AF-STATION-001 and can stand in a larger structure as
+# well: see field-outpost.yaml. The door faces -Z; the ground is at Y = 0.
+schemaVersion: 1
+id: station-module
+abstract: true
+generator: station-module
+title: Station module
+part: {asset: AF-STATION-001}
+parameters: {length: 8.0, width: 3.2, height: 2.9, legs: 1.6, windows: 3, lit: true}
+materials:
+  shell: {surface: painted-steel, tint: red, wear: 0.25}
+variations:
+  red:
+    title: Station module, colour red
+    part: {name: module_red}
+  blue:
+    title: Station module, colour blue
+    part: {name: module_blue}
+    materials: {shell: {tint: blue}}
+  green:
+    title: Station module, colour green
+    part: {name: module_green}
+    materials: {shell: {tint: green}}
+  long:
+    title: Long station module
+    part: {name: module_long}
+    parameters: {length: 14.0, windows: 5}
+    materials: {shell: {tint: orange}}
+  ground:
+    title: Module on the ground
+    part: {name: module_ground}
+    parameters: {length: 6.0, legs: 0, windows: 2, lit: false}
+    materials: {shell: {tint: white}}
+provenance: {source: original-design}

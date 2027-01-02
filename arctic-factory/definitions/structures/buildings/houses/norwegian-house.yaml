@@ -1,0 +1,113 @@
+# Norwegian timber house of two storeys on a low stone foundation, its long side to the front, tall windows of eight panes.
+# Places are shares of a wall (`at`), so that the house can grow and shrink. Variations extend this definition.
+schemaVersion: 1
+id: norwegian-house
+title: Norwegian house
+generator: house
+part: {asset: AF-HOUSE-002}
+parameters:
+  ridge: left-right
+  width: 9.6
+  depth: 7.2
+  floors: 2
+  floorHeight: 2.7
+  foundation: 0.7
+  band: 2.72
+  wear: 0.17
+  wind: [0.45, -1]
+  roof: {pitch: 38, eaves: 0.48, verge: 0.45, thickness: 0.16, gutter: true, cover: slate}
+materials:
+  facade: house-white
+  trim: chalk
+  roof: roof-slate
+  foundation: dark-rubble
+  door: green-door
+components:
+  - {id: front-door, type: door, host: main.front, at: 0, width: 1.25, height: 2.3, leaves: 2, glazing: 0.4}
+  - {id: back-door, type: door, host: main.back, at: -0.35}
+  - {id: front-windows, type: windows, host: main.front, spacing: 2.3, sill: 0.8, width: 1, height: 1.5, rows: 4}
+  - {id: back-windows, type: windows, host: main.back, spacing: 2.8, sill: 0.8, width: 1, height: 1.5, rows: 4}
+  - {id: left-windows, type: windows, host: main.left, spacing: 3.2, sill: 0.8, width: 1, height: 1.5, rows: 4}
+  - {id: right-windows, type: windows, host: main.right, spacing: 3.2, sill: 0.8, width: 1, height: 1.5, rows: 4}
+  - {id: left-gable-window, type: window, host: main.left, gable: true, width: 0.9, height: 1.2, rows: 3}
+  - {id: right-gable-window, type: window, host: main.right, gable: true, width: 0.9, height: 1.2, rows: 3, curtain: 0.5}
+  - {id: chimney, type: chimney, host: main, across: -0.35, along: 1.6, above: 0.9, size: [0.62, 0.78]}
+  - {id: roof-ladder, type: roof-ladder, host: main, slope: -1, along: 0.8}
+  - {id: portico, type: portico, host: main.front}
+  - {id: back-entrance, type: entrance, door: back-door, stair: out, width: 1.6, depth: 1.2, rail: none, railing: grey-wood, planks: grey-wood, flight: 1.4}
+  - {id: back-hood, type: hood, door: back-door}
+  - {id: back-lamp, type: lamp, door: back-door, offset: -0.85}
+  - {id: heat-pump, type: heat-pump, host: main.back, at: 0.15}
+  - {id: firewood, type: firewood, host: main.back, at: 0.75, length: 2, height: 1}
+  - {id: meter, type: meter, host: main.right, at: 0.9}
+  - {id: antlers, type: antlers, host: main.right, at: 0}
+  - {id: grille, type: grille, host: main.left, at: 0.9}
+  - {id: skis, type: skis, host: main.front, at: 0.9}
+  - {id: shovel, type: shovel, host: main.front, at: -0.9, colour: [0.62, 0.26, 0.12]}
+  - {id: drifts, type: drifts, height: 0.65, reach: 1.5}
+variations:
+  # Ochre house with a cross gable over the door, after the villas of the 1890s.
+  cross-gable:
+    title: Norwegian villa with a cross gable
+    parameters:
+      width: 11.2
+      depth: 7.8
+      roof: {pitch: 40}
+    materials:
+      facade: ochre
+      trim: cream
+      door: pine-door
+    changes:
+      remove: [front-door, portico]
+      add:
+        - {id: cross-gable, type: annex, side: front, out: 0.9, width: 3.8, length: 3.8, wallHeight: 5.4, band: 2.72, weathered: [], roof: {pitch: 42, eaves: 0.36, verge: 0.38}}
+        - {id: front-door, type: door, host: cross-gable.front, width: 1.4, height: 2.3, leaves: 2, glazing: 0.4}
+        - {id: cross-gable-window, type: window, host: cross-gable.front, sill: 3.5, width: 1.5, height: 1.5, columns: 3, rows: 4}
+        - {id: front-steps, type: broad-steps, host: cross-gable.front, width: 2.6}
+  # Pale-blue house of a storey and a half with a veranda across the front and a lean-to kitchen.
+  veranda:
+    title: Norwegian house with a veranda and a kitchen
+    parameters:
+      width: 8.8
+      depth: 6.8
+      floors: 1
+      kneeWall: 0.5
+      band: 0
+      roof: {pitch: 43}
+    materials:
+      facade: pale-blue
+      roof: grey-felt
+      door: red-door
+    changes:
+      remove: [portico, skis, firewood]
+      add:
+        - {id: veranda, type: veranda, door: front-door, railing: trim}
+        - {id: veranda-roof, type: veranda-roof, host: main.front}
+        - {id: kitchen, type: annex, form: lean-to, side: right, at: -0.2, width: 4.4, length: 3.6, roof: {pitch: 20}}
+        - {id: kitchen-window, type: window, host: kitchen.right, sill: 0.8, width: 1, height: 1, rows: 2}
+  # Small red smallholder's house with its gable to the road, a closed porch and a tarred shed.
+  red:
+    title: Smallholder's house, red
+    parameters:
+      ridge: front-back
+      width: 6.2
+      depth: 8.6
+      floors: 1
+      kneeWall: 0.6
+      band: 0
+      foundation: 0.6
+      wear: 0.3
+      roof: {pitch: 42, gutter: false, eaves: 0.4, verge: 0.4}
+    materials:
+      facade: falu-red
+      roof: dark-sheet
+    changes:
+      remove: [front-door, portico, left-gable-window, right-gable-window, antlers, back-hood]
+      add:
+        - {id: front-gable-window, type: window, host: main.front, gable: true, width: 1, height: 1.2, rows: 3}
+        - {id: back-gable-window, type: window, host: main.back, gable: true, width: 0.9, height: 1.1, rows: 3}
+        - {id: porch, type: annex, side: right, at: -0.3, out: 1.7, width: 2.2, length: 2.4, wallHeight: 2.35, roof: {pitch: 40}}
+        - {id: front-door, type: door, host: porch.front, x: 0}
+        - {id: front-entrance, type: entrance, door: front-door, stair: out, width: 1.4, depth: 0.7, rail: none, railing: trim, flight: 1.2}
+provenance:
+  source: original-design
