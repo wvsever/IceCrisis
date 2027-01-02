@@ -3,16 +3,17 @@
  * Where the falls run down and where the houses stand, how large and how high they are, was measured; how they look was made up after photographs. Only for the eye: nobody gets to any of it.
  */
 import { BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, type Vector3 } from 'three';
-import { attribute, float, mix, smoothstep, texture, uniform, vec2, vec3, vec4, output } from 'three/tsl';
+import { attribute, cameraPosition, float, positionGeometry, mix, smoothstep, texture, uniform, vec2, vec3, vec4, output } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { smooth } from '../../../../arctic-engine/core/rolling.ts';
 import { inMountainAir } from '../../../../arctic-engine/land/mountain.ts';
 import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
 import { VIEWPOINT } from '../sim/ornevegen.ts';
 import type { Stage } from '../sim/stage.ts';
 import { masonry } from './stone.ts';
 import { onMesh } from '../sim/survey.ts';
-import { AIR, lightOn } from './peaks.ts';
+import { AIR, lightOn, within } from './peaks.ts';
 
 const chance = (n: number, salt: number) => { const v = Math.sin(n * 127.1 + salt * 311.7) * 43758.5453; return v - Math.floor(v); };
 /** Triangles with a colour at each corner; `shine`: how much it is a lit window. */
@@ -38,20 +39,26 @@ function village(stage: Stage, sun: Vector3, dark: number) {
   m.outputNode = vec4(inMountainAir(vec3(sun.x, sun.y, sun.z), AIR), 1); const mesh = new Mesh(s.done(), m); mesh.name = 'village'; return mesh;
 }
 
-/** White water on the walls: each stream lies on the mesh of the mountains, from above the edge down to the fjord, and breaks up and widens as it falls. */
+/** The last so many of the falls are the Seven Sisters. */ const SISTERS = 7;
+/** How much the spray of the Seven Sisters keeps the rock beside them wet, 0 to 1. */
+export function spray(falls: readonly { readonly way: readonly (readonly [number, number, number])[] }[]) { const wet = falls.slice(-SISTERS).flatMap((f) => f.way); return (x: number, z: number) => { let far = Infinity; for (const [a, b] of wet) far = Math.min(far, Math.hypot(a - x, b - z)); return smooth(62, 24, far); }; }
+/** White water on the walls: each stream lies on the mesh of the mountains, from above the edge down to the fjord, and breaks up and widens as it falls. The Seven Sisters fall free of the rock and have a body of drops: each turns its full width to the eye, also seen along the wall, as from Ørnesvingen. */
 function streams(stage: Stage, sun: Vector3, time: Node<'float'>, day: number) {
-  const all = stage.hills!.around!, light = lightOn(all, sun), at: number[] = [], flow: number[] = [], more: number[] = [], index: number[] = [], STEP = 6, falls = stage.hills!.afar!.falls;
+  const { around, finer } = stage.hills!, all = around!, light = lightOn(all, sun, finer), high = (x: number, z: number) => onMesh(finer && within(finer, x, z) ? finer : all, x, z), at: number[] = [], flow: number[] = [], more: number[] = [], free: number[] = [], index: number[] = [], STEP = 6, falls = stage.hills!.afar!.falls;
   falls.forEach(({ water, way }, n) => {
     const long = (way.length - 1) * 20, rows = Math.floor(long / STEP), point = (d: number) => { const u = Math.max(0, Math.min(way.length - 1.001, d / 20)), k = Math.floor(u), f = u - k, p = way[k]!, q = way[k + 1]!; return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f] as const; }, first = at.length / 3;
     for (let r = 0; r <= rows; r++) {
-      const d = (r / rows) * long, [x, z] = point(d), a = point(d - 12), b = point(d + 12), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l, fall = Math.max(0, onMesh(all, a[0], a[1]) - onMesh(all, b[0], b[1])) / l, half = (9 + 4 * Math.sqrt(water)) * (1 + 0.55 * (r / rows)) * (0.8 + 0.4 * chance(n, 3)), lit = light(x, z, onMesh(all, x, z));
-      for (const v of [-1, 0, 1]) { const px = x - tz * v * half, pz = z + tx * v * half; at.push(px, onMesh(all, px, pz) + 3, pz); flow.push(v * half, d + n * 517, Math.min(1, fall)); more.push(lit[0], lit[1], v); }
+      const d = (r / rows) * long, [x, z] = point(d), a = point(d - 12), b = point(d + 12), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l, fall = Math.max(0, high(a[0], a[1]) - high(b[0], b[1])) / l, half = (n < falls.length - SISTERS ? 9 + 4 * Math.sqrt(water) : /* The Seven Sisters fall side by side, with rock between them. */ 3.6 + 3.4 * Math.sqrt(water)) * (1 + (n < falls.length - SISTERS ? 0.55 * (r / rows) : 1.1 * (r / rows) ** 2)) * (0.8 + 0.4 * chance(n, 3)), lit = light(x, z, high(x, z)), own = n >= falls.length - SISTERS;
+      for (const v of [-1, 0, 1]) { const px = x - tz * v * half, pz = z + tx * v * half; at.push(px, high(px, pz) + 3, pz); flow.push(v * half, d + n * 517, Math.min(1, fall)); more.push(lit[0], lit[1], v); free.push(own ? half : 0, tx * half * 0.5, tz * half * 0.5); if (own) { at[at.length - 3] = x; at[at.length - 2] = high(x, z) + 3; at[at.length - 1] = z; } }
       if (r) for (const k of [0, 1]) { const q = first + (r - 1) * 3 + k; index.push(q, q + 3, q + 1, q + 1, q + 3, q + 4); }
     }
   });
-  const g = new BufferGeometry(); for (const [name, list] of [['position', at], ['flow', flow], ['more', more]] as const) g.setAttribute(name, new BufferAttribute(new Float32Array(list), 3)); g.setIndex(index); g.computeVertexNormals();
+  const g = new BufferGeometry(); for (const [name, list] of [['position', at], ['flow', flow], ['more', more], ['free', free]] as const) g.setAttribute(name, new BufferAttribute(new Float32Array(list), 3)); g.setIndex(index); g.computeVertexNormals();
+  // A body of drops has no face: it takes its light from where the wall looks and from above.
+  const faces = g.attributes.normal!; for (let k = 0; k < faces.count; k++) { const b = free[k * 3]!, x = free[k * 3 + 1]! / (b || 1), z = free[k * 3 + 2]! / (b || 1); if (b) faces.setXYZ(k, x * 1.79, 0.447, z * 1.79); }
   const m = new MeshStandardNodeMaterial({ metalness: 0, roughness: 0.9, transparent: true, depthWrite: false, side: 2 }), f = attribute('flow', 'vec3') as unknown as Node<'vec3'>, lit = attribute('more', 'vec3') as unknown as Node<'vec3'>, map = clouds(), run = f.y.sub(time.mul(11));
   const threads = texture(map, vec2(f.x.mul(0.045), run.mul(0.0043))).z, clots = texture(map, vec2(f.x.mul(0.1).add(0.3), run.mul(0.017))).z, edge = smoothstep(1, 0.25, lit.z.abs().add(threads.sub(0.5).mul(1.1)));
+  const body = attribute('free', 'vec3') as unknown as Node<'vec3'>, eye = cameraPosition.xz.sub(positionGeometry.xz).normalize(); m.positionNode = positionGeometry.add(vec3(eye.y.mul(body.x).mul(lit.z).add(body.y), 0, eye.x.negate().mul(body.x).mul(lit.z).add(body.z)));
   m.fog = false; m.colorNode = vec3(0.86, 0.9, 0.93).mul(lit.x.mul(0.5).add(0.5)).mul(clots.mul(0.3).add(0.85)); m.aoNode = lit.y; /* Foam gives back the light of the whole sky, and stays white in the shade of the wall. */ m.emissiveNode = vec3(0.8, 0.9, 1).mul(lit.y.mul(day).mul(0.6)); m.opacityNode = edge.mul(smoothstep(0.12, 0.42, clots.add(f.z.mul(0.2)))).mul(mix(float(0.75), float(1), f.z)); m.polygonOffset = true; m.polygonOffsetFactor = -3; m.polygonOffsetUnits = -6;
   m.outputNode = vec4(inMountainAir(vec3(sun.x, sun.y, sun.z), AIR * 0.6), output.a); const mesh = new Mesh(g, m); mesh.name = 'falls'; mesh.renderOrder = 4; return mesh;
 }

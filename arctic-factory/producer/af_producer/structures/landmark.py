@@ -3,7 +3,7 @@
 The office is an artistic reading of a real one, drawn from written proportions and never from measurements, and it bears no name, number or sign.
 Its long front faces -Z to the car park, the white gable stands over the end at +X, and the street with the entrance lies at +Z.
 What it looks like stands in definitions/structures/buildings/aguilonius-headquarters.yaml, and how it is made in generators/terrace_office.py.
-The car park level is Y = 0. Plants are in landmark_green.py.
+The foot of the office is Y = 0; the car park falls away from the gate, see `grade`. Plants are in landmark_green.py.
 """
 import importlib
 import numpy as np
@@ -11,7 +11,7 @@ from .houses_snow import FLOWN, SNOW, cut, noise, pillow, smooth
 from .design import Defined
 from .kit import Part
 from .shapes import _spline, block
-from .landmark_green import beech, hedge, spruce, spruce_small, spruce_broad, spruce_young_narrow
+from .landmark_green import beech, beech_full, hedge, spruce, spruce_old, spruce_small, spruce_broad, spruce_young_narrow
 
 GREY = (.44, .465, .49)                                 # fence and gate
 HEADQUARTERS = "aguilonius-headquarters"               # the definition of the office
@@ -245,10 +245,30 @@ def _sliding_gate_guides(k):
                   "painted-steel", FENCE_BRACKET, .22)
 
 
+def _fence_ground_snow(k):
+    """Low, asymmetric deposits with exposed breaks and buried tapered rims."""
+    # The porous fence is not a solid snow-retaining wall. Break up the old
+    # untapered 4 m ridge; each deposit fades to the surrounding ground.
+    k.bank([(.06, 0, .18), (.65, 0, .26), (1.55, 0, .35)],
+           .60, .12, "fence-drift-short", taper=True)
+    k.bank([(1.83, 0, .31), (2.65, 0, .24), (3.94, 0, .37)],
+           .72, .16, "fence-drift-long", taper=True)
+
+
+def _gate_ground_snow(k):
+    """Retain shallow snow beside the posts, not on the moving track."""
+    # Keep the entire raised deposit outside the track and wheel envelope.
+    # No snow geometry crosses the central opening or touches the mechanism.
+    k.bank([(-.18, 0, .54), (.35, 0, .60), (1.12, 0, .65)],
+           .52, .11, "gate-receiver-drift", taper=True)
+    k.bank([(4.98, 0, .62), (5.75, 0, .54), (6.38, 0, .57)],
+           .56, .13, "gate-guide-drift", taper=True)
+
+
 def fence(k):
     """Four metres of steel fence with one post, at x = 0."""
     _pillar(k, 0); _bars(k, 4.0); _fence_connections(k)
-    k.bank([(0, 0, .25), (2, 0, .18), (4, 0, .25)], 1.1, .34, "foot", taper=False)
+    _fence_ground_snow(k)
 
 
 def gate(k):
@@ -258,7 +278,7 @@ def gate(k):
     with k.at((.1, 0, 0)):
         _sliding_gate_leaf(k)
     _sliding_gate_guides(k)
-    k.bank([(-.2, 0, .5), (6.4, 0, .55)], .9, .14, "gate")
+    _gate_ground_snow(k)
 
 
 LAMP_HEIGHT = 4.4
@@ -340,6 +360,21 @@ WHEELS = (((36, -4.3), (20, -4.2), (4, -4.9), (-12, -4.4), (-25, -6.2), (-28, -1
           ((36, -5.2), (8, -5.9), (-1, -4.6), (-7, -1.6), (-7.5, 3.6)), ((-25, 15), (-16, 13.5), (-4, 14.6), (10, 13), (20, 6), (24, -2), (36, -5.0)))
 
 
+# The yard falls from the gate to the far end, as the one in the photographs does. The game has the same numbers (FALL in yard.ts of Charge Rage);
+# a test of the scenes compares them. `zero`: where it is as high as the office, which is where the drive to the garage leaves it.
+FALL = dict(rise=.05, zero=18.15, end=36.0, wall0=18.9, wall1=22.2, beside=17.0, far0=42.0, far1=88.0, half=2.1, drive=17.5, ease=4.0)
+SLAB, LANE, SEAM = (1, .995, .975), (.86, .865, .86), (.46, .46, .45)      # pale concrete, the greyer way in from the gate, and the joints between the slabs
+
+
+def grade(x, z):
+    """How high the yard and the ground round it lie over the foot of the office, in metres."""
+    x, z = np.asarray(x, float), np.asarray(z, float); f = FALL
+    far = np.maximum(np.abs(x), np.abs(z + 3))
+    # Beyond the end of the office, from x = -`beside`, the ground takes ever longer to rise to its level.
+    return (f["rise"] * (np.clip(x, -f["end"], f["end"]) - f["zero"]) * smooth(f["wall1"] + np.maximum(0, -x - f["beside"]), f["wall0"], z) * smooth(f["far1"], f["far0"], far)
+            * smooth(0, f["ease"], np.maximum(np.abs(x - f["zero"]) - f["half"], f["drive"] - z)))
+
+
 def _blown(k, X, Z):
     """What lies on the paving, in metres; below zero where the wind has swept it or wheels have run, and the lower the barer."""
     x0, z0, x1, z1 = PAVED; rim = np.minimum(np.minimum(X - x0, x1 - X), np.minimum(Z - z0, z1 - Z))
@@ -364,10 +399,25 @@ def parking_film(lie):
     return smooth(-.30, .075, lie)
 
 
-def _laid(k, x, z, y, surface, tint):
-    """Level ground over the lines `x` and `z`, under a film of snow that thins out towards the bare places: its edge is drawn by the shader, not cut."""
-    X, Z = np.meshgrid(x, z[::-1]); R, C = X.shape; i = (np.arange(R - 1)[:, None] * C + np.arange(C - 1)).ravel(); p = np.stack([X, 0 * X + y, Z], -1).reshape(-1, 3)
-    k.add(p, np.concatenate([np.stack([i, i + 1, i + C + 1], 1), np.stack([i, i + C + 1, i + C], 1)]), np.broadcast_to((0, 1.0, 0), p.shape), p[:, [0, 2]], surface, tint, .35, snow=parking_film(_blown(k, X, Z)).reshape(-1))
+def _upward(p):
+    """Which way the yard faces at these points."""
+    e = .2; x, z = p[:, 0], p[:, 2]
+    n = np.stack([(grade(x - e, z) - grade(x + e, z)) / (2 * e), np.ones(len(p)), (grade(x, z - e) - grade(x, z + e)) / (2 * e)], 1)
+    return n / np.linalg.norm(n, axis=1, keepdims=True)
+
+
+def _kerb(k, a, b, wide, step):
+    """An edge stone from a to b, as (x, z), that goes up and down with the yard."""
+    a, b = np.array(a, float), np.array(b, float); long = np.linalg.norm(b - a); way = (b - a) / long; side = np.array([-way[1], way[0]]) * wide / 2
+    line = a + np.linspace(0, long, max(2, int(np.ceil(long / step)) + 1))[:, None] * way; y = grade(line[:, 0], line[:, 1])
+    corner = lambda s, up: np.stack([line[:, 0] + side[0] * s, y + up, line[:, 1] + side[1] * s], 1)
+    k.grid(np.stack([corner(-1, -1.37), corner(-1, .13), corner(1, .13), corner(1, -1.37)]), "concrete", (.58, .58, .57), .3)
+
+
+def _laid(k, x, z, y, surface, tint, wear=.35):
+    """Ground that follows the yard over the lines `x` and `z`, under a film of snow that thins out towards the bare places: its edge is drawn by the shader, not cut."""
+    X, Z = np.meshgrid(x, z[::-1]); R, C = X.shape; i = (np.arange(R - 1)[:, None] * C + np.arange(C - 1)).ravel(); p = np.stack([X, grade(X, Z) + y, Z], -1).reshape(-1, 3)
+    k.add(p, np.concatenate([np.stack([i, i + 1, i + C + 1], 1), np.stack([i, i + C + 1, i + C], 1)]), _upward(p), p[:, [0, 2]], surface, tint, wear, snow=parking_film(_blown(k, X, Z)).reshape(-1))
 
 
 def _apron_axis(lo, hi, step, near_lo, near_hi, fine):
@@ -393,7 +443,7 @@ def _parking_apron(k):
     x0, z0, x1, z1 = PAVED
     out = np.maximum(np.maximum(x0 - X, X - x1), np.maximum(z0 - Z, Z - z1))
     rim = np.minimum(np.minimum(X + 95, 95 - X), np.minimum(105 - Z, Z + 75))
-    h = -.08 + .17 * smooth(0, 6, out) * (.3 + noise(k, "plain", X / 9 + 50, Z / 9 + 50)) * (rim > step) - 3.4 * (rim < step * .6)
+    h = grade(X, Z) - .08 + .17 * smooth(0, 6, out) * (.3 + noise(k, "plain", X / 9 + 50, Z / 9 + 50)) * (rim > step) - 4.2 * (rim < step * .6)
     # A sampled signed-distance cut can bridge a concave corner. The small
     # positive clearance covers half a local cell diagonal plus cut tolerance.
     # Do not use the coarse apron grid size here: that would eat the roadside.
@@ -403,25 +453,26 @@ def _parking_apron(k):
 
 
 def parking(k):
-    """The paved yard, 62 by 44 metres with its middle at the origin and its top at 0, on a low apron of snow that carries everything round it.
+    """The paved yard, 62 by 44 metres with its middle at the origin, falling from the gate as `grade` says, on a low apron of snow that carries everything round it.
 
     It is scenery of its own: a game may lay its own snow on it. The gate is at +X, the office stands beyond +Z.
     """
     d = k.detail; (x0, z0, x1, z1), step = PAVED, PARKING_FILM_STEP[d]
     line = lambda a, b, size=step: np.linspace(a, b, max(1, int(round((b - a) / size))) + 1)
-    for a, b, tint in ((z0, -9.5, 1.0), (-9.5, -1.5, .84), (-1.5, z1, 1.0)):                    # the drive from the gate is darker
-        _laid(k, line(x0, x1), line(a, b), 0, "asphalt", (tint, tint, tint))
+    for a, b, tint in ((z0, -9.5, SLAB), (-9.5, -1.5, LANE), (-1.5, z1, SLAB)):                # the way in from the gate is greyer
+        _laid(k, line(x0, x1), line(a, b), 0, "concrete-paving", tint, .3)
     if d < 2:
-        for x in range(-27, 28, (3, 9)[d]):
-            for a, b in ((-15.2, -10), (-1, 4.2)):
-                if abs(x) > 2:
-                    _laid(k, np.array([x - .05, x + .05]), line(a, b, step / 2), .006, "moulded", (.80, .80, .78))                 # bays, half worn away
-    for c, s in (((0, -.62, z0 - .08), (2 * x1 + .3, 1.5, .16)), ((-7.5, -.62, z1 + .08), (47.3, 1.5, .16)), ((25.7, -.62, z1 + .08), (11.0, 1.5, .16)), ((-x1 - .08, -.62, -3), (.16, 1.5, 44)), ((x1 + .08, -.62, -17), (.16, 1.5, 16)), ((x1 + .08, -.62, 9), (.16, 1.5, 20))):
-        k.box(c, s, "concrete", (.58, .58, .57), .3)                                               # kerbs
+        wide = (.014, .03)[d]                                                                     # joints between large slabs, and no painted bays
+        for x in np.linspace(x0, x1, 9)[1:-1]:
+            _laid(k, np.array([x - wide, x + wide]), line(z0, z1), .006, "concrete-paving", SEAM, .3)
+        for z in (-17.2, -9.5, -1.5, 5.3, 12.1):
+            _laid(k, line(x0, x1), np.array([z - wide, z + wide]), .007, "concrete-paving", SEAM, .3)
+    for a, b in (((x0, z0 - .08), (x1, z0 - .08)), ((x0 - .15, z1 + .08), (16.15, z1 + .08)), ((20.2, z1 + .08), (x1 + .15, z1 + .08)), ((x0 - .08, z0), (x0 - .08, z1)), ((x1 + .08, z0), (x1 + .08, -9)), ((x1 + .08, -1), (x1 + .08, z1))):
+        _kerb(k, a, b, .16, (1.0, 2.0, 4.0)[d])
     _parking_apron(k)
     if d < 2:                                                     # where the wind has laid more than a film; it rises out of the film, so that no edge shows
         step = (.34, .95)[d]; X, Z = np.meshgrid(line(x0, x1, step), line(z0, z1, step)[::-1]); lie = _blown(k, X, Z) - .03
-        top = .008 + .68 * np.maximum(lie, 0) ** 1.5; cut(k, np.stack([X, top, Z], -1), np.stack([X, top - .009, Z], -1), lie, round_=0)
+        top = grade(X, Z) + .008 + .68 * np.maximum(lie, 0) ** 1.5; cut(k, np.stack([X, top, Z], -1), np.stack([X, top - .009, Z], -1), lie, round_=0)
 
 
 PARTS = (
@@ -432,5 +483,6 @@ PARTS = (
     Part("hedge", "Laurel hedge under snow, four metres", "land", hedge), Part("yard_lamp", "Lamp of the car park", "land", yard_lamp), Part("snow_bank", "Ploughed snow, six metres", "land", snow_bank),
     Part("spruce", "Tall spruce under snow", "land", spruce), Part("spruce_small", "Young spruce under snow", "land", spruce_small), Part("spruce_broad", "Broad mature spruce under snow", "land", spruce_broad),
     Part("spruce_young_narrow", "Slender young spruce under snow", "land", spruce_young_narrow),
-    Part("beech", "Old copper beech in winter", "land", beech),
+    Part("beech", "Old copper beech in winter", "land", beech), Part("beech_full", "Great copper beech that holds its leaves", "land", beech_full),
+    Part("spruce_old", "Very tall old spruce under snow", "land", spruce_old),
 )

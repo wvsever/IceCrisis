@@ -174,6 +174,34 @@ changes:
                     self.assertGreater(n1, n0)
                     self.assertLess(n1 - n0, 12000)
 
+    def test_horizontal_vessel_manway_detail_is_opt_in(self):
+        from af_producer.structures.platforms import vessel, S, LIGHT
+
+        def draw(length, radius, detail, detailed, upright=False):
+            k = Kit(11, detail, "vessel-test")
+            vessel(k, (0, 0 if upright else radius * 1.4, 0), length, radius,
+                   S(LIGHT), "test", upright=upright, detailed=detailed)
+            p = np.concatenate([c[0] for c in k.chunks])
+            return p, sum(len(c[6]) for c in k.chunks)
+
+        for length, radius in ((9, 1.3), (6, .7)):
+            for detail in range(3):
+                with self.subTest(length=length, detail=detail):
+                    old, n0 = draw(length, radius, detail, False)
+                    new, n1 = draw(length, radius, detail, True)
+                    self.assertTrue(np.isfinite(new).all())
+                    np.testing.assert_array_equal(new, draw(length, radius, detail, True)[0])
+                    np.testing.assert_allclose(new.min(0), old.min(0), atol=.03)
+                    np.testing.assert_allclose(new.max(0), old.max(0), atol=.03)
+                    if detail:
+                        np.testing.assert_array_equal(new, old)
+                        self.assertEqual(n0, n1)
+                    else:
+                        self.assertGreater(n1, n0)
+                        self.assertLess(n1 - n0, 4000)
+        np.testing.assert_array_equal(draw(12, 1.4, 0, False, True)[0],
+                                      draw(12, 1.4, 0, True, True)[0])
+
     def test_seeded_sets_are_stable_and_differ(self):
         again = defs.Library(defs.ROOT)
         for name, count in (("estate-shed", 6), ("farm-tank", 5), ("park-hall", 12), ("port-tank", 8), ("yard-silo", 8), ("container-load", 8), ("signal-mast", 5)):

@@ -27,6 +27,8 @@ LAND, STEP = (-490, -1690, 1400, 3700), 5         # the land of the stage in the
 FAR, WIDE = 25, (-3240, -5240, 8500, 8500)       # the peaks: metres between their points, corner and size; the corner of the land is one of the points
 REACH = 45                                        # metres from the road within which trees are kept
 # Fields of racks on which cod dries, read from the same picture: about where their middle lies, and how far it is to their edge.
+BRIDGES = [((817, 2249), (851, 2257)), ((1393, 1970), (1379, 2004)), ((742, 2041), (754, 2049)), ((831, 2400), (827, 2415)), ((2412, 1594), (2403, 1612))]  # narrow bridges and jetties for people on foot: where they begin and end
+FLOATS = [((3419, 1147), (3394, 1091))]           # the floating quay in the harbour of Hamnøy, between two rows of boats
 RACKS = [(2943, 1312, 40), (2700, 1718, 24), (2742, 1722, 20), (2607, 1700, 24), (2512, 1622, 27), (2290, 1705, 26), (3283, 1281, 20), (862, 2462, 18), (852, 1794, 26), (862, 2318, 32)]
 
 
@@ -83,6 +85,67 @@ def roof(q, z):
         if best is None or off < best[-1]:
             best = turned, along, over, middle, max(0, -fit[0]), off
     return best
+
+
+def spread(a):
+    """How far the heights around each place lie apart."""
+    p = np.pad(a, 1, mode="edge"); five = [p[1:-1, 1:-1], p[2:, 1:-1], p[:-2, 1:-1], p[1:-1, 2:], p[1:-1, :-2]]; return np.maximum.reduce(five) - np.minimum.reduce(five)
+
+
+def outline(mask, tolerance=1.2):
+    """The longest border of places that hang together, along their edges, with as few corners as lie within the tolerance of it. Holes are closed."""
+    h, w = mask.shape; p = np.pad(mask, 1); nexts = {}
+    for j, i in zip(*np.nonzero(p)):                                           # each edge with the place on its right
+        for free, a, b in ((p[j - 1, i], (i, j), (i + 1, j)), (p[j, i + 1], (i + 1, j), (i + 1, j + 1)), (p[j + 1, i], (i + 1, j + 1), (i, j + 1)), (p[j, i - 1], (i, j + 1), (i, j))):
+            if not free:
+                nexts.setdefault(a, []).append(b)
+    rings = []
+    while nexts:
+        at = start = next(iter(nexts)); ring = []
+        while at in nexts:
+            ring.append(at); to = nexts[at].pop(); nexts.pop(at) if not nexts[at] else None; at = to
+            if at == start:
+                break
+        rings.append(ring)
+    ring = np.array(max(rings, key=len), float) - 1
+
+    def fewer(q):
+        if len(q) < 3:
+            return [q[0]]
+        d = q[-1] - q[0]; l = np.hypot(*d); off = np.abs(d[0] * (q[:, 1] - q[0, 1]) - d[1] * (q[:, 0] - q[0, 0])) / l if l else np.hypot(*(q - q[0]).T); k = int(off.argmax())
+        return [q[0]] if off[k] <= tolerance else fewer(q[:k + 1]) + fewer(q[k:])
+    k = int(np.hypot(*(ring - ring[0]).T).argmax()); return np.array(fewer(ring[:k + 1]) + fewer(np.r_[ring[k:], ring[:1]]))
+
+
+def quays(surface, ground, road):
+    """What is level and stands 1.7 to 5 m over open water, or is the level edge of land that drops into it. First the ground with the one large fill that its model has not got yet; then for each quay its height and its outline."""
+    sea = ground <= .05; on = np.zeros(sea.shape, bool)
+    for x, y in spaced(road, 2):
+        on[int(y) - 5:int(y) + 6, int(x) - 5:int(x) + 6] = True
+    over = sea & (surface > 1.7) & (surface < 5) & (rough(surface) < .4) & ~on; filled = ground.copy()
+    for c in pieces(over):
+        if len(c) < 1000:
+            continue
+        (b, a), (b1, a1) = c.min(0) - 6, c.max(0) + 7; part = np.zeros((b1 - b, a1 - a), bool); part[c[:, 0] - b, c[:, 1] - a] = True
+        part = ~grown(~grown(part, 5), 5); z = np.median(surface[c[:, 0], c[:, 1]]); filled[b:b1, a:a1] = np.where(part & sea[b:b1, a:a1], np.minimum(surface[b:b1, a:a1], z), filled[b:b1, a:a1]); over[c[:, 0], c[:, 1]] = False
+    new = sea & (filled > .05); sea = filled <= .05; new = grown(new, 2); level = ~sea & (spread(filled) < .3) & (filled > 1.5) & (filled < 5); back = level & grown(~sea & grown(sea) & (filled > 1.5) & (filled < 5), 2)
+    for _ in range(4):
+        back |= level & grown(back)
+    edge = grown(back, 2) & ~sea & (filled > 1.3) & (filled < 5); all_, out = (over & sea) | ((back | edge) & ~on & ~new), []
+    high = np.where(sea, surface, filled)
+    for c in pieces(all_):
+        z = high[c[:, 0], c[:, 1]]; middle = np.median(z); c = c[np.abs(z - middle) < .6]
+        if len(c) < 24 or middle < 2 or np.subtract(*np.percentile(z, [80, 20])) > .8:
+            continue
+        b, a = c.min(0) - 3; part = np.zeros(tuple(c.max(0) - c.min(0) + 7), bool); part[c[:, 0] - b, c[:, 1] - a] = True; part = ~grown(~grown(part, 2), 2); most = max(pieces(part), key=len)
+        if len(most) < 24:
+            continue
+        part[:] = False; part[most[:, 0], most[:, 1]] = True; cut = np.s_[b:b + part.shape[0], a:a + part.shape[1]]; beside = grown(part, 3) & ~grown(part, 1) & sea[cut]; wet = (part & sea[cut]).sum() / part.sum()
+        # What is level over the water was built. On land the quay ends at once, where rock and broken stone go on into the water; and level rock is small.
+        if len(most) < (24 if wet > .3 else 60) or wet < .3 and (beside.sum() < 12 or (surface[cut][beside] < .7).mean() < .45):
+            continue
+        out.append((middle, outline(part) + [a, b]))
+    return filled, out
 
 
 def rough(surface):
@@ -155,10 +218,12 @@ def main():
     if np.abs(np.diff(level)).max() > .12:
         raise ValueError(f"a slope of {np.abs(np.diff(level)).max():.0%} at {np.abs(np.diff(level)).argmax()} m: the line has left the road")
 
+    filled, decks = quays(surface, ground, p)
+
     # The frame: turned, so that little sea is stored; x is to the right of the way that -z goes.
     t = np.radians(TURN); way, side = np.array([np.cos(t), np.sin(t)]), np.array([-np.sin(t), np.cos(t)]); middle = np.round((p.min(0) + p.max(0)) / 2); turned = lambda q: np.stack([(q - middle) @ side, -(q - middle) @ way], -1); back = lambda x, z: middle + side * np.asarray(x)[..., None] - way * np.asarray(z)[..., None]
     grid = lambda corner, size, step: (corner[0] + np.arange(size[0] // step + 1) * step, corner[1] + np.arange(size[1] // step + 1) * step); fine = np.arange(STEP) - (STEP - 1) / 2
-    gx, gz = grid(LAND[:2], LAND[2:], STEP); land = np.mean([read(ground, back(*np.meshgrid(gx + a, gz + b))) for a in fine for b in fine], 0); path = arguments.tiles / "far.tif"; many, half = 1100, 5500
+    gx, gz = grid(LAND[:2], LAND[2:], STEP); land = np.mean([read(filled, back(*np.meshgrid(gx + a, gz + b))) for a in fine for b in fine], 0); path = arguments.tiles / "far.tif"; many, half = 1100, 5500
     if not path.exists():
         e, n = EAST + middle[0], NORTH + SIZE[1] - middle[1]
         with urllib.request.urlopen(ZONE.format(model="DTM", e=e - half - 1200, n=n - half, e1=e + half - 1200, n1=n + half, w=many, h=many), timeout=120) as answer:
@@ -174,30 +239,32 @@ def main():
     def cover(x, y, a, w, d, more):
         r = int(np.hypot(w, d) / 2 + more) + 1; j, i = np.mgrid[max(0, int(y) - r):min(SIZE[1], int(y) + r), max(0, int(x) - r):min(SIZE[0], int(x) + r)]; u, v = i + .5 - x, j + .5 - y
         on = (np.abs(u * np.cos(a) + v * np.sin(a)) < w / 2 + more) & (np.abs(v * np.cos(a) - u * np.sin(a)) < d / 2 + more); taken[j[on], i[on]] = True
-    racks = fields(surface, ground)
+    racks = fields(surface, filled)
     for field in racks:
         cover(*field, 3)
-    homes = houses(surface, ground, inside & ~taken)
+    homes = houses(surface, filled, inside & ~taken)
     for home in homes:
         cover(*home[:5], 2)
-    grow = trees(surface, ground, p, taken)
+    grow = trees(surface, filled, p, taken)
     # An angle in the plan of the survey, from east to south, becomes one from x to z.
     turn = lambda a: float((np.degrees(a) - TURN - 90) % 180); place = lambda x, y: [round(float(v), 1) for v in turned(np.array([x, y]))]
     short = lambda v: json.dumps(v, separators=(",", ":")); origin = [EAST + float(middle[0]), NORTH + SIZE[1] - float(middle[1])]
     data = {"title": "E10 over the islands at Hamnøy, Sakrisøya and Reine in Lofoten: road, ground, bridges, houses, fish racks and trees, and the peaks around, from Kartverket's height models",
             "attribution": "Height data: © Kartverket, CC BY 4.0. Changed: turned, reduced and smoothed; houses, racks and trees found in it.",
             "frame": {"crs": "EPSG:25833", "origin": origin, "minusZ": [round(float(way[0]), 6), round(-float(way[1]), 6)], "sea": "y = 0 is the zero of NN2000"}, "bridges": bridges,
-            "columns": {"road": "x, z, height, every 5 m", "houses": "x, z, degrees from x to z of the ridge, metres along it and across, height of the ridge and of the eaves over the sea, height of the ground", "racks": "x, z, degrees of the rows, metres along and across them", "trees": "x, z, height", "rows": "pieces of land: first column, first height, steps; all else is sea"}}
+            "columns": {"road": "x, z, height, every 5 m", "houses": "x, z, degrees from x to z of the ridge, metres along it and across, height of the ridge and of the eaves over the sea, height of the ground", "racks": "x, z, degrees of the rows, metres along and across them", "trees": "x, z, height", "quays": "height over the sea, then x and z of each corner", "footbridges": "x and z of both ends, height", "floats": "x and z of both ends", "rows": "pieces of land: first column, first height, steps; all else is sea"}}
     lists = {"road": [[round(float(v), 2) for v in (*turned(p[k]), level[k])] for k in range(0, len(p), 5)], "houses": [[*place(x, y), round(turn(a)), *(round(float(v), 1) for v in rest)] for x, y, a, *rest in homes],
-             "racks": [[*place(x, y), round(turn(a)), round(float(w), 1), round(float(d), 1)] for x, y, a, w, d in racks], "trees": [[*place(x, y), round(float(h), 1)] for x, y, h in grow]}
+             "racks": [[*place(x, y), round(turn(a)), round(float(w), 1), round(float(d), 1)] for x, y, a, w, d in racks], "trees": [[*place(x, y), round(float(h), 1)] for x, y, h in grow],
+             "quays": [[round(float(z), 2), *(v for x, y in ring for v in place(x, y))] for z, ring in decks if inside[tuple(np.clip(ring.mean(0).astype(int)[::-1], 0, SIZE[1] - 1))]],
+             "footbridges": [[*place(*a), *place(*b), round(float(np.median([max(read(surface, np.array([[x + i, y + j]]))[0] for i in (-1, 0, 1) for j in (-1, 0, 1)) for x, y in np.linspace(a, b, 12)])), 1)] for a, b in BRIDGES], "floats": [[*place(*a), *place(*b)] for a, b in FLOATS]}
     text = json.dumps(data, ensure_ascii=False, indent=1)[:-2]
     for name, v in lists.items():
         text += f',\n "{name}": ' + short(v)
     for name, corner2, step, unit, a in (("ground", LAND, STEP, .1, land), ("peaks", WIDE, FAR, 1, peaks)):
         text += f',\n "{name}": {{"x": {corner2[0]}, "z": {corner2[1]}, "step": {step}, "unit": {unit}, "width": {a.shape[1]}, "height": {a.shape[0]}, "rows": [\n' + ",\n".join(short(r) for r in runs(a, unit)) + "\n]}"
     arguments.out.write_text(text + "\n}\n", encoding="utf-8", newline="\n")
-    print(f"road {len(p) - 1} m, height {level.min():.1f} to {level.max():.1f} m, steepest {np.abs(np.diff(level)).max():.1%}, bridges {bridges}, {len(homes)} houses, {len(grow)} trees, {arguments.out.stat().st_size} bytes")
-    return p, homes, racks, grow, turned
+    print(f"road {len(p) - 1} m, height {level.min():.1f} to {level.max():.1f} m, steepest {np.abs(np.diff(level)).max():.1%}, bridges {bridges}, {len(homes)} houses, {len(grow)} trees, {len(lists["quays"])} quays, {arguments.out.stat().st_size} bytes")
+    return p, homes, racks, grow, turned, decks
 
 
 if __name__ == "__main__":

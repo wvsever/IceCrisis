@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-KARTVERKET-BERGSBOTN-001",
+  "title": "Road, ground and shore of Fv862 at Bergsbotn on Senja, the mountains around the Bergsfjord, the houses, the woods and the viewpoint from Kartverket's height models",
+  "sourceType": "external-dataset",
+  "provider": "Kartverket",
+  "product": "National height models with a grid of 1 m, read as rasters: NHM_DTM_25833 (ground) and NHM_DOM_25833 (surface, with houses and trees)",
+  "edition": "As served on 2 January 2027",
+  "itemId": "NHM_DTM_25833, NHM_DOM_25833",
+  "url": "https://hoydedata.no/arcgis/rest/services/NHM_DTM_25833/ImageServer",
+  "retrievedOn": "2027-01-02",
+  "artisticSource": false,
+  "geographicClaim": true,
+  "spatial": {
+    "crs": "EPSG:25833",
+    "extent": [
+      576910,
+      7685610,
+      616180,
+      7724630
+    ],
+    "verticalReference": "NN2000",
+    "resolutionMetres": 1,
+    "nodata": "none used: the fjord is stored as 0"
+  },
+  "bytes": 348578,
+  "sha256": "02491e1e6855559324aa48f13b8571fe1bcb34260830da48c2256486e864074e",
+  "licence": {
+    "name": "CC BY",
+    "version": "4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Height data: © Kartverket, CC BY 4.0. Changed: reduced and smoothed.",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": [
+      "Name Kartverket and the licence, and say that the data was changed."
+    ]
+  },
+  "accessRequirements": "None. Open service without an account. The game reads a copy of sources/measured/bergsbotn.json, which bytes and sha256 describe, and needs no network.",
+  "transformations": [
+    {
+      "tool": "sources/survey_bergsbotn.py",
+      "version": "1",
+      "description": "The middle of the road sought as the flattest way in the ground model through points that were read from a shaded picture of it, then moved sideways, except at the viewpoint, to where its cross-section is one flat plane six metres wide; its height from the ground model, and from the surface model at three short bridges; smoothed, one station every 5 m. The river at the head of the fjord sought as the hollow through points read in the same way. The ground averaged to a grid of 5 m, the mountains to one of 40 m in steps of 2 m, those farther off to one of 160 m in steps of 4 m. Houses are patches where the surface stands above the ground, smooth as a roof is, each as one rectangle. Woods are, for each 20 m, the share of the ground over which the surface stands 1.5 to 20 m high, and how high. The deck of the viewpoint is four points read from the surface model. Turned so that the road runs towards -z, one to one; rows written as text."
+    }
+  ],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "Norwegian roads workstream agent, not an owner decision",
+    "decidedOn": "2027-01-02",
+    "rationale": "The national register data.norge.no lists the 1 m height data of Kartverket as CC BY 4.0. Covers isolated DEV and TST work only. Check the licence of both models at Kartverket again before a release."
+  },
+  "limitations": [
+    "The middle of the road is good to about a metre, in the two bends that turn back to two or three, its height to a few decimetres.",
+    "The models say nothing of the depth of the fjord.",
+    "What is called a wood may also be a boulder, a mast or a wire, and the kind of the trees is not measured.",
+    "The houses were told from trees by their smooth roofs: some are missing, a few may be something else, and their shape is a rectangle with one height."
+  ]
+}

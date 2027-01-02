@@ -218,7 +218,10 @@ def main(argv):
     ap.add_argument("--size", type=size_of); ap.add_argument("--samples", type=int); ap.add_argument("--threads", type=int, default=0)
     ap.add_argument("--seed", type=int, default=1); ap.add_argument("--clay", action="store_true"); ap.add_argument("--save-blend", type=Path)
     ap.add_argument("--meter", action="store_true")
+    ap.add_argument("--glazing-condensation", type=float, default=0.0, help="artistic moisture film, 0 to 1")
     a = ap.parse_args(argv)
+    if not math.isfinite(a.glazing_condensation) or not 0 <= a.glazing_condensation <= 1:
+        ap.error('--glazing-condensation must be in [0, 1]')
     start = time.perf_counter()
     package = Package(a.package)
     cameras, profiles = ({item["id"]: item for item in package.scene[key]} for key in ("cameras", "lightingProfiles"))
@@ -229,7 +232,7 @@ def main(argv):
             ap.error(f"unknown case {camera}:{profile}; cameras {', '.join(cameras)}; profiles {', '.join(profiles)}")
     a.out.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    library = materials.Library(package, clay=a.clay)
+    library = materials.Library(package, clay=a.clay, glazing_condensation=a.glazing_condensation)
     meshes, triangles = build_scene(package, library)
     add_sea(library)
     quality = QUALITY[a.quality]
@@ -240,7 +243,7 @@ def main(argv):
         "renderer": f"Blender {bpy.app.version_string} Cycles CPU", "sceneRevision": package.scene["revision"],
         "packageManifestSha256": package.manifest_sha256, "quality": a.quality,
         "settings": {**quality, "samples": scene.cycles.samples, "size": [scene.render.resolution_x, scene.render.resolution_y], "seed": a.seed,
-                     "denoiser": "OpenImageDenoise", "threads": a.threads or "all", "clay": a.clay},
+                     "denoiser": "OpenImageDenoise", "threads": a.threads or "all", "clay": a.clay, "glazingCondensation": a.glazing_condensation},
         "meshes": meshes, "uniqueTriangles": triangles, "instances": len(package.scene["instances"]), "loadSeconds": round(load, 2), "cases": [],
     }
     for camera, profile in cases:

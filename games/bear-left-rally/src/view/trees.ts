@@ -20,13 +20,15 @@ interface Wood { pine: number; birch: number; up?: readonly [from: number, to: n
 const WOODS: Partial<Record<CourseId, Wood>> = {
   finnskogen: { pine: 0.2, birch: 0.07 }, gudbrandsdalen: { pine: 0.22, birch: 0.16, up: [52, 90] }, mjosa: { pine: 0.2, birch: 0.2 }, trollstigen: { pine: 0.12, birch: 0.35, up: [16, 38] },
   // In the west birch and pine grow by themselves; spruces are mostly planted.
-  vallavik: { pine: 0.34, birch: 0.3 }, 'trollstigen-rv63': { pine: 0.04, birch: 0.66, up: [50, 130] },
+  vallavik: { pine: 0.34, birch: 0.3 }, 'vallavik-rv13': { pine: 0.34, birch: 0.42, up: [380, 520] }, 'trollstigen-rv63': { pine: 0.04, birch: 0.66, up: [50, 130] },
   // Above the Geirangerfjord birch covers the slopes, with pine on the dry ledges, and higher up birch alone.
   ornevegen: { pine: 0.3, birch: 0.6, up: [350, 520] },
   // By the open sea in Lofoten there is hardly anything but low birch.
   hamnoy: { pine: 0.03, birch: 0.9, up: [-20, 30] },
   // Nor here; a few low pines were planted for shelter.
   'atlantic-road': { pine: 0.05, birch: 0.92 },
+  // On Senja birch grows from the shore up the slopes, lower the higher it stands, with a few planted spruces by the farms.
+  bergsbotn: { pine: 0.02, birch: 0.95, up: [40, 220] },
 };
 /** One tree of the picture: its foot, its height, how wide for that height, and the number of its shape. */
 export interface Tree { x: number; y: number; z: number; tall: number; wide: number; turn: number; lean: number; seed: number; shape: number }

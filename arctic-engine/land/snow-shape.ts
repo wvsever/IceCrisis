@@ -18,9 +18,15 @@ function brow(snow: Ground, x: number, z: number, sx: number, sz: number, climb:
   for (let k = 0; k < 3; k++) { const bend = (rise(t + e) - rise(t - e)) / (2 * e); if (bend > -0.02) return 0; t -= rise(t) / bend; if (Math.abs(t) > 2 * MOST * snow.cell) return 0; }
   return Math.abs(t) <= MOST * snow.cell ? t : 0;
 }
+/** A piece of the land, drawn from some distance on with fewer points; `parts` are the finer pieces that lie in its place nearer by. */
+export interface LandPiece { readonly shape: BufferGeometry; /** Metres from the eye from which it will do. */ readonly from: number; readonly parts: readonly LandPiece[] }
+/** Every so many points of the grid, and metres from which that is seen as the whole: there the squares are about five points of a picture of 1080 lines. */
+const COARSE = [[2, 380], [4, 850]] as const;
 /** All land with a point for each point of the grid, in pieces that share their points, so what nobody sees is not drawn. `brow` is where each point goes for the shadow of this sun: how far towards it, and how high. */
-export function landShapes(snow: Ground, sun: { readonly x: number; readonly y: number; readonly z: number }) {
-  const { area: LAND, cell: CELL } = snow, { width: W, height: H } = snow.grid, at = new Float32Array(W * H * 3), normal = new Float32Array(at.length), pieces: BufferGeometry[] = [];
+export const landShapes = (snow: Ground, sun: { readonly x: number; readonly y: number; readonly z: number }): BufferGeometry[] => { const all: BufferGeometry[] = [], add = (p: LandPiece) => { if (p.parts.length) p.parts.forEach(add); else all.push(p.shape); }; landPieces(snow, sun).forEach(add); return all; };
+/** The same land as a tree: each piece in coarser form, with four finer ones for when the eye is near. */
+export function landPieces(snow: Ground, sun: { readonly x: number; readonly y: number; readonly z: number }): LandPiece[] {
+  const { area: LAND, cell: CELL } = snow, { width: W, height: H } = snow.grid, at = new Float32Array(W * H * 3), normal = new Float32Array(at.length);
   for (let j = 0, n = 0; j < H; j++) for (let i = 0; i < W; i++, n += 3) { const x = LAND.x + i * CELL, z = LAND.z + j * CELL, g = snow.at(x, z), l = Math.hypot(g.dx, 1, g.dz); at[n] = x; at[n + 1] = g.y; at[n + 2] = z; normal[n] = -g.dx / l; normal[n + 1] = 1 / l; normal[n + 2] = -g.dz / l; }
   // Only where the land bends enough to be a brow, and the sun is about as low as it slopes.
   const level = Math.hypot(sun.x, sun.z) || 1, sx = sun.x / level, sz = sun.z / level, climb = sun.y / level, cast = new Float32Array(W * H * 2);
@@ -32,18 +38,38 @@ export function landShapes(snow: Ground, sun: { readonly x: number; readonly y: 
     const x = at[n * 3]!, z = at[n * 3 + 2]!, t = brow(snow, x, z, sx, sz, climb); if (t) { cast[n * 2] = t; cast[n * 2 + 1] = snow.height(x + sx * t, z + sz * t); }
   }
   const places = new BufferAttribute(at, 3), casts = new BufferAttribute(cast, 2), normals = new BufferAttribute(normal, 3);
-  for (let z0 = 0; z0 < H - 1; z0 += PIECE) for (let x0 = 0; x0 < W - 1; x0 += PIECE) {
-    const x1 = Math.min(W - 1, x0 + PIECE), z1 = Math.min(H - 1, z0 + PIECE), index = new Uint32Array((x1 - x0) * (z1 - z0) * 6), box = new Box3(), p = new Vector3();
+  const finished = (index: Uint32Array, x0: number, z0: number, x1: number, z1: number) => {
+    const box = new Box3(), p = new Vector3(); for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) box.expandByPoint(p.fromArray(at, (j * W + i) * 3));
+    // Under the fine ground the land gives way by three metres.
+    box.min.y -= 3; const g = new BufferGeometry(); g.setAttribute('position', places); g.setAttribute('normal', normals); g.setAttribute('brow', casts); g.setIndex(new BufferAttribute(index, 1)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new Sphere()); return g;
+  };
+  const whole = (x0: number, z0: number): LandPiece => {
+    const x1 = Math.min(W - 1, x0 + PIECE), z1 = Math.min(H - 1, z0 + PIECE), index = new Uint32Array((x1 - x0) * (z1 - z0) * 6);
     for (let j = z0, n = 0; j < z1; j++) for (let i = x0; i < x1; i++, n += 6) {
       // Each square is cut along the diagonal that lies closer to the ground, so that a ridge across the grid stays whole; where two corners stand on a brow, along that.
       const a = j * W + i, b = a + 1, c = a + W, d = c + 1, along = cast[b * 2]! && cast[c * 2]!, cross = cast[a * 2]! && cast[d * 2]!, one = (at[b * 3 + 1]! + at[c * 3 + 1]!) / 2, two = (at[a * 3 + 1]! + at[d * 3 + 1]!) / 2, high = Math.abs(one - two) < 0.01 ? one : snow.height(at[a * 3]! + CELL / 2, at[a * 3 + 2]! + CELL / 2);
       if (!along === !cross ? Math.abs(one - high) <= Math.abs(two - high) : along) { index[n] = a; index[n + 1] = index[n + 4] = c; index[n + 2] = index[n + 3] = b; index[n + 5] = d; } else { index[n] = index[n + 3] = a; index[n + 1] = c; index[n + 2] = index[n + 4] = d; index[n + 5] = b; }
     }
-    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) box.expandByPoint(p.fromArray(at, (j * W + i) * 3));
-    // Under the fine ground the land gives way by three metres.
-    box.min.y -= 3; const g = new BufferGeometry(); g.setAttribute('position', places); g.setAttribute('normal', normals); g.setAttribute('brow', casts); g.setIndex(new BufferAttribute(index, 1)); g.boundingBox = box; g.boundingSphere = box.getBoundingSphere(new Sphere()); pieces.push(g);
-  }
-  return pieces;
+    return { shape: finished(index, x0, z0, x1, z1), from: 0, parts: [] };
+  };
+  /** With every `step`th point. Its border keeps all of them, so it fits its neighbours, whatever those are. */
+  const coarse = (step: number, x0: number, z0: number, x1: number, z1: number) => {
+    // The last square takes what is left over.
+    const lines = (a: number, b: number) => { const all: number[] = []; for (let v = a; b - v >= step; v += step) all.push(v); all.push(b); return all; }, xs = lines(x0, x1), zs = lines(z0, z1), index: number[] = [], id = (i: number, j: number) => j * W + i;
+    for (let v = 0; v + 1 < zs.length; v++) for (let u = 0; u + 1 < xs.length; u++) {
+      const i0 = xs[u]!, i1 = xs[u + 1]!, j0 = zs[v]!, j1 = zs[v + 1]!, a = id(i0, j0), b = id(i1, j0), c = id(i0, j1), d = id(i1, j1), m = id((i0 + i1) >> 1, (j0 + j1) >> 1);
+      if (i0 > x0 && i1 < x1 && j0 > z0 && j1 < z1) { const high = at[m * 3 + 1]!; if (Math.abs((at[b * 3 + 1]! + at[c * 3 + 1]!) / 2 - high) <= Math.abs((at[a * 3 + 1]! + at[d * 3 + 1]!) / 2 - high)) index.push(a, c, b, b, c, d); else index.push(a, c, d, a, d, b); continue; }
+      const round = [a]; for (let j = j0 + 1; i0 === x0 && j < j1; j++) round.push(id(i0, j)); round.push(c); for (let i = i0 + 1; j1 === z1 && i < i1; i++) round.push(id(i, j1)); round.push(d); for (let j = j1 - 1; i1 === x1 && j > j0; j--) round.push(id(i1, j)); round.push(b); for (let i = i1 - 1; j0 === z0 && i > i0; i--) round.push(id(i, j0));
+      round.forEach((p, n) => index.push(m, p, round[(n + 1) % round.length]!));
+    }
+    return finished(new Uint32Array(index), x0, z0, x1, z1);
+  };
+  const piece = (level: number, x0: number, z0: number): LandPiece[] => {
+    if (!level) return [whole(x0, z0)];
+    const size = PIECE * 2 ** level, half = size / 2, x1 = Math.min(W - 1, x0 + size), z1 = Math.min(H - 1, z0 + size), [step, from] = COARSE[level - 1]!, parts = [0, half].flatMap((z) => [0, half].flatMap((x) => (x0 + x < W - 1 && z0 + z < H - 1 ? piece(level - 1, x0 + x, z0 + z) : [])));
+    return Math.min(x1 - x0, z1 - z0) < step * 2 ? parts : [{ shape: coarse(step, x0, z0, x1, z1), from: from * CELL, parts }];
+  };
+  const all: LandPiece[] = [], size = PIECE * 2 ** COARSE.length; for (let z0 = 0; z0 < H - 1; z0 += size) for (let x0 = 0; x0 < W - 1; x0 += size) all.push(...piece(COARSE.length, x0, z0)); return all;
 }
 
 /** Rings of squares around the camera, from fine to coarse: metres between points, and how far the ring reaches. All sizes fit the grid of the land, so the last ring ends exactly on its lines. */

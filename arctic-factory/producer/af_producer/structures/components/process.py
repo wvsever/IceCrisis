@@ -14,10 +14,10 @@ def key(c):
     return c.key or c.id
 
 
-@component("process-vessel", length=Number(1, 30), radius=Number(.2, 4), upright=Flag(False), finish=Material("steel"), key=KEY)
+@component("process-vessel", length=Number(1, 30), radius=Number(.2, 4), upright=Flag(False), finish=Material("steel"), key=KEY, detailed=Flag(False))
 def process_vessel(k, c, materials):
     """Lying on saddles, or upright on a skirt with ladder and gallery."""
-    q.vessel(k, (0, 0 if c.upright else c.radius * 1.4, 0), c.length, c.radius, c.finish, key(c), c.upright)
+    q.vessel(k, (0, 0 if c.upright else c.radius * 1.4, 0), c.length, c.radius, c.finish, key(c), c.upright, detailed=c.detailed)
 
 
 @component("process-pump", key=KEY, detailed=Flag(False))

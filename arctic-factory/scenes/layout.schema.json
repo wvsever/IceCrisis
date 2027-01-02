@@ -78,7 +78,8 @@
         "gameGround": {
           "description": "A level floor that a game lays there itself, such as snow on sea ice: middle x and z, size along x and z, height y. Parts may stand on it, and it may close the channel.",
           "type": "object", "additionalProperties": false, "required": ["x", "z", "width", "depth", "y"],
-          "properties": {"x": {"type": "number"}, "z": {"type": "number"}, "width": {"type": "number", "exclusiveMinimum": 0}, "depth": {"type": "number", "exclusiveMinimum": 0}, "y": {"type": "number", "minimum": 0}}
+          "properties": {"x": {"type": "number"}, "z": {"type": "number"}, "width": {"type": "number", "exclusiveMinimum": 0}, "depth": {"type": "number", "exclusiveMinimum": 0}, "y": {"type": "number", "minimum": 0},
+            "gradeOf": {"description": "The placement of AF-LANDMARK-001/parking whose slope this floor follows; y is then its height at the foot of the office.", "$ref": "#/$defs/slug"}}
         },
         "lodPolicy": {"$ref": "#/$defs/slug"},
         "onlyPlaced": {

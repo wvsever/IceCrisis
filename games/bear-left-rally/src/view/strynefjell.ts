@@ -2,7 +2,7 @@
  * What makes the old road over Strynefjellet known: the gravel itself, the guard stones in rows along its edge, the walls of stones without mortar under them, and the lakes, in which the mountains stand upside down.
  * Gravel, stones and water lie where the rules have them. How each of them looks was made up after photographs of the Norwegian Scenic Routes.
  */
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type DirectionalLight, type Object3D, type PerspectiveCamera, type Scene } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, Frustum, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type DirectionalLight, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import { attribute, cameraPosition, dot, exp, faceDirection, float, Fn, fwidth, length, max, mix, normalize, normalView, positionGeometry, positionWorld, property, smoothstep, specularColor, specularColorBlended, specularF90, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { MeshStandardNodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
@@ -70,8 +70,8 @@ export function gravelRoad(stage: Stage): Group {
   const granite = new MeshStandardNodeMaterial({ metalness: 0 }); Object.assign(granite, rockSurface({ snow: float(0), rough: float(0.9), bands: float(0.5), deep: vec3(0.19, 0.187, 0.18), light: vec3(0.5, 0.49, 0.465) }));
   const shapes = [4, 9, 17, 26, 33].map((seed) => { const g = boulder(seed, 0.09); g.computeBoundingBox(); const b = g.boundingBox!; return g.translate(-(b.max.x + b.min.x) / 2, -b.min.y, -(b.max.z + b.min.z) / 2).scale(2 / (b.max.x - b.min.x), 1 / (b.max.y - b.min.y), 2 / (b.max.z - b.min.z)); }), up = new Vector3(0, 1, 0);
   // In lengths along the road, so that those out of sight cost nothing.
-  for (let k = 0; k * 160 < road.length; k++) shapes.forEach((g, kind) => {
-    const own = stones.filter((b) => Math.floor(b.s / 160) === k && b.id % shapes.length === kind); if (!own.length) return; const o = new InstancedMesh(g, granite, own.length);
+  for (let k = 0; k * 320 < road.length; k++) shapes.forEach((g, kind) => {
+    const own = stones.filter((b) => Math.floor(b.s / 320) === k && b.id % shapes.length === kind); if (!own.length) return; const o = new InstancedMesh(g, granite, own.length);
     own.forEach((b, n) => { const p = road.pointAt(b.s), y = bed.height(b.x, b.z), sunk = 0.25, high = b.top - y; o.setMatrixAt(n, new Matrix4().compose(new Vector3(b.x, y - sunk, b.z), new Quaternion().setFromAxisAngle(up, Math.atan2(p.tx, p.tz) + (chance(b.id, 1) - 0.5) * 0.7).multiply(new Quaternion().setFromAxisAngle(new Vector3(chance(b.id, 2) - 0.5, 0, chance(b.id, 3) - 0.5).normalize(), 0.16 * chance(b.id, 4))), new Vector3(b.r * 0.92, high + sunk, b.r * (1 + 0.25 * chance(b.id, 5))))); });
     o.castShadow = o.receiveShadow = true; o.computeBoundingSphere(); root.add(o);
   });
@@ -113,7 +113,7 @@ const out = on.fract().sub(0.5).length(); leaf.maskNode = grain.w.greaterThan(mi
 const LAYERS = [{ size: 9.1, turn: 0.3, speed: 0.9, steep: 0.03 }, { size: 3.7, turn: -0.6, speed: 0.6, steep: 0.034 }, { size: 1.3, turn: 0.15, speed: 0.38, steep: 0.036 }] as const;
 /** The lakes. The largest ones, which lie at the same height to a hand, mirror the land as it is drawn; the small ones only the sky. */
 export class Lakes {
-  readonly root = new Group(); private readonly time = uniform(0); private readonly mirror: FlatMirror; private readonly height: number; private readonly picture = waveTexture();
+  readonly root = new Group(); private readonly time = uniform(0); private readonly mirror: FlatMirror; private readonly height: number; private readonly picture = waveTexture(); private readonly mirrors: Box3[] = []; private readonly seen = new Frustum(); private readonly look = new Matrix4();
   constructor(stage: Stage) {
     const { all, square } = stage.hills!.lakes!, { land, bed } = stage, size = (l: (typeof all)[number]) => l.rows.reduce((sum, [, ...ends]) => sum + ends.reduce((a, v, k) => a + (k % 2 ? v : -v), 0), 0), first = all.reduce((a, b) => (size(b) > size(a) ? b : a)), same = (l: (typeof all)[number]) => Math.abs(l.level - first.level) < 0.3, main = all.filter(same);
     this.height = main.reduce((sum, l) => sum + l.level * size(l), 0) / main.reduce((sum, l) => sum + size(l), 0); this.mirror = new FlatMirror({ shrink: 2, height: this.height, light: lightOf }); this.root.name = 'lakes';
@@ -121,7 +121,7 @@ export class Lakes {
     for (const lake of all) {
       const at: number[] = [], deep: number[] = [], index: number[] = [], known = new Map<number, number>(), step = square / 2, point = (i: number, j: number) => { const k = j * 65536 + i; let n = known.get(k); if (n === undefined) { known.set(k, n = at.length / 3); const x = land.x + i * step, z = land.z + j * step; at.push(x, lake.level, z); deep.push(lake.level - bed.height(x, z)); } return n; };
       for (const [j, ...ends] of lake.rows) for (let k = 0; k < ends.length; k += 2) for (let i = ends[k]! * 2; i < ends[k + 1]! * 2; i++) for (const v of [j! * 2, j! * 2 + 1]) { const a = point(i, v), b = point(i + 1, v), c = point(i, v + 1), d = point(i + 1, v + 1); index.push(a, c, b, b, c, d); }
-      const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(at.length).map((_, n) => (n % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('deep', new BufferAttribute(new Float32Array(deep), 1)); g.setIndex(index); const o = new Mesh(g, same(lake) ? large : small); o.receiveShadow = true; this.root.add(o);
+      const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array(at.length).map((_, n) => (n % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('deep', new BufferAttribute(new Float32Array(deep), 1)); g.setIndex(index); const o = new Mesh(g, same(lake) ? large : small); o.receiveShadow = true; this.root.add(o); if (same(lake)) { g.computeBoundingBox(); this.mirrors.push(g.boundingBox!); }
     }
   }
   private material(mirrors: boolean) {
@@ -141,6 +141,10 @@ export class Lakes {
   }
   update(time: number) { this.time.value = time; }
   /** Before each picture: the land as it stands in the water. `hidden`: what is not to be seen in it. */
-  reflect(renderer: WebGPURenderer, scene: Scene, eye: PerspectiveCamera, sun: DirectionalLight, hidden: readonly Object3D[]) { this.mirror.render(renderer, scene, eye, { hidden: [this.root, ...hidden], lamps: [sun] }); }
+  reflect(renderer: WebGPURenderer, scene: Scene, eye: PerspectiveCamera, sun: DirectionalLight, hidden: readonly Object3D[]) {
+    // The land is drawn a second time for it, so only when such a lake can be in the picture.
+    this.seen.setFromProjectionMatrix(this.look.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse), eye.coordinateSystem, eye.reversedDepth); if (!this.mirrors.some((b) => this.seen.intersectsBox(b))) return;
+    this.mirror.render(renderer, scene, eye, { hidden: [this.root, ...hidden], lamps: [sun] });
+  }
   dispose() { this.mirror.dispose(); this.picture.dispose(); }
 }
