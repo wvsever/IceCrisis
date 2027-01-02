@@ -367,6 +367,10 @@
     ]
   },
   "cameras": [
+    {"id":"road-pedestrian","purpose":"Road shoulder and paint from pedestrian eye height","position":[137.45,6.51,1266.56],"target":[125.34,4.62,1250.35],"verticalFovDegrees":55,"near":0.2,"far":14000},
+    {"id":"road-driver","purpose":"Surveyed carriageway at driver eye height","position":[134.82,6.06,1267.95],"target":[125.34,4.62,1250.35],"verticalFovDegrees":50,"near":0.2,"far":14000},
+    {"id":"road-detail","purpose":"Close oblique asphalt and shoulder from the road edge","position":[137.45,5.46,1266.56],"target":[136.3,4.85,1264.6],"verticalFovDegrees":50,"near":0.2,"far":14000},
+    {"id":"road-overhead","purpose":"Near-nadir review of carriageway markings and terrain edges","position":[134.82,70,1268.95],"target":[134.82,4.86,1267.95],"verticalFovDegrees":48,"near":0.2,"far":14000},
     {
       "id": "bridge-side",
       "purpose": "The high bridge from the water",
