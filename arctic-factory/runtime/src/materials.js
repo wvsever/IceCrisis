@@ -1,6 +1,6 @@
 // The four contract materials as TSL node materials. World-space projection keeps texel density constant
 // on cliffs and across tiles, LODs and instances, so nothing here depends on UV layout.
-import { formationTint } from './rock-domains.js';
+import { formationTint, cliffBeddingUV, cliffBeddingGradient } from './rock-domains.js';
 import { snowStateFactors, slushSurfaceWeights, seaIceOpticalFactors } from './snow-optics.js';
 import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL, createSimpleStructureMaterial, createStructureMaterial, imageBlob } from './structure.js';
 import {
@@ -528,9 +528,10 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
           solid.mul(0.7).add(grain.bump.mul(0.5)).add(fine.bump.mul(mix(0.9, 0.5, rubble))).add(block.bump.mul(mix(0.8, 0.4, rubble))).add(gravel.bump.mul(g1.mul(0.55))).add(cobbles.bump.mul(g2.mul(0.8))).add(boulders.bump.mul(g3)), loose));
 
         // Bedding on the scale of cliffs: broad, tilted, warped layers with uneven thickness.
-        const tap = (uv, a, b) => texture(noise, uv).grad(a, b), LAY = vec3(0.11 / 900, 1 / 900, 0);
-        const bed = P.y.add(P.x.mul(0.11)).add(field(2500, 'a').mul(190)).div(900).toVar(), bedX = dot(dx, LAY).toVar(), bedY = dot(dy, LAY).toVar();
-        const strata = tap(vec2(bed, P.z.div(21000)), vec2(bedX, 0), vec2(bedY, 0)).b.mul(0.6).add(tap(vec2(bed.mul(3.7), 0.31), vec2(bedX.mul(3.7), 0), vec2(bedY.mul(3.7), 0)).r.mul(0.4)).sub(0.5);
+        const tap = (uv, a, b) => texture(noise, uv).grad(a, b);
+        const bed = cliffBeddingUV(P, field(2500, 'a'), vec2).toVar();
+        const bedX = cliffBeddingGradient(dx, vec2).toVar(), bedY = cliffBeddingGradient(dy, vec2).toVar();
+        const strata = tap(bed, bedX, bedY).b.mul(0.6).add(tap(vec2(bed.x.mul(3.7), 0.31), vec2(bedX.x.mul(3.7), 0), vec2(bedY.x.mul(3.7), 0)).r.mul(0.4)).sub(0.5);
         // Seepage: dark and pale streaks that follow the wall down, stretched some twelve to one.
         const run = v => vec2(v.x.add(v.z), v.y.div(12)).div(70), steep = smoothstep(0.62, 0.3, N.y).toVar(), streak = vec4(0).toVar();
         If(steep.greaterThan(0), () => { streak.assign(tap(run(P), run(dx), run(dy))); });
