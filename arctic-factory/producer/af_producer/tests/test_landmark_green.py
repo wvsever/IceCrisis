@@ -82,9 +82,12 @@ class SpruceVariantTest(unittest.TestCase):
                     self.assertLess(float(points[:, 1].min()), -.8)
                     self.assertLess(abs(float(points[:, 1].max()) - height), .8)
                     count = sum(len(c[6]) for c in k.chunks)
-                    self.assertLessEqual(count, limit)
                     bounds.append(np.stack([points.min(0), points.max(0)]))
                     counts.append(count)
+                    self.assertLessEqual(count, limit)
+            # A failed subtest may leave an incomplete sample; report the original failure.
+            if len(counts) != 3:
+                continue
             self.assertGreater(counts[0], counts[1])
             self.assertGreater(counts[1], counts[2])
             for box in bounds[1:]:
