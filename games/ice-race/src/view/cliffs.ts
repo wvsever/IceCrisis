@@ -51,8 +51,8 @@ export function cliffs([from, to]: readonly [number, number]): BufferGeometry {
     u += wide;
   }
   columns.push({ ...columns[0]! });
-  const up: { y: number; bed: number; part: number }[] = [];
-  for (let y = 0, bed = 0; y < HEIGHT * 1.5; bed++) { const thick = 0.55 + 1.9 * hash(bed, 12) ** 1.6; for (const part of thick > 1 ? [0.05, 0.5, 0.95] : [0.06, 0.94]) up.push({ y: y + thick * part, bed, part }); y += thick; }
+  const up: { y: number; bed: number; part: number; thick: number }[] = [];
+  for (let y = 0, bed = 0; y < HEIGHT * 1.5; bed++) { const thick = 0.55 + 1.9 * hash(bed, 12) ** 1.6; for (const part of thick > 1 ? [0.05, 0.5, 0.95] : [0.06, 0.94]) up.push({ y: y + thick * part, bed, part, thick }); y += thick; }
   const SHAPES = [2, 9, 15].map((n) => boulder(n)), stones: { shape: BufferGeometry; at: Matrix4 }[] = [], at: number[] = [], wide = up.length + CAP, count = columns.length - 1;
   columns.forEach((c, i) => {
     const { s, joint, off, behind, end } = c, fault = Math.floor(joint / 6 + hash(Math.floor(joint / 6), 15) * 0.5);
@@ -62,7 +62,7 @@ export function cliffs([from, to]: readonly [number, number]): BufferGeometry {
     // Bays and buttresses, and here and there a chimney where the rock between two joints has gone.
     const bay = value(s * 0.075, 1) * 5 + value(s * 0.19, 2.5) * 2, chimney = hash(joint, 13) < 0.13 ? 1.3 + hash(joint, 14) * 1.4 : 0, pile = (1.6 + 3.8 * value(s * 0.1, 21)) * (1 + 0.5 * behind), dip = (value(s * 0.06, 6) - 0.5) * 3 + (hash(fault, 17) - 0.5) * 2.4;
     let back = 0, last = -1, y = 0, out = 0, done = false;
-    for (const { y: rest, bed, part } of up) {
+    for (const { y: rest, bed, part, thick } of up) {
       if (!done) {
         // Beds draw back by more in one place than in another.
         if (bed !== last) { if (last >= 0) { const ledge = 3.8 * smooth(0.54, 0.84, value(s * 0.13 + bed * 3.7, bed * 1.9, 5)) * (0.35 + hash(joint >> 1, bed, 6)); if (ledge > 0.3) back += ledge * Math.max(0, 1 - back / 9); } last = bed; }
@@ -71,6 +71,8 @@ export function cliffs([from, to]: readonly [number, number]): BufferGeometry {
         // No face stands quite square: it is turned around the upright and leans a little.
         const leans = off * (hash(joint, Math.floor(bed / 3), 22) - 0.5) * 0.9 + (part - 0.5) * (hash(joint, bed, 23) - 0.35) * 0.55;
         out = 3.4 + back + bay * Math.min(1, rest / HEIGHT) + chimney * (0.5 + 0.5 * Math.min(1, rest / HEIGHT)) - block + leans + (value(s * 1.4, y * 1.4, 7) - 0.5) * 0.3 + (hash(i % count, bed * 3 + part * 2, 26) - 0.5) * (part === 0.5 ? 0.42 : 0.26);
+        // Frost bites the upper edge of a bed, most of all at its corners, so that no slab ends in a straight line.
+        if (part > 0.9 && !done) { const bite = hash(i % count, bed, 41) < 0.26 + Math.abs(off) * 0.12 ? 0.3 + 0.7 * hash(i % count, bed, 42) : 0.12 * hash(i % count, bed, 43); out += bite * 0.34; y -= bite * 0.5 * Math.min(1, thick); }
         // Fallen stone and snow lie against the foot at the slope at which they come to rest.
         if (y < pile) out = Math.max(0.1, Math.min(out, 4 + bay * 0.1 - (pile - y) * 1.35 + (value(s * 0.8, y * 0.9, 17) - 0.5) * 0.5));
         out = Math.min(HALF - 2.5, out);

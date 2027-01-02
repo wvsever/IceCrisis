@@ -398,9 +398,11 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
 
       // Seabed deeper than light shows it through the water is a plain dark film.
       const sunk = smoothstep(-4, -6, P.y).toVar(), awash = sunk.lessThan(1).toVar();
-      // Macro noise, as in macro() above.
-      const broad = planes(crispWeights(N, 5), 0.06), FIELDS = FIELD_METRES.map(size => [size, vec4(0).toVar()]);
-      If(awash, () => each(broad, plane => { for (const [size, sum] of FIELDS) sum.addAssign(texture(noise, plane.at.div(size).add(plane.high.mul(0.37).add(plane.front.mul(0.71)))).grad(plane.dx.div(size), plane.dy.div(size)).mul(plane.share)); }));
+      // Macro noise, as in macro() above. Close by, one slanting projection that does not ask which way a face looks: patches of colour belong to
+      // the rock and run on across its edges. On a mountain it would draw hairs down the slopes that lie along it, so the planes take over.
+      const broad = planes(crispWeights(N, 5), 0.06), FIELDS = FIELD_METRES.map(size => [size, vec4(0).toVar()]), whole = near(130, 190), aslant = v => vec2(v.x.add(v.y.mul(0.62)), v.z.add(v.y.mul(0.41)));
+      If(awash.and(whole.greaterThan(0)), () => { const at = aslant(P).toVar(), a = aslant(dx).toVar(), b = aslant(dy).toVar(); for (const [size, sum] of FIELDS) sum.addAssign(texture(noise, at.div(size)).grad(a.div(size), b.div(size)).mul(whole)); });
+      If(awash.and(whole.lessThan(1)), () => each(broad, plane => { for (const [size, sum] of FIELDS) sum.addAssign(texture(noise, plane.at.div(size).add(plane.high.mul(0.37).add(plane.front.mul(0.71)))).grad(plane.dx.div(size), plane.dy.div(size)).mul(plane.share.mul(whole.oneMinus()))); }));
       const field = (metres, channel) => FIELDS.reduce((x, y) => (Math.abs(Math.log(y[0] / metres)) < Math.abs(Math.log(x[0] / metres)) ? y : x))[1][channel];
 
       // Near by the mesh normals alone carry the shape: a face normal would draw the triangles, and, as it also steers the
@@ -420,7 +422,7 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
         const pair = planes(crispWeights(normal.mul(vec3(1, mix(0.8, 0.5, smoothstep(40, 400, away)), 1)), 9), 0.07);
         const reach = (from, to, least = 0) => smoothstep(from, to, away).mul(1 - least).add(least).toVar();
         // Seen edge on, small bumps would hide each other; painted ones only crowd into hairs that run down every flank.
-        const close = near(70, 320), facing = mix(1, smoothstep(0.03, 0.5, N.dot(cameraPosition.sub(P).normalize())).mul(0.65).add(0.35), close).toVar(), square = facing.mul(facing).toVar(); // the tile also stretches there
+        const close = near(70, 320), facing = mix(1, smoothstep(0.03, 0.5, N.dot(cameraPosition.sub(P).normalize())).mul(0.65).add(0.35), close).toVar(), square = mix(facing.mul(facing), float(1), near(20, 60).mul(0.75)).toVar(); // the tile also stretches there; beside the eye its grain is wide enough to stand
         // Once a few pixels hold a whole tile, only its mean is left, and that is 1.
         const pixel = max(dx.length(), dy.length()).toVar(), left = smoothstep(tile / 4, tile / 10, pixel).toVar();
         // [scale, turn in degrees, offset, bump, colour contrast, share of the bump and of the colour in use]
@@ -449,7 +451,7 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
           [flakes, 2.3, 0.2, skew, firm.and(c1.greaterThan(0))], [flakes, 8.3, 0.6, skew, firm.and(c2.greaterThan(0))],
         ].map(([map, metres, offset, warped, active]) => ({ map, metres, offset, warped, active: active.toVar(), bump: vec3(0).toVar(), face: float(0).toVar(), tone: float(0).toVar() }));
         const taps = OCTAVES.map(([, , , , , bumpShare, toneShare]) => ({ active: max(bumpShare, toneShare).greaterThan(0).toVar(), bump: vec3(0).toVar(), tone: float(0).toVar(), ao: float(0).toVar() }));
-        const hue = vec3(0).toVar(), hued = near(60, 180), spotted = vec4(0).toVar(), toned = close.greaterThan(0).toVar();
+        const hue = vec3(0).toVar(), hued = near(60, 180), toned = close.greaterThan(0).toVar();
         each(pair, plane => {
           // Seen from above the bands would run down every slope that faces east or west, like fur. Squeezed along their
           // length they come out as blotches.
@@ -465,14 +467,12 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
           });
           // Hue comes from the tile at its own size only, and close by. The other sizes darken and lighten; four hues multiplied turn rock brown.
           If(hued.greaterThan(0), () => { hue.addAssign(texture(maps.baseColor, place[0]).grad(place[1], place[2]).rgb.mul(plane.share)); });
-          // Triplanar noise of centimetres to metres: any single projection would draw hairs along some slope.
-          If(toned, () => { spotted.addAssign(texture(noise, plane.at.div(5.3).add(plane.high.mul(0.31).add(plane.front.mul(0.62)))).grad(plane.dx.div(5.3), plane.dy.div(5.3)).mul(plane.share)); });
           for (const to of PIECES) If(to.active, () => {
             const t = texture(to.map, (to.warped ? plane.uv(P.add(to.warped)) : plane.at).div(to.metres).add(to.offset)).grad(plane.dx.div(to.metres), plane.dy.div(to.metres)).toVar();
             to.bump.addAssign(plane.bump(unpack(t).mul(2)).mul(plane.share)); to.face.addAssign(t.b.mul(plane.share)); to.tone.addAssign(t.a.mul(plane.share));
           });
         });
-        const [gravel, cobbles, boulders, chips, slabs] = PIECES, spot = mix(vec4(0.5), spotted, close.mul(4).min(1)).toVar();
+        const [gravel, cobbles, boulders, chips, slabs] = PIECES;
         const [grain, fine, block, crag] = OCTAVES.map(([, , , , contrast, bumpShare, toneShare], i) => ({
           bump: taps[i].bump.mul(bumpShare), tone: mix(float(1), taps[i].tone.sub(1).mul(contrast).add(1), toneShare).toVar(), ao: mix(1, taps[i].ao, bumpShare).toVar(),
         }));
@@ -481,6 +481,12 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
         // tile close by, where a steep flank would draw it out into streaks.
         const solid = vec3(0).toVar(), SOLID = 16; // units after which the map repeats
         for (const [scale, amount, from, to] of [[2.2, 0.30, 45, 160], [7.1, 0.26, 18, 70], [23, 0.34, 12, 45]]) If(away.lessThan(to), () => { solid.addAssign(texture3D(solids, P.mul(scale / SOLID)).level(0).rgb.mul(2).sub(1).mul(smoothstep(1.2 / scale, 0.4 / scale, pixel)).mul(smoothstep(to, from, away).mul(facing).mul(amount))); });
+        // Patches of decimetres to metres, also from the solid, so that they run across edges. Means as of the noise map, which the steps below are set for.
+        const spot = vec4(0.5).toVar();
+        If(toned, () => {
+          const patchy = texture3D(solids, P.div(1.5 * SOLID)).level(0).rgb.sub(0.5).toVar();
+          spot.assign(mix(spot, vec4(patchy, patchy.x.sub(patchy.y).add(patchy.z).mul(0.6)).mul(1.15).add(vec4(solid, solid.y).mul(0.4)).add(vec4(0.451, 0.442, 0.547, 0.339)), close.mul(4).min(1)));
+        });
         const speckle = solid.x.add(solid.y).mul(0.5).add(1).toVar();
         const cavity = grain.ao.pow(0.4).mul(fine.ao.pow(mix(1, 0.6, close))).mul(block.ao).mul(crag.ao).pow(smoothstep(40, 400, away).mul(0.45).add(1.15)).toVar(); // near by, small cracks and foreshortened ones would merge into dark hairs
         const shade = (piece, weight, contrast) => mix(float(1), piece.face.mul(0.55).add(0.45).mul(piece.tone.sub(0.5).mul(contrast).add(1)), weight);
@@ -525,7 +531,7 @@ export function createMaterials(specs, textures, { noise, stones, flakes, solids
         // Seepage: dark and pale streaks that follow the wall down, stretched some twelve to one.
         const run = v => vec2(v.x.add(v.z), v.y.div(12)).div(70), steep = smoothstep(0.62, 0.3, N.y).toVar(), streak = vec4(0).toVar();
         If(steep.greaterThan(0), () => { streak.assign(tap(run(P), run(dx), run(dy))); });
-        const stain = smoothstep(0.52, 0.72, streak.r).mul(-0.42).add(smoothstep(0.62, 0.8, streak.g).mul(0.22)).mul(steep);
+        const stain = smoothstep(0.52, 0.72, streak.r).mul(-0.42).add(smoothstep(0.62, 0.8, streak.g).mul(0.22)).mul(steep).mul(near(15, 70).mul(-0.75).add(1)); // on a block beside the eye it would be a smear
         // Cool grey gneiss with warmer weathered zones; never one beige.
         // The zones are broad and mild: a low sun adds its own warmth, and small strong ones turn a wall into brown blotches.
         const zone = mix(vec3(0.915, 0.98, 1.06), vec3(0.985, 1.0, 1.0), smoothstep(0.38, 0.72, field(560, 'g').mul(0.85).add(field(140, 'r').mul(0.15))));
