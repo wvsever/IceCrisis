@@ -43,6 +43,8 @@ Compared by eye on 1 January 2027 with the ten photographs on the [route page](h
 - Broken stone lies on the high banks of the road. Where they are and how steep comes from the height data; each stone is invented.
 - The ferries follow two pictures that the owner sent on 1 January 2027 (not kept): a hull that is the same at both ends, open car decks, a sloping house with the wheelhouse on it, and a mast at each end. They are navy and white, as the owner asked, and carry no company's name or mark. The height of the waves, the depth of the sea and the way of the ferries are invented; no ferry crosses there in reality.
 
+Since 2 January 2027 side wind in gusts from the sea pushes the car, most on the bridges. Its strength and the windsocks are invented.
+
 Still missing:
 
 - Brown heath, grass and bushes, the red and white houses, and the mountains near by.

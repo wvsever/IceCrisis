@@ -11,6 +11,7 @@ import { COURSES, LAND, type Course, type Hills, type CourseId } from './courses
 import { sceneryOf } from './scenery.ts';
 import { solidOf, type Solid } from './solid.ts';
 import { dugOf } from './vallavik.ts';
+import { bareOf, type Blowing } from './wind.ts';
 
 export { LAND };
 /** Where the origin of the stage lies in the landscape that the README names, in metres. */
@@ -34,6 +35,7 @@ export interface Stage {
   /** The slowest times for gold, silver and bronze, in ticks of the rules. */ readonly medals: readonly [number, number, number];
   /** Share of bare ice at a place. */ ice(x: number, z: number): number;
   /** Open water lies around the land, with its surface at 0. */ readonly sea: boolean; /** The bridges hang on cables. */ readonly hung: boolean;
+  /** Wind that pushes the car, or null. */ readonly wind: Blowing | null;
   /** What stands beside the road. */ readonly solid: Solid;
   /** Metres from the road from which a car is put back: LOST, and OFF beside a bridge, so nobody gets under one. */ lost(s: number): number;
   /** What a wheel stands on. */ surface(x: number, z: number): Surface;
@@ -86,10 +88,13 @@ function make(id: CourseId): Stage {
     const { s, far } = road.locate(x, z); if (tunnel && toTunnel(s) < 0 && tunnel.dug(x, z) < 1) return ASPHALT;
     const on = between(between(tar ? ASPHALT : PACKED, LOOSE, tar ? smooth(TAR - 0.2, TAR + 0.2, far) : smooth(LANE - 0.7, LANE + 0.5, far)), DEEP, smooth(EDGE - 0.4, EDGE + 1.2, far)); return between(on, ICE, far > EDGE + 12 ? 0 : ice(x, z));
   };
+  // How much of the wind reaches the road, every five metres.
+  const { wind } = course; let reach: number[] | null = null;
+  const blowing: Blowing | null = wind ? { ...wind, bare(s) { reach ??= Array.from({ length: Math.ceil(length / 5) + 2 }, (_, n) => bareOf(wind, road.pointAt(n * 5), level(n * 5), hills?.height ?? (() => 0))); const at = Math.max(0, Math.min(reach.length - 1.001, s / 5)), n = Math.floor(at); return reach[n]! + (reach[n + 1]! - reach[n]!) * (at - n); } } : null;
   const start = 20, finish = length - 70, clock = finish - start;
   // The notes read the smooth height, or every lump would be a crest.
   const notes = notesOf(road, { height: level, speed: 27 }), splits = inside ? [inside.from - 45, Math.max(inside.to, ...bridges.map(([, b]) => b)) + 45] : [start + clock / 3, start + (clock * 2) / 3], places = { road, ground, notes, edge: EDGE, every: course.heaps, stones: !!hills && !hills.lake, start, splits, finish, bridges, rail: RAIL, tunnel };
-  return { id, land, hills, name: course.name, about: course.about, credit: tar?.credit ?? '', medals: [course.medals[0] * 60, course.medals[1] * 60, course.medals[2] * 60], road, ground, bed, bridges, tunnel, over, level, paved: !!tar, sea: !!hills?.ocean, hung: !!tar?.hung, lost: (s) => (onBridge(s) > 0 ? OFF : LOST), notes, start, splits, finish, ice, surface, solid: solidOf(places, hills && ((near) => sceneryOf(places, land, hills, near))) };
+  return { id, land, hills, name: course.name, about: course.about, credit: tar?.credit ?? '', medals: [course.medals[0] * 60, course.medals[1] * 60, course.medals[2] * 60], road, ground, bed, bridges, tunnel, over, level, paved: !!tar, sea: !!hills?.ocean, hung: !!tar?.hung, lost: (s) => (onBridge(s) > 0 ? OFF : LOST), notes, start, splits, finish, ice, surface, wind: blowing, solid: solidOf(places, hills && ((near) => sceneryOf(places, land, hills, near))) };
 }
 const made = new Map<CourseId, Stage>();
 /** Each is made once, when somebody first asks for it. */
