@@ -181,7 +181,8 @@
                 }
               },
               "weather": {"$ref": "#/$defs/slug"},
-              "exposureEv100": {"type": "number", "minimum": -4, "maximum": 18}
+              "exposureEv100": {"type": "number", "minimum": -4, "maximum": 18},
+              "lampExposureEv100": {"type": "number", "minimum": -4, "maximum": 18, "description": "Optional photographic bracket for emissive glazing proxies; defaults to exposureEv100."}
             }
           }
         }
