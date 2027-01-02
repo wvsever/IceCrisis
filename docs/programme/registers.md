@@ -6,7 +6,7 @@ Short tables that every workstream keeps up to date. A line is added when it mat
 
 | Contract | Between | Written down in | State |
 |---|---|---|---|
-| Light, sky share and finish | Materials and last pass | [Decision 0005](../architecture/decisions/0005-materials-give-light.md) | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); no module uses it yet |
+| Light, sky share and finish | Materials and last pass | [Decision 0005](../architecture/decisions/0005-materials-give-light.md) | Typed in [`contracts/`](../../arctic-engine/contracts/README.md), used by `tsl/finish.ts` and `tsl/haze.ts` |
 | Frame inputs: sun, wind, time, height of the water | Game and engine | [Engine architecture](../../arctic-engine/docs/architecture.md#contracts-that-everyone-needs-first) | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); no module uses it yet |
 | Waves in the rules and in the picture | Rules and water | The same | Typed in [`contracts/`](../../arctic-engine/contracts/README.md); `npm run test:shaders` in the engine checks that the waves of `sim/sea.ts` and `long-waves.ts` are drawn less than 1 mm off |
 | `Mode`, `Match`, `Model` | Game, server, prediction | [`arctic-engine/server`](../../arctic-engine/server/README.md), [`net`](../../arctic-engine/net/README.md) | In use by three games |
@@ -20,21 +20,21 @@ Short tables that every workstream keeps up to date. A line is added when it mat
 
 Which game uses which shared module. `own` is game-owned code; `engine` denotes implemented shared modules. The former `common` code lives in the engine; cross-game source imports have been removed.
 
-| Module | Arctic Leap | Ice Race | Last Ice | Last Bear Standing | Arctic Rescue |
-|---|---|---|---|---|---|
-| Three.js | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 |
-| `gpu` | own: recovers in the session | engine | engine | engine | engine |
-| `picture` | own: sharpens, and lowers its resolution when slow | engine | engine; WebGL 2 and low graphics have a simple one of their own | engine | engine |
-| `tsl` | engine optics and value noise, own materials | engine | engine, own for pictures worked out at the start | engine | engine |
-| `water` | engine's live water and mirror camera, own surface | engine, own material | engine's live water and mirror camera, own surface | engine | engine |
-| `ice`, `land` | own | engine and own | own | engine | engine |
-| `sky`, `light` | engine's sky and sun shadow; own light on things, own grey sky | engine and own | engine's northern lights; own photographed sky and lamps | engine | engine |
-| `creatures` | engine's coat and movement | engine | engine's movement, own coat | engine | engine |
-| `net`, `server` | none | engine, own messages | none | engine | engine |
-| `core`, `sim` | own | own | own | engine | engine |
-| `audio`, `input` | own: one player, aiming is part of input | own | engine, own sounds | engine client | engine client |
-| WebGL 2 fallback | same renderer | same renderer | same renderer | same renderer | same renderer |
-| After loss of the device | rebuilds in the session | reloads | reloads from the save | reloads | reloads |
+| Module | Arctic Leap | Ice Race | Last Ice | Last Bear Standing | Arctic Rescue | Bear Left Rally | Charge Rage |
+|---|---|---|---|---|---|---|---|
+| Three.js | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 | 0.188.0 |
+| `gpu` | own: recovers in the session | engine | engine | engine | engine | engine | engine |
+| `picture` | own: sharpens, and lowers its resolution when slow | engine | engine; WebGL 2 and low graphics have a simple one of their own | engine | engine | engine | engine |
+| `tsl` | engine optics and value noise, own materials | engine | engine, own for pictures worked out at the start | engine | engine | engine, own materials | engine, own materials |
+| `water` | engine's live water and mirror camera, own surface | engine, own material | engine's live water and mirror camera, own surface | engine | engine | engine | none |
+| `ice`, `land` | own | engine and own | own | engine | engine | engine's land, own places | engine, own yard |
+| `sky`, `light` | engine's sky and sun shadow; own light on things, own grey sky | engine and own | engine's northern lights; own photographed sky and lamps | engine | engine | engine | engine |
+| `creatures` | engine's coat and movement | engine | engine's movement, own coat | engine | engine | none | engine |
+| `net`, `server` | none | engine, own messages | none | engine | engine | none | none |
+| `core`, `sim` | own | engine and own | own, angles of the engine | engine | engine | engine, own rules | engine, own rules |
+| `audio`, `input` | own: one player, aiming is part of input | engine, own sounds and gamepad | engine, own sounds | engine client | engine client | engine, own sounds and phone controls | engine, own sounds |
+| WebGL 2 fallback | same renderer | same renderer | same renderer | same renderer | same renderer | same renderer | same renderer |
+| After loss of the device | rebuilds in the session | reloads | reloads from the save | reloads | reloads | reloads | reloads |
 
 ## Technical debt
 

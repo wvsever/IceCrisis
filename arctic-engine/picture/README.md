@@ -59,7 +59,7 @@ In Ice Race (`316815dd`, `?debug&apart`): distance 1.2, glare 0.24, last drawing
 
 ## Temporal reconstruction (PRG-13, DEV)
 
-The AR-09 temporal sequence, clip reprojection (CPU reference and TSL node), and rigid motion history now live here. Existing consumers keep forwarding imports. The submission window is configurable (default two), and history eligibility still requires the exact preceding committed sample. The original consumer tests and native browser fixtures remain at their existing paths to guard the forwarding surface and GPU integration; engine tests exercise the reusable implementation directly.
+The AR-09 temporal sequence, clip reprojection (CPU reference and TSL node), and rigid motion history now live here. Arctic Leap imports them from here. The submission window is configurable (default two), and history eligibility still requires the exact preceding committed sample. The engine tests the implementation. The native browser fixtures and the test of the frame queue stay in Arctic Leap, because they need its renderer.
 
 This move does **not** enable temporal AA, jitter the live scene, allocate temporal history targets or change exposure, output transforms, WebGL 2 or gameplay. Native reprojection uses standard WebGPU depth and top-left UV; velocity is current minus previous UV. Static/rigid validity is not a disocclusion test. Sky, skinned or shader-deformed surfaces, fur, water and transparent particles must not be silently classified as static.
 
