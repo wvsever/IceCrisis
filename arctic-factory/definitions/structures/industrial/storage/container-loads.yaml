@@ -1,0 +1,31 @@
+# Loads of four containers of every kind and colour.
+schemaVersion: 1
+id: container-load
+title: Mixed containers
+generator: shipping-containers
+part: {asset: AF-INDUSTRY-001}
+components:
+  - {id: a, type: shipping-container, position: [-1.4, 0, 0], rotation: {yaw: 0.6}, finish: container-blue, worn: true, icicles: true}
+  - {id: b, type: shipping-container, position: [1.4, 0, 0.1], rotation: {yaw: -0.5}, finish: container-red, worn: true}
+  - {id: c, type: shipping-container, position: [-1.3, 2.6, 0.1], rotation: {yaw: 180.4}, finish: container-orange, worn: true, icicles: true}
+  - {id: d, type: shipping-container, position: [4.6, 0, 1], rotation: {yaw: 6}, finish: container-white, worn: true}
+  - {id: bank, type: snow-bank, points: [[6.6, 0, -2], [6.4, 0, 2], [5, 0, 4.8], [1, 0, 3.8]], width: 1, height: 0.4}
+variants:
+  count: 8
+  seed: 23
+  fields:
+    components.a.kind: {choices: [dry, dry, reefer, open-top]}
+    components.b.kind: {choices: [dry, reefer, open-top, tank]}
+    components.c.kind: {choices: [dry, reefer, tank]}
+    components.c.present: {choices: [true, true, false]}
+    components.d.kind: {choices: [dry, open-top, tank]}
+    components.d.feet: {choices: [10, 20]}
+    components.a.finish: {choices: [container-red, container-blue, container-green, container-orange, container-white, container-grey]}
+    components.b.finish: {choices: [container-red, container-blue, container-green, container-orange, container-white, container-grey]}
+    components.c.finish: {choices: [container-red, container-blue, container-green, container-orange, container-white, container-grey]}
+    components.d.finish: {choices: [container-red, container-blue, container-green, container-orange, container-white, container-grey]}
+    components.a.wordmark: {choices: ["", ARCTIC, NORD LINE]}
+    components.c.wordmark: {choices: ["", POLAR, ISHAV]}
+    components.a.band: {choices: [container-white, container-red, container-blue]}
+    components.b.doors: {choices: [container-white, container-grey, container-orange]}
+provenance: {source: original-design, measured: [Outside sizes of the containers follow ISO 668.]}
