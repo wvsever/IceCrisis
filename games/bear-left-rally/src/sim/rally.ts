@@ -50,12 +50,12 @@ export function step(stage: Stage, r: Run, keys: Keys) {
   if (stage.wind) push(stage.wind, r.car, windAt(stage.wind, r.car.x, r.car.z, r.s, r.tick * DT), DT);
   r.blow = strike(stage.solid, r.car, r.down); if (r.car.bang > 1.5) harmed(r.car, r.car.bang * 0.6, 0, uprightOf(r.car) < 0.5 ? 0 : 1);
   r.lies = uprightOf(r.car) < 0.45 && speedOf(r.car) < 1.5 ? r.lies + 1 : 0;
-  r.stuck = (keys.gas || keys.brake) && !keys.hand && speedOf(r.car) < 1 ? r.stuck + 1 : 0;
+  r.stuck = (keys.gas || keys.brake) && !keys.hand && speedOf(r.car) < 2.5 ? r.stuck + 1 : Math.max(0, r.stuck - 4);
   if (stage.sea || stage.hills?.lakes) swim(stage, r);
   const at = stage.road.locate(r.car.x, r.car.z, r.s, 30); r.s = at.s; r.side = at.side; r.astray = Math.abs(at.side) > ASTRAY ? r.astray + 1 : 0; r.best = Math.max(r.best, at.s);
   if (!done && (back || at.far > stage.lost(at.s) || r.lies > HELPLESS || r.wet > SINKS || r.stuck > STUCK || r.astray > LONG)) {
-    // What is broken stays broken.
-    r.car = { ...placed(stage, Math.min(r.s, stage.finish - 5)), harm: r.car.harm }; r.lies = r.wet = r.stuck = r.astray = 0; r.added += PENALTY; r.resets++; return; }
+    // In those seconds people mend half of what makes it slow. What it looks like stays.
+    r.car = { ...placed(stage, Math.min(r.s, stage.finish - 5)), harm: { ...r.car.harm, engine: r.car.harm.engine / 2, bent: r.car.harm.bent / 2 } }; r.lies = r.wet = r.stuck = r.astray = 0; r.added += PENALTY; r.resets++; return; }
   if (done) return;
   while (r.splits.length < stage.splits.length && r.s >= stage.splits[r.splits.length]!) r.splits.push(r.tick + r.added);
   if (r.s >= stage.finish) r.finish = r.tick + r.added;

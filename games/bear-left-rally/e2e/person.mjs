@@ -29,6 +29,7 @@ try {
         if (now.finish !== null || now.phase !== 'run') { end = now; break; }
         if (was && now.resets > was.resets) { events.push({ what: 'put back', s: Math.round(was.s), side: +was.side.toFixed(1) }); hands.lets(); await page.screenshot({ path: join(out, `${id}-${who}-${help}-back-${now.resets}.jpg`), type: 'jpeg', quality: 70 }).catch(() => {}); }
         if (was && now.car.harm.body > was.car.harm.body + 0.02) events.push({ what: 'hit', s: Math.round(now.s), side: +now.side.toFixed(1), kmh: Math.round(Math.hypot(was.car.vx, was.car.vz) * 3.6), by: +(now.car.harm.body - was.car.harm.body).toFixed(2) });
+        if (was && now.car.harm.body > was.car.harm.body + 0.1) await page.screenshot({ path: join(out, `${id}-${who}-${help}-hit-${Math.round(now.s)}.jpg`), type: 'jpeg', quality: 70 }).catch(() => {});
         if (was && Math.abs(now.side) > 5 && Math.abs(was.side) <= 5) events.push({ what: 'off', s: Math.round(now.s), kmh: Math.round(Math.hypot(now.car.vx, now.car.vz) * 3.6) });
         if (now.tick > 0) {
           // The wheel in the game moves in this way while a key is down.
