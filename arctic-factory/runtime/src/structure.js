@@ -1,4 +1,4 @@
-import { packSurfaceLayers, distantStainlessRoughness } from './surface-packing.js';
+import { packSurfaceLayers, distantStainlessRoughness, distantSurfaceRoughness, SPECULAR_FOOTPRINT_LOG2_SQUARED } from './surface-packing.js';
 // The `af-structure` material: one material for everything built, so a house or a ship is a single draw.
 // Vertex attributes choose the surface and its paint. `_afmask`: R settled snow, G ambient occlusion, B wetness,
 // A index of the surface. `_aftint`: RGB paint colour (sRGB), A wear, or for glass the light from inside.
@@ -227,7 +227,13 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
         const chance = random(0).toVar(), other = random(4.7).toVar(), inRows = step(piece.x, 0.5).mul(step(0.5, piece.y)).toVar();
         const stretch = mix(float(1), chance.mul(0.36).add(0.82), inRows).toVar();
         const dealt = select(inRows.greaterThan(0.5), vec2(at.x.mul(stretch).add(other.mul(7)), at.y), at.add(floor(vec2(chance, other).mul(piece.xy)).div(piece.xy.max(1)))).toVar();
-        const tap = map => texture(map, dealt).depth(layer).grad(d1.mul(vec2(stretch, 1)), d2.mul(vec2(stretch, 1))).toVar();
+        const gx = d1.mul(vec2(stretch, 1)).toVar(), gy = d2.mul(vec2(stretch, 1)).toVar();
+        const tap = map => texture(map, dealt).depth(layer).grad(gx, gy).toVar();
+        // Keep the existing area-based fade for paint and weathering. For
+        // specular anti-aliasing, use the longest sampled gradient instead:
+        // a long, thin footprint can already lose normal-map detail.
+        const specularSpread = log2(gx.dot(gx).max(gy.dot(gy)).mul(size ** 2).max(1))
+          .div(SPECULAR_FOOTPRINT_LOG2_SQUARED).saturate().toVar();
         const c = tap(colour), r = tap(relief), wall = N.y.abs().oneMinus().mul(3).saturate().toVar();
         const patchy = field(36, 'a').toVar(), large = field(140, 'g').toVar();
 
@@ -309,7 +315,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
           const gloss = mix(r.z, stats.z.add(r.z.sub(0.8).mul(0.5)).add(chalk).add(thin.mul(0.2)).add(grimeAt.g.sub(0.5).mul(0.22)), covered).add(dirt.mul(0.2)).add(rust.mul(0.3)).add(bloom.mul(0.3)).toVar();
           // Black moulded things are rubber, not gel coat.
           const rubber = is('moulded').mul(smoothstep(0.045, 0.015, max(paint.r, max(paint.g, paint.b))));
-          const filtered = pow(pow(mix(gloss, float(0.92), rubber), 4).add(stats.y.mul(2).mul(spread.mul(1.6).saturate())).min(1), 0.25);
+          const filtered = pow(pow(mix(gloss, float(0.92), rubber), 4).add(stats.y.mul(2).mul(specularSpread)).min(1), 0.25);
 
           // Rime: a dusting on the upper and windward side of thin things that stand in the open. Curvature tells how thin they are.
           // Felt keeps a broken dusting of snow in its grit, more of it beside the lying snow, where the sky is less open; on sheet it
@@ -397,7 +403,7 @@ export function createSimpleStructureMaterial({ colour, relief }, { shadowPositi
   const neutral = own.dot(vec3(0.2126, 0.7152, 0.0722)).max(GLASS_BACKING_FLOOR);
   const backing = mix(own, mix(own, vec3(neutral), GLASS_BACKING_NEUTRAL_SHARE), clear).mul(distantRoomMean(clear));
   const glassPaint = mix(vec3(0.05, 0.06, 0.07), backing, optical);
-  const roughRows = uniformArray(SURFACES.map(([name, textured]) => name === 'brushed-stainless' ? distantStainlessRoughness(measured.get(name)) : textured && !LOOK[name].paint ? measured.get(name)?.roughness ?? 0.88 : LOOK[name].paint ? 0.58 : 0.88));
+  const roughRows = uniformArray(SURFACES.map(([name, textured]) => name === 'brushed-stainless' ? distantStainlessRoughness(measured.get(name)) : textured && !LOOK[name].paint ? distantSurfaceRoughness(measured.get(name)) : LOOK[name].paint ? 0.58 : 0.88));
   const rough = select(isGlass, mix(float(0.12), float(0.07), optical), select(isIce, 0.3, select(isSnow, 0.9, roughRows.element(id.toInt()))));
   const paint = varying(vec4(select(isSnow, vec3(0.888, 0.90, 0.912), select(isIce, vec3(0.62, 0.69, 0.74), select(isGlass, glassPaint, own))), layer)).toVar(), kind = varying(vec4(row.xyz, row.w)).toVar();
   const windowOptics = varying(optical).toVar();
