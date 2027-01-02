@@ -44,7 +44,7 @@ export class Stage {
   readonly water: Sea;
   /** `direction`: to the sun of a clear day. At other times it stands on the same side, unless the light says otherwise. `night`: whether it can get dark here. */
   constructor(renderer: WebGPURenderer, direction: Vector3, { night = false } = {}) {
-    this.renderer = renderer; const reveals: Reveals = pictureOf(renderer)?.over ? (ahead) => pictureOf(renderer)!.reveals(ahead) : null; this.snow = new Snow(this.air, renderer, reveals); this.bursts = new Bursts(this.air, reveals); this.water = new Sea(renderer, NOISE);
+    this.renderer = renderer; const reveals: Reveals = pictureOf(renderer)?.over ? (ahead, soft) => pictureOf(renderer)!.reveals(ahead, soft) : null; this.snow = new Snow(this.air, renderer, reveals); this.bursts = new Bursts(this.air, reveals); this.water = new Sea(renderer, NOISE);
     this.side = direction.clone().normalize(); const { scene, sun } = this; this.from = this.to = { ...CLEAR, sun: this.side }; useLight(this.to);
     FUR.on = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true; scene.fogNode = finished(); this.sky = skyMaterial(renderer, { shown: shownOf, ...(night ? { night, aurora: { ...AURORA, from: this.side } } : {}) });
     const ball = new SphereGeometry(900, 40, 24), sky = this.around = new SkyAround(renderer, this.to, { night }); scene.environment = sky.texture; scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;

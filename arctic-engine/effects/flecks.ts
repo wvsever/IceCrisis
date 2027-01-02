@@ -13,7 +13,7 @@ export const zoom = (cameraProjectionMatrix as unknown as { element(k: number): 
 /** Nothing is thinner than this many pixels: it gets fainter instead, or fine snow would flicker. */
 const LEAST = 1.5;
 /** For things that are laid over a finished scene: 1 where one is nearer than what stands there, else 0, by its distance along the way the camera looks. Without it the depth of the scene itself hides them. */
-export type Reveals = ((ahead: F) => F) | null;
+export type Reveals = ((ahead: F, soft?: F) => F) | null;
 /** Where a corner (-1 to 1) of the square around a fleck comes to lie, how much it still hides there, and its distance along the way the camera looks. To be called in a vertex program. */
 export function stretched({ at, run, wide, alpha }: Omit<Fleck, 'colour'>, corner: V2): { place: V4; shown: F; ahead: F } {
   const clip = (p: V3) => cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1))).toVar();
