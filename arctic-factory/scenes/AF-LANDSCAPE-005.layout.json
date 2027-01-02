@@ -56,7 +56,9 @@
     {"id": "home-ridge", "purpose": "Ice pushed up on a floe, with the station behind it", "position": [1887, 3.4, 494], "target": [1879, 2.6, 476], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
     {"id": "home-yard", "purpose": "Between the houses, towards the sea", "position": [1838, 17, 352], "target": [1900, 12.5, 347], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
     {"id": "home-sea", "purpose": "The pack ice and the icebergs outside, from the shore", "position": [1870, 7, 392], "target": [1960, 4, 760], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
-    {"id": "home-overview", "purpose": "The station, its shore and the coast", "position": [1985, 70, 560], "target": [1850, 8, 370], "verticalFovDegrees": 45, "near": 0.5, "far": 14000}
+    {"id": "home-overview", "purpose": "The station, its shore and the coast", "position": [1985, 70, 560], "target": [1850, 8, 370], "verticalFovDegrees": 45, "near": 0.5, "far": 14000},
+    {"id": "home-east", "purpose": "The raised station and the outpost, coming in from the sea", "position": [1972, 13, 436], "target": [1976, 13, 350], "verticalFovDegrees": 45, "near": 0.2, "far": 14000},
+    {"id": "home-office", "purpose": "The harbour office at the west end of the station, from the water", "position": [1764, 17, 416], "target": [1783, 12, 340], "verticalFovDegrees": 34, "near": 0.2, "far": 14000}
   ],
   "lighting": {
     "assetId": "AF-LIGHT-001",
@@ -82,6 +84,11 @@
   "structures": {
     "lodPolicy": "structure",
     "maxGroundRangeMetres": 5.8,
+    "onlyPlaced": ["AF-OFFICE-001", "AF-STATION-002"],
+    "collections": [
+      {"id": "cabin", "collection": "station-row", "seed": 5, "y": "ground", "fill": "ground_small", "sites": [
+        {"x": 1848, "z": 312, "yawDegrees": 175}, {"x": 1862, "z": 316, "yawDegrees": 182}, {"x": 1877, "z": 312, "yawDegrees": 188}]}
+    ],
     "placements": [
       {"id": "station", "assetId": "AF-HOUSE-001", "part": "greenland_small_red", "x": 1877, "y": "ground", "z": 341, "yawDegrees": 182, "lift": 0.85, "fill": "ground_hall"},
       {"id": "quarters", "assetId": "AF-HOUSE-001", "part": "greenland_small_yellow", "x": 1855, "y": "ground", "lift": -0.29, "z": 338, "yawDegrees": 172, "fill": "ground_house"},
@@ -109,7 +116,14 @@
       {"id": "ridge-home-3", "assetId": "AF-SEAICE-002", "part": "pressure_ridge_b", "x": 1887.95, "y": "floe", "z": 476.07, "yawDegrees": 4},
       {"id": "ridge-east-1", "assetId": "AF-SEAICE-002", "part": "pressure_ridge_c", "x": 1913.49, "y": "floe", "z": 488.22, "yawDegrees": 355},
       {"id": "ridge-east-2", "assetId": "AF-SEAICE-002", "part": "pressure_ridge_high_b", "x": 1920.46, "y": "floe", "z": 488.83, "yawDegrees": 355},
-      {"id": "ridge-east-3", "assetId": "AF-SEAICE-002", "part": "pressure_ridge_a", "x": 1927.44, "y": "floe", "z": 489.44, "yawDegrees": 355}
+      {"id": "ridge-east-3", "assetId": "AF-SEAICE-002", "part": "pressure_ridge_a", "x": 1927.44, "y": "floe", "z": 489.44, "yawDegrees": 355},
+      {"id": "raised-station", "assetId": "AF-STATION-002", "part": "coast_station", "x": 2000, "y": "ground", "z": 362, "yawDegrees": 160},
+      {"id": "raised-station-landing", "assetId": "AF-PROP-001", "part": "ground_yard", "x": 2010.4, "y": "beside", "beside": "raised-station", "z": 375.9, "yawDegrees": 160},
+      {"id": "raised-station-back", "assetId": "AF-PROP-001", "part": "ground_yard", "x": 2015.8, "y": "beside", "beside": "raised-station", "z": 356.6, "yawDegrees": 250},
+      {"id": "outpost", "assetId": "AF-STATION-002", "part": "field_outpost", "x": 1930, "y": "ground", "z": 332, "yawDegrees": 180, "lift": 1.0},
+      {"id": "outpost-yard", "assetId": "AF-PROP-001", "part": "ground_hall", "x": 1930, "y": "beside", "beside": "outpost", "z": 331.5, "yawDegrees": 90},
+      {"id": "outpost-yard-back", "assetId": "AF-PROP-001", "part": "ground_hall", "x": 1930, "y": "beside", "beside": "outpost", "z": 325.5, "yawDegrees": 270},
+      {"id": "harbour-office", "assetId": "AF-OFFICE-001", "part": "harbour_office_red", "x": 1777.5, "y": "ground", "z": 339.5, "yawDegrees": 150, "fill": "ground_hall"}
     ]
   }
 }
