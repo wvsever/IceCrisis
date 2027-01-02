@@ -142,8 +142,9 @@ export class World {
     const { contacts } = this.car, speed = speedOf(car), s = Math.sin(car.yaw), c = Math.cos(car.yaw), slip = car.vz * s - car.vx * c, ahead = aheadOf(car), way = speed || 1; this.beat = seconds; this.beside.update(down, speed ? car.vx / way : s, speed ? car.vz / way : c, seconds); this.ground.press(0, this.stage.paved ? contacts.map((k) => (this.stage.road.locate(k.x, k.z).far < this.stage.half + 0.3 || (this.stage.hills?.thawed?.(k.x, k.z) ?? 1) < 0.4 ? { ...k, press: 0 } : k)) : contacts, speed, slip); if (!seconds) return;
     const { powder, stage } = this; this.blows(car, seconds);
     const bare = (this.tunnel?.car.roofed ?? 0) > 0;
-    if (car.bang > 1 && !bare) powder.emit(43, { kind: 'powder', count: 150 * Math.min(4, car.bang), x: car.x, y: car.y - 0.3, z: car.z, vx: car.vx * 0.6, vy: 1.5, vz: car.vz * 0.6, wide: 1.6, wild: 3, size: 0.5, life: 1.8 });
-    if (car.hit > 1.6 && !bare) powder.emit(40, { kind: 'powder', count: 200 * Math.min(4, car.hit), x: car.x, y: car.y - 0.35, z: car.z, vx: car.vx * 0.5, vy: 1.4 + car.hit * 0.35, vz: car.vz * 0.5, wide: 1.3, wild: 2.5 + car.hit * 0.4, size: 0.5, life: 1.8 });
+    /* A car that lands on bare asphalt throws up no snow. */ const clean = bare || (stage.paved && !stage.gravel && stage.road.locate(car.x, car.z).far < TAR);
+    if (car.bang > 1 && !clean) powder.emit(43, { kind: 'powder', count: 150 * Math.min(4, car.bang), x: car.x, y: car.y - 0.3, z: car.z, vx: car.vx * 0.6, vy: 1.5, vz: car.vz * 0.6, wide: 1.6, wild: 3, size: 0.5, life: 1.8 });
+    if (car.hit > 1.6 && !clean) powder.emit(40, { kind: 'powder', count: 200 * Math.min(4, car.hit), x: car.x, y: car.y - 0.35, z: car.z, vx: car.vx * 0.5, vy: 1.4 + car.hit * 0.35, vz: car.vz * 0.5, wide: 1.3, wild: 2.5 + car.hit * 0.4, size: 0.5, life: 1.8 });
     // A cloud that nobody can look through gets no denser, only slower to draw. So the first splash is whole, and after it less comes; the same for wheels that spin in one place.
     let digs = 0; const less = 1 / (1 + 2.2 * this.thick), still = clamp((speed + 4) / 16, 0.3, 1);
     contacts.forEach((k, n) => {
