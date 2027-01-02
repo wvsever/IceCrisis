@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Capture } from '../../input/capture.ts';
 import { Held } from '../../input/held.ts';
+import { A, B, Pad, stick } from '../../input/pad.ts';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -23,4 +24,10 @@ it('goes on when the browser refuses, in either way', async () => {
 });
 it('gives the mouse back when the answer comes too late', () => {
   const { on, give } = browser(() => {}); let playing = true; const mouse = new Capture(() => on, () => {}, () => playing); mouse.ask(); playing = false; give(on); expect(mouse.held).toBe(false);
+});
+it('reads a gamepad: dead in the middle, whole at the rim, and a press counts once', () => {
+  expect(stick(0.1, -0.1)).toEqual([0, 0]); expect(stick(1, 0)).toEqual([1, 0]); const [x, y] = stick(0.5, 0.5); expect(x).toBeCloseTo(y, 9); expect(Math.hypot(x, y)).toBeGreaterThan(0.6); expect(Math.hypot(...stick(1, 1))).toBeCloseTo(1, 9);
+  const buttons = Array.from({ length: 16 }, () => ({ value: 0, pressed: false })), pads: unknown[] = [null, { connected: true, mapping: 'standard', buttons, axes: [0, -1, 0, 0] }]; vi.stubGlobal('navigator', { getGamepads: () => pads });
+  const pad = new Pad(); expect(pad.read()).toBe(true); expect([pad.on(A), pad.left[1]]).toEqual([false, -1]); buttons[A]!.value = 1; pad.read(); expect([pad.on(A, B), pad.pressed(A)]).toEqual([true, true]); pad.read(); expect([pad.on(A), pad.pressed(A)]).toEqual([true, false]);
+  pads.length = 0; expect(pad.read()).toBe(false); expect([pad.on(A), pad.left[1]]).toEqual([false, 0]);
 });

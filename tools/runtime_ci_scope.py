@@ -10,11 +10,9 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "3d-factory"))
-from structural_ci_scope import classify, diff, isolated_development_only  # noqa: E402
+from structural_ci_scope import classify, diff, isolated_development_only
 
 LAST_ICE = b"games/last-ice/"
 

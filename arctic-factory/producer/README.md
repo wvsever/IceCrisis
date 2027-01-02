@@ -141,6 +141,18 @@ blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blen
 
 Compare original paired fjord, harbour and iceberg images using identical packages, cameras, lighting, quality and resolution. Inspect submerged geometry, waterline colour, distant reflections and grazing-angle boundaries; include a submerged camera if available. The topology regression checks a closed, outward-oriented mesh and its volume, not optical accuracy. The water still approximates backscatter at its surface and does not model volumetric scattering or refractive caustics.
 
+### AFR-23: coupled CPU water dielectric optics
+
+The Cycles water surface uses a single GGX glass closure with IOR 1.333, sharing the existing wave normal and a roughness range of 0.012–0.06 between slick and rippled water. This couples reflection and refraction and supports total internal reflection on submerged paths. The old 45% diffuse backscatter approximation is replaced by a 5% front-face proxy; this is an artistic choice, not a measured scattering coefficient. Shadow rays retain a straight-through transparent approximation with neutral normal-incidence Fresnel transmission; the existing volume absorption coefficients are unchanged. Refractive caustics and physical volumetric scattering are still outside the reference renderer's current scope.
+
+From `producer/`, run:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blender_water_optics.py
+```
+
+Compare original paired fjord, harbour, coastal ice and waterline images at identical package revisions, cameras, lights, resolution and quality. Include near-normal and grazing views; where a submerged camera exists, inspect the transition to total internal reflection. Check dark water and shallow submerged geometry before accepting the reduced diffuse proxy. The graph regression checks the dielectric and absorption configuration, not actual optical accuracy or photographic improvement.
+
 ## Structures
 
 **AFR-17 — fictional station interior proxies (DEV):** `structures/interior_proxy.py` replaces

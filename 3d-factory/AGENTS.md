@@ -13,5 +13,5 @@ Rules:
 - The factory imports nothing from a game. It delivers data: an editable master, a GLB, levels of detail, a record with hashes, source and licence.
 - Characters, animals, rigs, clips, fur, skin, eyes, carried objects and vehicles that somebody drives belong here. `producer/vehicle.py` and `producer/rally_car.py` need only Python and NumPy. Land, ice, shore, buildings, ships and surfaces belong to the [Arctic Factory](../arctic-factory/README.md).
 - New characters go through DEV freely, without a record. For something that is to be reviewed, write a [descriptor](../arctic-factory/contracts/README.md#models-and-engine-modules) in `development/assets/<id>/<revision>/`. TST and PRD follow the [lifecycle](../docs/architecture/lifecycle.md).
-- The code in `release/`, for claims, leases, receipts and publication, is dormant. Do not extend, modernise or require it for DEV work.
+- There is no release code. The unused code for claims, leases, receipts and publication was removed; what production uses of it is in `candidates.py` and `synthetic_candidates.py`.
 - Use the pinned Blender version. Keep original renders in full size, and say what was measured, what was looked at and what was not.

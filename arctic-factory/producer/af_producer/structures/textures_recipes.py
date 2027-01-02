@@ -9,7 +9,7 @@ from ..materials_noise import blur, cellular, fbm, gradient, hash_grid, mix, per
 
 CELLS = {"painted-boards": (1, 28), "timber": (1, 26), "painted-steel": (2, 3), "corrugated": (4, 2), "concrete": (2, 3),
          "roofing": (1, 4), "masonry": (0, 0), "metal": (0, 0), "moulded": (0, 0),
-         "brick": (0, 0), "solar": (0, 0), "foliage": (0, 0), "asphalt": (0, 0), "facade-coating": (0, 0), "coated-aluminium": (0, 0), "brushed-stainless": (0, 0), "concrete-paving": (0, 0)}
+         "brick": (0, 0), "solar": (0, 0), "foliage": (0, 0), "asphalt": (0, 0), "facade-coating": (0, 0), "coated-aluminium": (0, 0), "brushed-stainless": (0, 0), "concrete-paving": (0, 0), "road-paint": (0, 0)}
 
 
 class Grid:
@@ -486,6 +486,26 @@ def concrete_paving(g):
     return albedo, height, rough, .25, None
 
 
+def road_paint(g):
+    """Dry road-marking film with restrained abrasion and mineral micro-relief.
+
+    Artistic estimates at the existing four-metre physical tile scale. Broad
+    wear remains resolved in fixtures; mineral relief fades below texel scale.
+    The neutral base is tinted by the marking geometry, not by a baked colour.
+    """
+    broad = g.fbm(9, 13, 1100, 3, .55)
+    scuff = g.fbm(36, 15, 1101, 3, .55)
+    worn = smoothstep(-.05, .48, .65 * broad + .65 * scuff)
+    weight = float(np.clip((.026 - g.texel) / .018, 0, 1))
+    cells = min(220, max(1, g.n // 3))
+    mineral = weight * g.fbm(cells, cells, 1102, 1)
+    exposed = smoothstep(.18, .54, -mineral) * worn
+    albedo = _fill(g, .81, .81, .81) * (1 - .30 * worn - .24 * exposed + .10 * mineral)[..., None]
+    height = .00018 * broad + .00055 * mineral * (1 - .35 * worn) - .0003 * exposed
+    rough = np.clip(.64 + .19 * worn + .04 * mineral, .55, .93)
+    return albedo, height, rough, .3, None
+
+
 RECIPES = {"painted-boards": painted_boards, "timber": timber, "painted-steel": painted_steel, "corrugated": corrugated,
            "concrete": concrete, "roofing": roofing, "masonry": masonry, "metal": metal, "moulded": moulded,
-           "brick": brick, "solar": solar, "foliage": foliage, "asphalt": asphalt, "facade-coating": facade_coating, "coated-aluminium": coated_aluminium, "brushed-stainless": brushed_stainless, "concrete-paving": concrete_paving}
+           "brick": brick, "solar": solar, "foliage": foliage, "asphalt": asphalt, "facade-coating": facade_coating, "coated-aluminium": coated_aluminium, "brushed-stainless": brushed_stainless, "concrete-paving": concrete_paving, "road-paint": road_paint}

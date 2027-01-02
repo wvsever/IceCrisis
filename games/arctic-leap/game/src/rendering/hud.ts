@@ -134,6 +134,9 @@ export class Hud {
     });
   }
 
+  /** What a gamepad does on a panel: its first button. */
+  pressFirst() { this.panel?.querySelector('button')?.click(); }
+
   hidePanel() {
     this.panel?.remove();
     this.panel = null;

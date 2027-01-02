@@ -23,7 +23,6 @@ A realistic, desktop-only, third-person 3D arcade game, built in this repository
 - [Asset directory guide](assets/README.md)
 - [Canonical asset inventory](../../3d-factory/manifest.json)
 - [Agent instructions](AGENTS.md)
-- [Operational readiness](docs/operational-readiness.md)
 
 ## Boundaries
 Keystone has no game engine, so the owner decided on 27 December 2026 that Arctic Leap is implemented here, as a self-contained browser game under `games/arctic-leap/game/`. Keystone is only the place that will host the finished build. The factory and the game stay separate: neither imports the other's code, and the game reads factory output only as data. Existing 2D assets, manifest and validation contracts remain intact. The scoped 3D candidate and final directories are not part of the current 2D release manifest. Local development builds may load draft factory output; no build containing 3D assets may be released until those assets are accepted and promoted, apart from the [five models approved by the owner](docs/owner-approved-models.md).

@@ -1,7 +1,7 @@
 /// <reference path="./meshopt.d.ts" />
 import { BufferAttribute, BufferGeometry, Color, Data3DTexture, DoubleSide, LinearFilter, MathUtils, MeshStandardMaterial, RepeatWrapping, RGBAFormat, SkinnedMesh, Sphere, Vector3, Vector4, type Camera, type Group, type Object3D } from 'three';
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
-import { attribute, cameraViewMatrix, diffuseColor, float, Fn, fwidth, instanceIndex, materialNormal, materialRoughness, max, mix, normalize, normalLocal, normalView, normalViewGeometry, normalWorldGeometry, positionGeometry, positionLocal, positionViewDirection, positionWorld, property, smoothstep, tangentGeometry, tangentLocal, tangentView, texture, texture3D, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraViewMatrix, diffuseColor, float, Fn, fwidth, If, instanceIndex, materialNormal, materialRoughness, max, mix, normalize, normalLocal, normalView, normalViewGeometry, normalWorldGeometry, positionGeometry, positionLocal, positionViewDirection, positionWorld, property, smoothstep, tangentGeometry, tangentLocal, tangentView, texture, texture3D, uniform, uv, varying, vec3, vec4 } from 'three/tsl';
 import { FINE } from '../contracts/layers.ts';
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node, type NodeBuilder } from 'three/webgpu';
 import { furBases } from './fur-base.ts';
@@ -20,6 +20,8 @@ const dull = uniform(0).onRenderUpdate(() => weather.storm) as unknown as F, fro
 
 /** Metres of the model that the cube of fine hair covers, and hairs along its edge. */
 const TILE = 0.085, HAIRS = 20;
+/** Metres of the model between two places where a tuft is read along its hair. */
+const TUFT = 0.012;
 /** A repeating cube, cut by the skin: every ball in it is a hair. R: how far it reaches. G: 1 in the middle of a tuft of hairs. B: a shade for each tuft. */
 function hairField(size = 64): Data3DTexture {
   let seed = 1907; const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647, data = new Uint8Array(size ** 3 * 4), near = new Float32Array(size ** 3).fill(9);
@@ -138,22 +140,29 @@ function coatMaterial(source: MeshStandardMaterial, part: Part, field: Data3DTex
   // Inner hair looks its shadow up where the coat throws it, or it would lie in the shadow of its own tips.
   m.receivedShadowPositionNode = positionWorld.add(normalWorldGeometry.mul(varying(standAt).mul(1.4).mul(h.oneMinus()).add(0.02)));
 
+  const lie = shell ? normalize(varying(tangentGeometry.xyz)) as unknown as V3 : null;
   const relief = property('float', 'coatRelief') as unknown as F;
   m.colorNode = Fn(() => {
     // The level of the pictures follows from the size of a pixel on the bear. Left to the graphics card, their seams would show as dark dots.
-    const pixel = fwidth(rest).length().toVar(), detail = pixel.mul(420).max(1).log2(), painted = (lock ? texture(source.map!, uv()) : texture(source.map!, uv()).level(detail) as unknown as V4).rgb.toVar(), fine = smoothstep(0.0012, 0.0055, pixel).oneMinus().toVar(), p = rest.div(TILE), a = texture3D(field, p).level(float(0)).toVar(), wide = texture3D(field, p.mul(0.31)).level(float(0)).toVar();
+    const pixel = fwidth(rest).length().toVar(), detail = pixel.mul(420).max(1).log2(), painted = (lock ? texture(source.map!, uv()) : texture(source.map!, uv()).level(detail) as unknown as V4).rgb.toVar(), fine = smoothstep(0.0012, 0.0055, pixel).oneMinus().toVar(), tufted = smoothstep(0.004, 0.014, pixel).oneMinus().toVar(), p = rest.div(TILE), a = texture3D(field, p).level(float(0)).toVar(), wide = texture3D(field, p.mul(0.31)).level(float(0)).toVar();
     const long = smoothstep(0.005, 0.018, stand).toVar();
     // Dark skin has no hair: nose, lips and pads. Dark dots where the hair is long are only seams of the picture.
     const furred = smoothstep(0.003, 0.009, stand).toVar(), light = smoothstep(0.12, shell ? 0.5 : 0.36, painted.r).max(furred).toVar(), hair = lock ? float(1) : smoothstep(0.0005, 0.003, stand).mul(light).toVar();
     // The model brings the shade between its broad locks. They part more when wet. Short hair has none, or the seams of the picture would show.
-    const locks = lock ? wide.g : mix(0.7, smoothstep(0.52, 0.98, texture(source.aoMap!, uv()).level(detail.sub(1).max(0)).r), long).toVar(), reach = mix(0.62, a.r, fine).toVar(), alpha = float(1).toVar();
+    const locks = lock ? wide.g : mix(0.7, smoothstep(0.52, 0.98, texture(source.aoMap!, uv()).level(detail.sub(1).max(0)).r), long).toVar(),  tuft = float(0.62).toVar(), alpha = float(1).toVar();
+    // Hairs that are smaller than a point give way to the tufts that they stand in, and only those, further off, to an even coat. A tuft is long the way the hair lies.
+    if (shell) If(tufted.mul(fine.oneMinus()).greaterThan(0), () => {
+      const q = p.mul(0.31), step = lie!.mul(TUFT * 0.31 / TILE), beside = (k: number) => texture3D(field, q.add(step.mul(k))).level(float(0)).r;
+      tuft.assign(mix(0.62, wide.r.add(beside(1)).add(beside(-1)).div(3).sub(0.55).mul(1.9).add(0.62).clamp(0.1, 1), tufted.mul(long)));
+    });
+    const reach = mix(tuft, a.r, fine).toVar();
     seen.tip.assign(h); seen.hair.assign(hair); seen.wet.assign(wet); seen.sky.assign(open.x); seen.ground.assign(open.y); relief.assign(0);
     if (shell) {
       const parted = mix(0.42, 0.72, wet).mul(long), top = locks.oneMinus().mul(parted).oneMinus().mul(wide.g.oneMinus().mul(0.22).mul(long).oneMinus()).toVar();
       // Along the outline the longest of many hairs decide how far the coat reaches.
       const edge = (normalViewGeometry as unknown as V3).dot(positionViewDirection).abs().oneMinus().pow(3).mul(0.3), tall = reach.mul(0.75).add(0.3).add(edge).mul(top).toVar();
       alpha.assign(smoothstep(h.sub(0.09), h.add(0.09), tall).mul(hair)); alpha.lessThan(0.06).discard();
-      seen.gap.assign(mix(0.42, 1, smoothstep(0.1, 1, h.div(top.max(0.2)).mul(0.62).add(locks.mul(0.38))))); relief.assign(locks.sub(0.6).mul(long));
+      seen.gap.assign(mix(0.42, 1, smoothstep(0.1, 1, h.div(top.max(0.2)).mul(0.62).add(locks.mul(0.38))).mul(tuft.sub(0.62).mul(long).mul(wet.mul(0.5).add(0.5)).add(1)))); relief.assign(locks.sub(0.6).add(tuft.sub(0.62).mul(0.8)).mul(long));
     } else if (lock) {
       const way = uv().y.oneMinus(), c = (texture(source.map!, uv()) as unknown as V4).a; alpha.assign(smoothstep(0.22, 0.6, c).mul(smoothstep(0, 0.12, way))); alpha.lessThan(0.06).discard();
       seen.tip.assign(way); seen.gap.assign(mix(0.5, 1, way.mul(0.7).add(0.3)));

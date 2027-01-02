@@ -8,6 +8,7 @@ import { cpus } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { launch } from './tools/browser.mjs';
+import { parseReviewLod } from './src/lod.js';
 import { decodePng, pixelStatistics } from './tools/png.mjs';
 import { serve } from './tools/serve.mjs';
 import { loadScenePackage } from './src/loader.js';
@@ -18,7 +19,7 @@ const ROOT = dirname(fileURLToPath(import.meta.url));
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function parseArguments(argv) {
-  const known = new Set(['package', 'out', 'cameras', 'profiles', 'cases', 'size', 'backend', 'threshold', 'timeout', 'hardware', 'no-build', 'scene-revision', 'reuse-scene', 'water-optical-profile', 'shore-foam-profile', 'cloud-model']), options = {};
+  const known = new Set(['package', 'out', 'cameras', 'profiles', 'cases', 'size', 'backend', 'threshold', 'timeout', 'hardware', 'no-build', 'scene-revision', 'reuse-scene', 'water-optical-profile', 'shore-foam-profile', 'cloud-model', 'review-lod']), options = {};
   for (let i = 0; i < argv.length; i++) {
     const name = argv[i].replace(/^--/, '');
     if (!argv[i].startsWith('--') || !known.has(name)) throw new Error(`Unknown argument ${argv[i]}`);
@@ -31,6 +32,7 @@ export function parseArguments(argv) {
   if (!size) throw new Error('--size must look like 1920x1080');
   if (options['scene-revision'] !== undefined && !/^r-[0-9a-f]{32}$/.test(options['scene-revision'])) throw new Error('--scene-revision must be an exact r- revision');
   const backend = options.backend ?? 'webgpu';
+  parseReviewLod(options['review-lod']);
   if (!['webgpu', 'webgl2'].includes(backend)) throw new Error(`Unknown backend ${backend}`);
   validateWaterOpticalProfile(options['water-optical-profile'] ?? 'legacy');
   validateShoreFoamProfile(options['shore-foam-profile'] ?? 'legacy');
@@ -68,6 +70,9 @@ export function verifyCase(plan, { page, png, receipt, commit }) {
   if (plan['shore-foam-profile'] !== undefined && receipt?.shoreFoamProfile !== plan['shore-foam-profile']) problems.push('wrong shore foam profile');
   if (plan['water-optical-profile'] !== undefined && receipt?.waterOpticalProfile !== plan['water-optical-profile']) problems.push('wrong water optical profile');
   if (plan['cloud-model'] !== undefined && receipt?.cloudModel !== plan['cloud-model']) problems.push('wrong cloud model');
+  const override = parseReviewLod(plan['review-lod']);
+  if (override && (receipt?.lod?.reviewOverride?.instance !== override.instance || receipt?.lod?.reviewOverride?.level !== override.level ||
+      receipt?.lod?.instances?.filter(i => i.id === override.instance && i.lod === override.level).length !== 1)) problems.push('wrong actual review LOD');
   if (plan.captureSequence !== undefined && receipt?.captureSequence !== plan.captureSequence) problems.push('wrong capture sequence');
   if (receipt?.commit !== commit) problems.push(`page was built from ${receipt?.commit}`);
   problems.push(...packageIdentityProblems(plan.expectedPackage, receipt?.package));
@@ -161,6 +166,7 @@ export async function capture(options) {
       const { context, page, problems, external } = shared;
       const captureSequence = reuseScene ? results.length + 1 : 1;
       const query = new URLSearchParams({ camera: item.camera, profile: item.profile, mode: options.backend === 'webgpu' ? 'forceWebGPU' : 'webgl2', threshold: options.threshold ?? '1', 'water-optical-profile': options['water-optical-profile'] ?? 'legacy', 'shore-foam-profile': options['shore-foam-profile'] ?? 'legacy', 'cloud-model': options['cloud-model'] ?? 'projected' });
+      if (options['review-lod'] != null) query.set('review-lod', options['review-lod']);
       let receipt = null, png = Buffer.alloc(0);
       try {
         if (continuing) {

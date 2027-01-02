@@ -5,6 +5,8 @@ on:
     paths:
       - 'games/arctic-leap/**'
       - '3d-factory/**'
+      - 'tools/structural_ci_scope.py'
+      - 'tools/test_structural_ci_scope.py'
       - '.github/workflows/arctic-leap-structural.yml'
   workflow_dispatch:
 permissions:
@@ -41,16 +43,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 3d-factory/structural_ci_scope.py \
+          python3 tools/structural_ci_scope.py \
             --head "$HEAD_SHA" --base "$BASE_SHA" --event "$GITHUB_EVENT_NAME" \
             --out "$RUNNER_TEMP/arctic-leap-lifecycle-routing.json" >> "$GITHUB_OUTPUT"
       - name: Test lifecycle routing boundaries
-        working-directory: 3d-factory
+        working-directory: tools
         run: python3 -m unittest -v test_structural_ci_scope
       - name: Integrated candidate lifecycle (isolated synthetic Git repository)
         if: steps.lifecycle.outputs.run_lifecycle == 'true'
-        working-directory: 3d-factory/release
-        run: python3 -m unittest -v test_integrated_lifecycle test_projection_recovery test_orphan_ref_inventory
+        working-directory: 3d-factory
+        run: python3 -m unittest -v test_candidates
       - name: Check conservative graphics CI routing contract
         working-directory: 3d-factory
         run: python3 -m unittest -v test_graphics_ci_scope

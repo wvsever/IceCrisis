@@ -445,10 +445,17 @@ describe('the icebreaker passage', () => {
 });
 
 describe('controls', () => {
+  it('turns less when a stick turns the wheel less, and then the space bar boosts instead of drifting', () => {
+    const turned = (wheel: number) => { const race = raceOn(HARBOUR, 1), b = race.boats[0]!; race.tick = 1; const from = b.yaw; for (let n = 0; n < 50; n++) step(race, [encode(1, wheel)]); return from - b.yaw; };
+    // The waves turn a boat as well, so this compares with one that nobody steers.
+    const none = turned(0), some = turned(0.4) - none, all = turned(1) - none; expect(some).toBeGreaterThan(all * 0.25); expect(some).toBeLessThan(all * 0.55); expect(turned(-0.4) - none).toBeCloseTo(-some, 1);
+    const race = raceOn(HARBOUR, 1), b = race.boats[0]!; race.tick = 1; b.fish = 1; for (let n = 0; n < TAP + 2; n++) step(race, [encode(1, 0.2, true)]); expect(b.boost).toBeGreaterThan(0);
+  });
   it('only knows its own controls', () => {
     for (const gas of [-1, 0, 1]) for (const wheel of [-1, 0, 1]) for (const space of [false, true]) for (const boost of [false, true]) for (const back of [false, true]) expect(decode(encode(gas, wheel, space, boost, back))).toEqual({ gas, wheel, space, boost, back });
-    expect([0, 71].every(isControl)).toBe(true);
-    expect([-1, 72, 1.5, NaN, '1', null].some(isControl)).toBe(false);
+    for (let n = -5; n <= 5; n++) expect(decode(encode(-1, n / 5, true, false, true))).toEqual({ gas: -1, wheel: n / 5, space: true, boost: false, back: true });
+    expect([0, encode(1, 1, true, true, true)].every(isControl)).toBe(true);
+    expect([-1, encode(1, 1, true, true, true) + 1, 1.5, NaN, '1', null].some(isControl)).toBe(false);
     expect(LAPS).toBe(3);
   });
 });
