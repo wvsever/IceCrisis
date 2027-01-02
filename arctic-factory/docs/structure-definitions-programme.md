@@ -7,6 +7,7 @@ The orchestrator determines workstreams, dependencies, agent count, sequencing a
 | Work | State |
 | --- | --- |
 | Reading, schema, checks, inheritance, styles, variants, collections, components, finishes | Works |
+| Attributes for every family: `shape`, `look`, shifts of a finish, palettes and colour schemes | Works; collection `varied-town` shows it |
 | Cache by content, provenance, scene layouts, preview of a collection | Works |
 | All families of `items.json` as generators (`family-NAME`) | Works; `items.json` still makes its items |
 | Aguilonius headquarters | Done: `office` of AF-LANDMARK-001 is a definition |
