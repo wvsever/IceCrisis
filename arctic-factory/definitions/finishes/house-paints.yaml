@@ -25,6 +25,26 @@ finishes:
   tar-brown: {surface: painted-boards, tint: [0.27, 0.19, 0.14], wear: 0.25}
   burnt-orange: {surface: painted-boards, tint: [0.66, 0.29, 0.12], wear: 0.25}
   plum: {surface: painted-boards, tint: [0.33, 0.13, 0.16], wear: 0.25}
+  rose-red: {surface: painted-boards, tint: [0.62, 0.25, 0.22], wear: 0.25}
+  madder-red: {surface: painted-boards, tint: [0.45, 0.17, 0.12], wear: 0.25}
+  terracotta: {surface: painted-boards, tint: [0.62, 0.34, 0.22], wear: 0.25}
+  apricot: {surface: painted-boards, tint: [0.76, 0.52, 0.34], wear: 0.25}
+  mustard: {surface: painted-boards, tint: [0.58, 0.43, 0.12], wear: 0.25}
+  lemon: {surface: painted-boards, tint: [0.84, 0.76, 0.46], wear: 0.25}
+  butter: {surface: painted-boards, tint: [0.82, 0.73, 0.5], wear: 0.25}
+  olive: {surface: painted-boards, tint: [0.31, 0.32, 0.18], wear: 0.25}
+  bottle-green: {surface: painted-boards, tint: [0.09, 0.2, 0.15], wear: 0.25}
+  mint: {surface: painted-boards, tint: [0.56, 0.68, 0.58], wear: 0.25}
+  turquoise: {surface: painted-boards, tint: [0.22, 0.5, 0.52], wear: 0.25}
+  sky-blue: {surface: painted-boards, tint: [0.34, 0.53, 0.7], wear: 0.25}
+  cobalt: {surface: painted-boards, tint: [0.12, 0.24, 0.5], wear: 0.25}
+  dusk-blue: {surface: painted-boards, tint: [0.3, 0.37, 0.46], wear: 0.25}
+  lilac-grey: {surface: painted-boards, tint: [0.5, 0.46, 0.52], wear: 0.25}
+  umber: {surface: painted-boards, tint: [0.34, 0.25, 0.18], wear: 0.25}
+  coffee: {surface: painted-boards, tint: [0.22, 0.15, 0.11], wear: 0.25}
+  sand: {surface: painted-boards, tint: [0.66, 0.58, 0.46], wear: 0.25}
+  pearl-grey: {surface: painted-boards, tint: [0.68, 0.69, 0.68], wear: 0.25}
+  pitch-black: {surface: painted-boards, tint: [0.07, 0.07, 0.075], wear: 0.25}
   bare-wood: {surface: timber, tint: [0.74, 0.66, 0.56], wear: 0.25}
   grey-wood: {surface: timber, tint: [0.66, 0.64, 0.6], wear: 0.25}
   tarred: {surface: timber, tint: [0.36, 0.28, 0.22], wear: 0.25}
@@ -34,6 +54,17 @@ finishes:
   rust-red-sheet: {surface: corrugated, tint: [0.27, 0.15, 0.13], wear: 0.3}
   dark-sheet: {surface: corrugated, tint: [0.24, 0.25, 0.26], wear: 0.3}
   green-sheet: {surface: corrugated, tint: [0.15, 0.24, 0.2], wear: 0.3}
+  black-tar: {surface: timber, tint: [0.16, 0.13, 0.11], wear: 0.25}
+  silver-wood: {surface: timber, tint: [0.58, 0.58, 0.56], wear: 0.25}
+  tile-red: {surface: corrugated, tint: [0.5, 0.2, 0.13], wear: 0.3}
+  tile-brown: {surface: corrugated, tint: [0.3, 0.18, 0.13], wear: 0.3}
+  tile-black: {surface: corrugated, tint: [0.13, 0.13, 0.14], wear: 0.3}
+  winter-turf: {surface: foliage, tint: [0.42, 0.36, 0.2], wear: 0.3}
+  red-sheet: {surface: corrugated, tint: [0.48, 0.12, 0.09], wear: 0.3}
+  blue-sheet: {surface: corrugated, tint: [0.14, 0.24, 0.36], wear: 0.3}
+  light-sheet: {surface: corrugated, tint: [0.55, 0.57, 0.58], wear: 0.3}
+  green-felt: {surface: roofing, tint: [0.24, 0.32, 0.27], wear: 0.3}
+  red-felt: {surface: roofing, tint: [0.42, 0.2, 0.16], wear: 0.3}
   house-concrete: {surface: concrete, tint: [0.6, 0.59, 0.57], wear: 0.35}
   light-rubble: {surface: masonry, tint: [0.6, 0.58, 0.55], wear: 0.35}
   dark-rubble: {surface: masonry, tint: [0.56, 0.55, 0.54], wear: 0.35}

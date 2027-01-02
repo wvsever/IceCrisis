@@ -1,0 +1,14 @@
+# Greenlandic house with a gambrel roof, which gives its attic the height of a full storey.
+schemaVersion: 1
+id: greenland-gambrel-house
+title: Greenlandic house with a gambrel roof
+extends: greenland-house
+parameters:
+  width: 9
+  depth: 7
+  roof: {form: gambrel, pitch: 28, lowerPitch: 66, breakAt: 0.62, eaves: 0.2, verge: 0.3}
+materials:
+  facade: turquoise
+  gable: lemon
+  roof: green-sheet
+  door: red-door

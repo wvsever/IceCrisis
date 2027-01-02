@@ -24,6 +24,9 @@ WALLS = ("main", *(f"main.{s}" for s in SIDES))
 # The wear of the facade is that of the whole house, unless parameters.wear gives it; of trim, door and roof only the colour counts, and whether the roof is roofing or corrugated.
 MATERIALS = {"facade": Finish(h.BOARDS, (.50, .115, .085), .25), "trim": Finish(h.BOARDS, h.WHITE, .25), "roof": Finish("roofing", h.FELT, .3),
              "foundation": Finish("concrete", (.60, .59, .57), .35), "door": Finish(h.BOARDS, (.30, .20, .13), .25)}
+# Without a colour of their own these follow the facade (upper: above the band; gable: above the eaves) or the trim (windows: casings; shutters: the door).
+MATERIALS |= {slot: Finish(h.BOARDS, None, .25) for slot in ("upper", "gable", "windows", "shutters")}
+CLADDING = ("horizontal", "vertical", "logs")
 
 
 class Misbuilt(ValueError):
@@ -49,11 +52,12 @@ share = lambda default=AUTO, low=0: Number(low, 1, default, "share")
 
 
 def roof(pitch, eaves, verge, thickness):
-    return Group(pitch=degrees(8, 60, pitch), eaves=Number(.05, 1.0, eaves), verge=Number(.05, 1.0, verge), thickness=Number(.06, .3, thickness), gutter=Flag(False), slopes=List(Whole(-1, 1), 1, 2, (1, -1)))
+    return Group(pitch=degrees(8, 60, pitch), eaves=Number(.05, 1.0, eaves), verge=Number(.05, 1.0, verge), thickness=Number(.06, .3, thickness), gutter=Flag(False), slopes=List(Whole(-1, 1), 1, 2, (1, -1)),
+        form=Choice("gable", "gambrel", "hip", default="gable"), lowerPitch=degrees(40, 80, 66), breakAt=Number(.3, .9, .62, "share"))
 
 
 def roof_with_cover(pitch, *sizes):
-    made = roof(pitch, *sizes); return Group(**made.fields, cover=Choice("felt", "slate", default="felt"))      # how roofing lies; a sheet roof is a matter of the finish
+    made = roof(pitch, *sizes); return Group(**made.fields, cover=Choice("felt", "slate", "tiles", "turf", default="felt"))      # how roofing lies; a sheet roof is a matter of the finish
 
 
 # bare: (x, z, radius) round a chimney; slides: (slope, z0, z1, crown); ice and cover: the share on the two slopes
@@ -62,6 +66,8 @@ PARAMETERS = {
     "ridge": Choice("front-back", "left-right", default="front-back"), "width": Number(2.5, 24, 6.4), "depth": Number(2.5, 30, 8.2), "floors": Whole(1, 3, 1), "floorHeight": Number(2.2, 3.4, 2.7),
     "kneeWall": Number(0, 1.6, 0), "foundation": Number(.2, 2.5, 1.2), "foundationType": Choice("solid", "open", default="solid"), "band": Number(0, 6, 0), "weathered": sides(), "wear": share(),
     "wind": numbers(2, (-1.0, .35)), "roof": roof_with_cover(45, .38, .34, .15), "snow": SNOW,
+    "cladding": Choice(*CLADDING, default="horizontal"), "gableCladding": Choice(*CLADDING, default=AUTO), "casing": Choice("plain", "slim", "crowned", default="plain"), "cornerBoards": Number(0, .3, .12),
+    "gableOrnament": Choice("none", "finial", "truss", "carved", default="none"),
 }
 place = lambda **more: dict(x=Number(-15, 15, AUTO), at=share(low=-1), door=Text(AUTO), offset=Number(-6, 6, 0), **more)
 high = lambda **more: place(y=Number(-2, 14, AUTO), rise=Number(-2, 10, AUTO), **more)
@@ -76,11 +82,11 @@ def thing(name, host, hosts=(), **fields):
 
 thing("annex", "main", SIDES, form=Choice("gable", "lean-to", "dormer", "free", default="gable"), side=Choice(*SIDES, default=AUTO), at=share(0, -1), along=Number(-15, 15, AUTO), out=Number(.3, 12, AUTO),
       width=Number(.8, 16, 2.4), length=Number(.8, 16, AUTO), floor=Number(0, 12, AUTO), wallHeight=Number(.5, 9, AUTO), foundation=Flag(True), walls=sides(), gables=sides(), facade=Tint(AUTO),
-      weathered=sides(), band=Number(0, 6, 0), roof=roof(42, .2, .2, AUTO), snow=SNOW)
+      weathered=sides(), band=Number(0, 6, 0), roof=roof(42, .2, .2, AUTO), snow=SNOW, cladding=Choice(*CLADDING, default=AUTO), ornament=Flag(False))
 thing("window", "main.front", x=Number(-15, 15, AUTO), at=share(low=-1), sill=Number(0, 9, .9), storey=Whole(1, 3, 1), gable=Flag(False), width=Number(.4, 3.5, 1.1), height=Number(.4, 3, 1.25),
-      lit=share(0), curtain=share(0), **panes)
-thing("windows", "main.front", storeys=List(Whole(1, 3), 1, 3, AUTO), spacing=Number(1.2, 6, 2.6), sill=Number(.3, 2, .9), width=Number(.4, 3, 1.1), height=Number(.4, 2.2, 1.25), lit=share(.2), **panes)
-thing("gable-windows", "main", width=Number(.4, 2, .95), height=Number(.4, 2, 1.15), **panes)
+      lit=share(0), curtain=share(0), arch=Number(0, 1.2, 0), shutters=Flag(False), **panes)
+thing("windows", "main.front", storeys=List(Whole(1, 3), 1, 3, AUTO), spacing=Number(1.2, 6, 2.6), sill=Number(.3, 2, .9), width=Number(.4, 3, 1.1), height=Number(.4, 2.2, 1.25), lit=share(.2), arch=Number(0, 1.2, 0), shutters=Flag(False), **panes)
+thing("gable-windows", "main", width=Number(.4, 2, .95), height=Number(.4, 2, 1.15), arch=Number(0, 1.2, 0), **panes)
 thing("door", "main.front", x=Number(-15, 15, AUTO), at=share(low=-1), sill=Number(0, 9, .03), width=Number(.6, 2.4, .95), height=Number(1.5, 3, 2.05), colour=Tint("door"), leaves=Whole(1, 2, 1),
       glazing=Number(0, .8, .35, "share"), planks=Flag(False))
 thing("chimney", "main", across=Number(-10, 10, 0), along=Number(-15, 15, 0), above=Number(.2, 2.5, .75), below=Number(.3, 4, 1.3), size=numbers(2, (.62, .62)), pots=Whole(0, 3, 2),
@@ -94,6 +100,7 @@ thing("veranda", AUTO, **place(), depth=Number(1.2, 3.5, 1.75), railing=Tint("tr
 thing("veranda-roof", "main.front", depth=Number(1.2, 3.5, 1.75), pitch=degrees(8, 25, 14))
 thing("portico", "main.front", width=Number(2.2, 5, 3.1), depth=Number(1.4, 3, 1.9), height=Number(2.5, 3.4, 2.72))
 thing("broad-steps", "main.front", width=Number(1.8, 5, 3.2))
+thing("balcony", "main.front", **place(), storey=Whole(2, 3, 2), width=Number(1.2, 12, 3), depth=Number(.6, 2.5, 1.2), rail=Choice("h", "v", default="v"), railing=Tint("trim"), brackets=Flag(True))
 thing("escape-stair", "main.right", level=Number(2.4, 6.5, 3.1))
 thing("piles", "main", quay=Number(0, 6, 2.9))
 thing("quay", "main.front", depth=Number(1.8, 5, 2.9), ladder=Number(-3, 3, .45), gear=Flag(True))
@@ -207,8 +214,10 @@ class House:
         w, l = (p["width"], p["depth"]) if turn == 0 else (p["depth"], p["width"])
         solid = (self.m.foundation.surface, self.m.foundation.tint) if p["foundationType"] == "solid" else None
         weather = self.letters(turn, p["weathered"]) if p["weathered"] is not None else self.facing(p["wind"], turn)
-        return Volume("main", h.Block(w, l, p["foundation"], p["floors"] * p["floorHeight"] + p["kneeWall"], r["pitch"], self.m.facade.tint, self.m.trim.tint, self.m.roof.tint, "corrugated" if self.m.roof.surface == "corrugated" else r["cover"],
-            r["eaves"], r["verge"], sides=tuple(r["slopes"]), plinth=solid, wear=p["wear"] if p["wear"] is not None else self.m.facade.wear, skin=self.m.facade.surface, gutter=r["gutter"], thick=r["thickness"], band=p["band"], weather=weather), (0, 0), turn)
+        return Volume("main", h.Block(w, l, p["foundation"], p["floors"] * p["floorHeight"] + p["kneeWall"], r["pitch"], self.m.facade.tint, self.m.trim.tint, self.m.roof.tint, "corrugated" if self.m.roof.surface == "corrugated" and r["cover"] not in ("tiles", "turf") else r["cover"],
+            r["eaves"], r["verge"], sides=tuple(r["slopes"]), plinth=solid, wear=p["wear"] if p["wear"] is not None else self.m.facade.wear, skin=self.m.facade.surface, gutter=r["gutter"], thick=r["thickness"], band=p["band"], weather=weather,
+            form=r["form"], low=r["lowerPitch"], brk=r["breakAt"], cladding=p["cladding"], gable_cladding=p["gableCladding"] or "", upper=self.m.upper.tint or (), peak=self.m.gable.tint or (), casing=self.m.windows.tint or (),
+            shutter=self.m.shutters.tint or self.m.door.tint, frames=p["casing"], corner=p["cornerBoards"], ornament="" if p["gableOrnament"] == "none" else p["gableOrnament"]), (0, 0), turn)
 
     def annex(self, name, c):
         if c["host"] not in self.volumes:
@@ -224,8 +233,8 @@ class House:
             if form == "dormer":                                    # its front stands a little behind the wall, its back ends inside the roof
                 if host.letter(side) in "FB":
                     raise Misbuilt(f"{name}: a dormer stands on a slope, and {side} is a gable")
-                back = .25; floor = b.floor + b.eave + back * b.t - .13; eave = eave or 1.7
-                long = long or min((floor + eave + w / 2 * t - b.floor - b.eave) / b.t + .35, b.w / 2 + back) ; out = -back
+                back = .25; floor = b.floor + b.eave + back * b.t_low - .13; eave = eave or 1.7
+                long = long or min(b.inward(floor + eave + w / 2 * t - b.floor - b.eave) + .35, b.w / 2 + back) ; out = -back
             elif form == "lean-to":
                 out = c["out"] or w / 2; eave = eave or min(2.2, b.eave - .15 - w / 2 * t); long = long or 3.6; slopes = (1,) if outer == "R" else (-1,)
                 u = c["along"] if c["along"] is not None else c["at"] * max(0, host.half(side) - long / 2 - .1)
@@ -239,7 +248,8 @@ class House:
         ends = self.letters(turn, c["gables"]) if c["gables"] is not None else "FB" if form in ("lean-to", "free") else outer
         weather = self.letters(turn, c["weathered"]) if c["weathered"] is not None else "".join(x for x in self.facing(self.p["wind"], turn) if x in walls)
         return Volume(name, h.replace(b, w=w, l=long, floor=floor, eave=eave, pitch=r["pitch"], over=r["eaves"], gable=r["verge"], thick=r["thickness"] or b.thick, gutter=r["gutter"], walls=walls, ends=ends, sides=slopes,
-            plinth=b.plinth if c["foundation"] and form != "dormer" else None, paint=c["facade"] if c["facade"] else b.paint, weather=weather, band=c["band"]), centre, turn, form, side or "")
+            plinth=b.plinth if c["foundation"] and form != "dormer" else None, paint=c["facade"] if c["facade"] else b.paint, weather=weather, band=c["band"],
+            form=r["form"], low=r["lowerPitch"], brk=r["breakAt"], cladding=c["cladding"] or b.cladding, ornament=b.ornament if c["ornament"] else "", peak=() if c["facade"] else b.peak), centre, turn, form, side or "")
 
     # ---- openings ------------------------------------------------------------------------------------------------------
     def wall(self, host, name):
@@ -280,7 +290,7 @@ class House:
     @staticmethod
     def attic(v, u, width, height):
         """How high a window in a gable can be under the slopes, at most `height`; 0 if there is no room for one."""
-        tall = min(height, (v.b.w / 2 - abs(u) - width / 2 - .2) * v.b.t - .55); return tall if tall >= .6 else 0
+        tall = min(height, v.b.rise(abs(u) + width / 2 + .2) - .55); return tall if tall >= .6 else 0
 
     def openings(self):
         rows = []
@@ -290,7 +300,7 @@ class House:
                     raise Misbuilt(f"{name}: no volume {c['host']!r}")
                 v = self.volumes[c["host"]]; tall = self.attic(v, 0, c["width"], c["height"])
                 for letter in v.b.ends if tall else "":
-                    v.slots.append(((i, 0), letter, name, h.Win(0, v.b.eave + .35, c["width"], tall, c["columns"], c["rows"], 0, self.k.choice(f"house/{name}/{letter}", (0, .4, .5)))))
+                    v.slots.append(((i, 0), letter, name, h.Win(0, v.b.eave + .35, c["width"], tall, c["columns"], c["rows"], 0, self.k.choice(f"house/{name}/{letter}", (0, .4, .5)), min(c["arch"], tall / 2))))
             if kind not in ("window", "door", "windows"):
                 continue
             v, side = self.wall(c["host"], name); letter = v.letter(side)
@@ -307,10 +317,10 @@ class House:
                         raise Misbuilt(f"{name}: {side} is no gable")
                     if not tall:
                         continue
-                o = h.Win(u, y, c["width"], tall, c["columns"], c["rows"], c["lit"], c["curtain"])
+                o = h.Win(u, y, c["width"], tall, c["columns"], c["rows"], c["lit"], c["curtain"], min(c["arch"], tall / 2), shutters=c["shutters"])
             v.slots.append(((i, 0), letter, name, o))
         for i, name, c, v, side in rows:                            # evenly in what doors, other windows and annexes leave free
-            half, letter, w, n = v.half(side), v.letter(side), c["width"], 0
+            half, letter, w, n = v.half(side), v.letter(side), c["width"], 0; wing = w + .3 if c["shutters"] else 0
             for s in c["storeys"] or range(1, int(self.p["floors"]) + 1):
                 y = (s - 1) * self.p["floorHeight"] + c["sill"]; taken = [(-half - 1, -half + .25), (half - .25, half + 1)]
                 taken += [(o.u - o.w / 2 - .3, o.u + o.w / 2 + .3) for _, l, _, o in v.slots if l == letter and o.y < y + c["height"] + .3 and y < o.y + o.h + .3]
@@ -320,14 +330,14 @@ class House:
                         taken.append((span[0] - .3, span[1] + .3))
                 taken.sort(); end = taken[0][1]
                 for a, e in taken[1:]:
-                    if a - end >= w + .3:
+                    if a - end >= w + wing + .3:
                         m = max(1, int(round((a - end) / c["spacing"])))
-                        while m > 1 and (a - end) / m < w + .45:
+                        while m > 1 and (a - end) / m < w + wing + .45:
                             m -= 1
                         for j in range(m):
                             n += 1; key = f"{name}/{n}"
                             lit = .45 if self.rand(key + "/lit") < c["lit"] else 0; curtain = self.k.choice(f"house/{key}/curtain", (0, .35, .5, .5, .6)) if not lit else 0
-                            v.slots.append(((i, n), letter, f"{name}/{n}", h.Win(end + (a - end) * (j + .5) / m, y, w, c["height"], c["columns"], c["rows"], lit, curtain)))
+                            v.slots.append(((i, n), letter, f"{name}/{n}", h.Win(end + (a - end) * (j + .5) / m, y, w, c["height"], c["columns"], c["rows"], lit, curtain, min(c["arch"], c["height"] / 2), shutters=c["shutters"])))
                     end = max(end, e)
 
     # ---- what the weather did ------------------------------------------------------------------------------------------
@@ -345,7 +355,7 @@ class House:
         return sorted(tuple(sorted((a * flip, e * flip))) for a, e in out)
 
     def snow(self, v, s):
-        b = v.b; melt = s["bare"]; cover = s["cover"]; slides = s["slides"]; w = np.array(self.p["wind"], float); w /= max(np.hypot(*w), 1e-9); big = b.l > 5 and v.form == "main"
+        b = v.b; melt = s["bare"]; cover = s["cover"]; slides = s["slides"]; w = np.array(self.p["wind"], float); w /= max(np.hypot(*w), 1e-9); big = b.l > 5 and v.form == "main" and b.form == "gable"
         pipes = [(c["across"], c["along"], max(c["size"]) * .8 if kind == "chimney" else .3) for _, kind, c in self.parts if kind in ("chimney", "flue") and c["host"] == v.id]
         if melt is None:
             melt = pipes
@@ -407,12 +417,16 @@ class House:
                 half = (b.w if letter in "FB" else b.l) / 2
                 for i, (n, o) in enumerate(there):
                     lo, hi, top = o.u - o.w / 2, o.u + o.w / 2, o.y + o.h
-                    line = b.eave - .05 if letter in "RL" else b.eave + (half - max(abs(lo), abs(hi))) * b.t - .1
+                    line = b.eave - .05 if letter in "RL" or b.form == "hip" else b.eave + b.rise(max(abs(lo), abs(hi))) - .1
                     if max(-lo, hi) > half - .1 or o.y < 0 or top > line:
                         yield f"{n}: {o.w:g} by {o.h:g} m at {o.u:.2f}, {o.y:.2f} does not fit the {v.side(letter)} wall of {v.id}, {2 * half:g} m wide with {line:.2f} m of height there"
                     for m, q in there[:i]:
                         if lo < q.u + q.w / 2 and q.u - q.w / 2 < hi and o.y < q.y + q.h and q.y < top:
                             yield f"{n} and {m} overlap on the {v.side(letter)} wall of {v.id}"
+            if b.form == "hip" and (b.l < b.w or len(b.sides) < 2 or b.ends != "FB"):
+                yield f"{v.id}: a hip roof needs a free volume whose ridge runs along its longer side"
+            if b.form == "gambrel" and b.low <= b.pitch:
+                yield f"{v.id}: the lower pitch of a gambrel roof is the steeper one"
             if v.form in ("lean-to", "gable", "dormer"):
                 host = self.volumes[next(c for n, _, c in self.parts if n == v.id)["host"]].b; limit = host.ridge - .1
                 if b.ridge > limit:
@@ -422,7 +436,7 @@ class House:
                 if c["host"] not in self.volumes:
                     raise Misbuilt(f"{name}: no volume {c['host']!r}")
                 b = self.volumes[c["host"]].b
-                if abs(c.get("across", 0)) > b.w / 2 - .2 or abs(c.get("along", 0)) > b.l / 2 - .3:
+                if abs(c.get("across", 0)) > b.w / 2 - .2 or abs(c.get("along", 0)) > b.l / 2 - .3 or b.form == "hip" and abs(c.get("along", 0)) + abs(c.get("across", 0)) > b.l / 2:
                     yield f"{name}: stands outside {c['host']}"
             elif kind not in ("annex", "window", "windows", "gable-windows", "door", "drifts", "sled"):
                 v, side, u = self.place(c, name) if "x" in c else (*self.wall(c["host"], name), 0.0)
@@ -434,8 +448,8 @@ def fits(parameters, components, materials):
     """What the numbers alone do not show: openings that leave their wall or cut each other, and things that hang on nothing."""
     if materials.facade.surface not in (h.BOARDS, h.TIMBER):
         yield f"materials.facade: walls are {h.BOARDS} or {h.TIMBER}, not {materials.facade.surface}"
-    if materials.roof.surface not in ("roofing", "corrugated"):
-        yield f"materials.roof: a roof is roofing or corrugated, not {materials.roof.surface}"
+    if materials.roof.surface not in (("foliage",) if parameters.roof["cover"] == "turf" else ("roofing", "corrugated")):
+        yield f"materials.roof: {materials.roof.surface} does not go with the cover {parameters.roof['cover']}; turf is foliage, any other roof roofing or corrugated"
     try:
         H = House(Kit(0, 0, "check"), parameters, components, materials); yield from H.misfits()
     except Misbuilt as error:
@@ -476,7 +490,7 @@ def house(k, parameters, components, materials):
                 high = c["y"] if c.get("y") is not None else b.floor + (c["rise"] if c.get("rise") is not None else HIGH.get(kind, 1.5))
                 if kind == "hood" and door and c["y"] is None and c["rise"] is None:
                     high = b.floor + door.y + door.h + .30
-                    if v.letter(side) in "RL" and high + c["width"] / 2 * .63 > b.floor + b.eave - b.over * b.t:
+                    if v.letter(side) in "RL" and high + c["width"] / 2 * .63 > b.floor + b.eave - b.over * b.t_low:
                         continue                                    # under low eaves the roof itself shelters the door
                 if c.get("at") is not None and kind in ROOM:
                     u = H.fit(name, kind, c, u, high if "rise" in c else c["y"], v, side)
@@ -546,6 +560,7 @@ ON_WALL = {                                                          # (kit, hou
     "veranda-roof": lambda k, H, b, c, u, y, _: built.veranda_roof(k, b, c["depth"], c["pitch"]),
     "portico": lambda k, H, b, c, u, y, _: built.portico(k, b, c["width"], c["depth"], c["height"]),
     "broad-steps": lambda k, H, b, c, u, y, _: built.broad_steps(k, b, c["width"]),
+    "balcony": lambda k, H, b, c, u, y, _: built.balcony(k, b, u, b.floor + (c["storey"] - 1) * H.p["floorHeight"], c["width"], c["depth"], c["rail"], c["railing"], c["brackets"]),
     "escape-stair": lambda k, H, b, c, u, y, _: built.escape_stair(k, b, c["level"]),
     "quay": lambda k, H, b, c, u, y, _: built.quay(k, b, c["depth"], c["ladder"], c["gear"]),
     "shore-stair": lambda k, H, b, c, u, y, _: built.shore_stair(k, b, u, c["width"], c["depth"]),

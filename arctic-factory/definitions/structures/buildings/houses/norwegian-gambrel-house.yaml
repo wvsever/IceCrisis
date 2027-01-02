@@ -1,0 +1,45 @@
+# House with a gambrel roof, dormers in its steep lower slopes and shutters, as built along the coast.
+schemaVersion: 1
+id: norwegian-gambrel-house
+title: Norwegian house with a gambrel roof
+generator: house
+part: {asset: AF-HOUSE-002}
+parameters:
+  ridge: left-right
+  width: 10
+  depth: 7.6
+  floors: 1
+  floorHeight: 2.8
+  foundation: 0.7
+  wear: 0.2
+  wind: [0.45, -1]
+  roof: {form: gambrel, pitch: 26, lowerPitch: 64, breakAt: 0.64, eaves: 0.2, verge: 0.35, cover: tiles}
+materials:
+  facade: pale-blue
+  gable: chalk
+  trim: chalk
+  shutters: cobalt
+  roof: tile-black
+  foundation: dark-rubble
+  door: blue-door
+components:
+  - {id: front-door, type: door, host: main.front, at: 0, width: 1.15, height: 2.2, glazing: 0.4}
+  - {id: front-windows, type: windows, host: main.front, spacing: 3, sill: 0.8, width: 1, height: 1.35, rows: 3, shutters: true}
+  - {id: back-windows, type: windows, host: main.back, spacing: 2.6, sill: 0.8, width: 1, height: 1.35, rows: 3}
+  - {id: left-windows, type: windows, host: main.left, spacing: 2.8, sill: 0.8, width: 1, height: 1.35, rows: 3}
+  - {id: right-windows, type: windows, host: main.right, spacing: 2.8, sill: 0.8, width: 1, height: 1.35, rows: 3}
+  - {id: left-gable-window, type: window, host: main.left, gable: true, width: 1.1, height: 1.3, rows: 3}
+  - {id: right-gable-window, type: window, host: main.right, gable: true, width: 1.1, height: 1.3, rows: 3}
+  - {id: dormer-left, type: annex, form: dormer, side: front, at: -0.6, width: 1.9, wallHeight: 1.6, roof: {pitch: 36}}
+  - {id: dormer-left-window, type: window, host: dormer-left.front, sill: 0.5, width: 0.95, height: 1, rows: 2}
+  - {id: dormer-right, type: annex, form: dormer, side: front, at: 0.6, width: 1.9, wallHeight: 1.6, roof: {pitch: 36}}
+  - {id: dormer-right-window, type: window, host: dormer-right.front, sill: 0.5, width: 0.95, height: 1, rows: 2, curtain: 0.4}
+  - {id: front-entrance, type: entrance, door: front-door, stair: out, width: 1.8, depth: 1.2, railing: trim}
+  - {id: front-hood, type: hood, door: front-door, width: 1.7}
+  - {id: chimney, type: chimney, host: main, across: 0.1, along: -1.6, above: 0.8, size: [0.62, 0.78]}
+  - {id: meter, type: meter, host: main.right, at: 0.9}
+  - {id: heat-pump, type: heat-pump, host: main.back, at: 0.1}
+  - {id: shovel, type: shovel, host: main.front, at: -0.95}
+  - {id: drifts, type: drifts, height: 0.65, reach: 1.5}
+provenance:
+  source: original-design

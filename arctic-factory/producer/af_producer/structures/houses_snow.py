@@ -3,6 +3,7 @@
 The wind has one direction for a whole house. It strips the ridge on its own side, hangs a lip over the other, digs a
 moat along the walls it meets and fills the shelter behind them.
 """
+from dataclasses import replace
 import numpy as np
 from ..mesh import unit
 
@@ -109,8 +110,16 @@ def roof_snow(k, b):
     T, *covers = b.snow
     if T <= 0:
         return
+    if b.form == "hip" and b.ends:                                 # as the roof itself is drawn; wind and sun treat the ends like the slope with less snow
+        roof_snow(k, replace(b, ends=""))
+        for yaw, s in ((270, 1), (90, -1)):
+            with k.at((0, 0, s * (b.l - b.w) / 2), yaw):
+                roof_snow(k, replace(b, ends="", l=b.w, sides=(1,), snow=(T, min(covers), min(covers)), melt=(), slides=(), floor=b.floor))
+        return
     d, L, a, ov, lap = k.detail, b.run + .03, np.radians(b.pitch), .07, .05
     za = -b.l / 2 - (b.gable + .06 if "F" in b.ends else -.05); zb = b.l / 2 + (b.gable + .06 if "B" in b.ends else -.05)
+    if b.form == "hip":
+        za, zb = -b.l / 2 - b.over - .03, b.l / 2 + b.over + .03
     fine = min(max((L * len(b.sides) * (zb - za) / 6200) ** .5, .1), .2)
     step = (fine, .75, 99)[d]; ring = ([0, .02, .06, .13], [0, .05, .18], [0])[d]
     def axis(lo, hi, parts=1):
@@ -135,6 +144,8 @@ def roof_snow(k, b):
     for x, zz, r in b.melt:                                         # a hollow round the chimney, and the wet track below it
         c = s * np.cos(a) - x; low = np.maximum(0, c * np.sign(x or 1)); w = np.hypot(np.minimum(c * np.sign(x or 1), 0), z - zz)
         g = np.minimum(g, (np.where(low > 0, np.hypot(np.maximum(0, low - r), (z - zz) * (1 + .1 * low)), w) / r - 1) * 1.2 + (n2 - .5) * .5 + torn * .4)
+    if b.form == "gambrel":                                        # little holds on the steep part
+        g = g - 1.25 * smooth(b.knee - .1, b.knee + .5, A)
     slab = np.full(s.shape, .07)                                     # height of the broken edge; where the wind wore the snow away it thins out
     for which, z0, z1, crown in b.slides:                            # a scar with an arched crown, wavering flanks, wider below
         u = (z - (z0 + z1) / 2) / (z1 - z0) * 2; low = np.maximum(A - crown, 0)
@@ -149,7 +160,7 @@ def roof_snow(k, b):
         lip = lip + (n("m", side * 5.0, z / .21) - .5) * .05
     hang = np.where(z < 0, b.lips[0], b.lips[1]); verge = hang + (n("v", s / .9, np.sign(z) * 9) - .55) * .22 * big + np.where(chip(s, "vc", .8) < .2, -.09, 0)
     A2 = A - smooth(L + ov - 1.0 * big, L + ov, A) * (ov - lip)
-    ez = np.minimum(z - za + ov, zb + ov - z); z2 = z + np.where(z < 0, 1, -1) * smooth(.8 * big, 0, ez) * (ov - verge)
+    ez = np.minimum(z - za + ov, zb + ov - z) + (9 if b.form == "hip" else 0); z2 = z + np.where(z < 0, 1, -1) * smooth(.8 * big, 0, ez) * (ov - verge)
     ea = L + ov - A; blunt = np.where(broken, .8, .42)
     round_ = lambda e, w, base: base + (1 - base) * np.sqrt(np.clip(1 - (1 - np.clip(e / w, 0, 1)) ** 2, 0, 1))
     full = np.minimum(round_(ea, .13, blunt), round_(ez, .16, .4)) if d < 2 else 1
@@ -166,13 +177,22 @@ def roof_snow(k, b):
         pad = lambda q: np.pad(q, 1, mode="edge")
         h, A2, z2, s, g, side = map(pad, (h, A2, z2, s, g, side)); rim = np.ones(h.shape, bool); rim[1:-1, 1:-1] = False
         A2[rim] = np.minimum(A2[rim], L - lap); z2[rim] = np.clip(z2[rim], za + lap, zb - lap); h[rim] = np.minimum(h[rim], -.03)
-    top = b.thick + (.026 if d == 0 else .01)
+    top = b.thick + b.sod + (.026 if d == 0 else .01)
     lean = smooth(0, .45, A2) * a                                    # the ridge of the drift is round
     out = np.maximum(0, A2 - L); beyond = np.maximum(0, np.maximum(za - z2, z2 - zb))
+    knee = b.knee if b.form == "gambrel" else 0; low = np.radians(b.low)
     def lay(h):
+        if knee:
+            turn = a + (low - a) * smooth(knee - .2, knee + .2, A2); q, e = np.minimum(A2, knee), np.maximum(A2 - knee, 0); tilt = smooth(0, .45, A2) * turn
+            x = q * np.cos(a) + e * np.cos(low) + top * np.sin(turn) * smooth(0, .1, A2) + h * np.sin(tilt) - out * .25 * np.cos(low)
+            y = b.ridge - q * np.sin(a) - e * np.sin(low) + top / np.cos(a) - top * (1 / np.cos(a) - np.cos(turn)) * smooth(0, .1,
+                A2) + h * np.cos(tilt) * (1 + .25 * (1 - smooth(0, .4, A2))) - out * .45 - 1.2 * beyond ** 1.5
+            return np.stack([x * side, y, z2], -1).transpose(1, 0, 2)[::-1]
         x = A2 * np.cos(a) + top * np.sin(a) * smooth(0, .1, A2) + h * np.sin(lean) - out * .25 * np.cos(a)
         y = b.ridge - A2 * np.sin(a) + top / np.cos(a) - top * (1 / np.cos(a) - np.cos(a)) * smooth(0, .1,
             A2) + h * np.cos(lean) * (1 + .25 * (1 - smooth(0, .4, A2))) - out * .45 - 1.2 * beyond ** 1.5        # the lip sags
+        if b.form == "hip":                                         # the sheets of two slopes meet along the hip
+            return np.stack([x * side, y, np.clip(z2 / (zb + ov), -1, 1) * ((b.l - b.w) / 2 + x)], -1).transpose(1, 0, 2)[::-1]
         return np.stack([x * side, y, z2], -1).transpose(1, 0, 2)[::-1]
     cut(k, lay(h), lay(np.minimum(h, -.035)), g.T[::-1])
     icicles(k, b, za, zb)
