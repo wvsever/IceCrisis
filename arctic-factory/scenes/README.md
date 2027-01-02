@@ -70,6 +70,32 @@ Replace PART_NAME with a producer part. The shared `camera_presets.py` calculate
 
 The camera records are ordinary immutable scene descriptor inputs, so the existing Cycles and WebGPU paths can use the same positions and vertical FOV. The preview command itself uses software WebGPU. No REF allowlist expansion is made here. Geometry tests cover framing and cardinal directions independently of a GPU; photographic qualification still requires inspecting original renders.
 
+### Explicit photographic poses and interior inspection
+
+Add `--camera-plan /tmp/cameras.json` to `build_landscape.py`, `review_landscape.py` or `preview_structures.py` to append up to 32 data-only custom views. A plan is an array of camera records in world-space metres, Y up. Example coordinates below are illustrative, not a measured Aguilonius reference pose; substitute the actual positions from the scene layout or photographic calibration.
+
+```json
+[
+  {
+    "id": "photo-reference",
+    "purpose": "Manually matched photographic perspective",
+    "position": [20, 3, 35],
+    "target": [0, 4, 0],
+    "focalLengthMm": 50,
+    "near": 0.1,
+    "far": 14000
+  }
+]
+```
+
+Use either `focalLengthMm` (24 mm vertical full-frame-equivalent gate) or `verticalFovDegrees`, not both. Existing camera IDs cannot be replaced. Camera positions must obey layout bounds, the minimum eye height and existing clearance checks; the fjord's protected camera set is unchanged. For close interiors select explicit positions and targets from actual geometry; this does not guarantee room clearance or visibility, and existing landscape clearance checks may reject interior views. The preview layout provides the actual placed object transforms. No new interior geometry is inferred.
+
+```sh
+$AF_BLENDER_PYTHON review_landscape.py --scene AF-LANDSCAPE-006 --out /tmp/office-photo --camera-plan /tmp/cameras.json --cases photo-reference:neutral-overcast --size 1920x1080 --samples 64
+```
+
+Custom landscape builds retain `capture.layout.json` with its exact SHA-256 in `build-report.json`. The whole-package cache includes the normalized layout hash; unchanged producer stages still use their existing caches. Both renderers use the same camera pose in the resulting descriptor. Existing packages cannot be modified by `review_landscape.py --package --camera-plan`; build a new revision. For comparisons, reuse the same plan, lighting profile, aspect and output settings. This is manual pose input, not automatic reference-photo alignment. The remote gateway allowlist remains unchanged.
+
 ## How a scene is composed
 
 - **Assets:** counts, bounds and materials are read from the GLB files, and every hash is compared with the producer's metadata. Compose must run on the interpreter that built the geometry; another one is refused.
