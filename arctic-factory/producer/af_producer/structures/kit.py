@@ -239,17 +239,17 @@ class Kit:
         fn = cross(q[corner[:, 2]] - q[corner[:, 0]], q[corner[:, 3]] - q[corner[:, 1]])
         ln = np.linalg.norm(fn, axis=1, keepdims=True); un = fn / np.maximum(ln, 1e-12)
         F = {}                                                  # position -> faces round it, seams and poles included
-        key = np.round(q[corner] * 1e4).astype(np.int64)
-        for f in range(len(corner)):
-            if ln[f, 0] > 1e-9:
-                for k in {tuple(x) for x in key[f]}:
-                    F.setdefault(k, []).append(f)
+        key = [[tuple(k) for k in face] for face in np.round(q[corner] * 1e4).astype(np.int64).tolist()]
+        real = np.flatnonzero(ln[:, 0] > 1e-9).tolist()
+        for f in real:
+            for k in set(key[f]):
+                F.setdefault(k, []).append(f)
+        F = {k: (un[faces], fn[faces]) for k, faces in F.items()}   # looked up once for all corners that meet there
         cos = np.cos(np.radians(crease)); normal = np.zeros((len(corner), 4, 3))
-        for f in range(len(corner)):
-            if ln[f, 0] > 1e-9:
-                for j in range(4):
-                    near = np.array(F[tuple(key[f, j])]); near = near[un[near] @ un[f] >= cos - 1e-9]
-                    normal[f, j] = fn[near].sum(0)
+        for f in real:
+            for j in range(4):
+                way, size = F[key[f][j]]
+                normal[f, j] = size[way @ un[f] >= cos - 1e-9].sum(0)
         i = np.arange(len(corner) * 4).reshape(-1, 4)
         tri = np.concatenate([i[:, [0, 1, 2]], i[:, [0, 2, 3]]])
         P, W, N = q[corner].reshape(-1, 3), w[corner].reshape(-1, 2), normal.reshape(-1, 3)

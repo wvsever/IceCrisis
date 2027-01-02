@@ -60,10 +60,8 @@ jobs:
           mkdir "$RUNNER_TEMP/evidence"
       - name: Test producers
         working-directory: arctic-factory/producer
-        # The independent Python test groups already use all four runner CPUs.
-        # Prevent each numerical library from opening another full CPU pool.
-        # Scope this to the test step: the two independent fixture builds below
-        # retain their original environment and byte-for-byte comparison.
+        # The tests use all CPUs of the runner, each on its own, so a numerical library may not open a pool of its own in every one.
+        # Only here: the two fixture builds below keep their original environment and byte-for-byte comparison.
         env:
           OPENBLAS_NUM_THREADS: '1'
           OMP_NUM_THREADS: '1'
@@ -71,21 +69,8 @@ jobs:
           BLIS_NUM_THREADS: '1'
           NUMEXPR_NUM_THREADS: '1'
         run: |
-          echo "Available CPU slots: $(nproc); numerical threads per test process: $OPENBLAS_NUM_THREADS"
-          # Side by side, because one after the other they come close to the time limit of this job.
-          tests() {
-            local name="$1"; shift
-            python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name "$name" -- "$BLENDER_PYTHON" -m unittest -v "${@/#/af_producer.tests.}" > "$RUNNER_TEMP/$name.log" 2>&1
-          }
-          tests 'producer unit tests' test_producer test_materials test_scene_light test_cache test_asphalt_recipe & a=$!
-          tests 'structure tests' test_structures test_items test_landmark_green & b=$!
-          tests 'definition tests' test_definitions & c=$!
-          tests 'house tests' test_houses & d=$!
-          tests 'family and other tests' test_harbour test_harbour_drainage test_offices_stations test_ships test_industrial test_weathering test_spruce test_survey test_snow_mesh test_render_quality test_png_memory test_blur_memory test_front_optics test_game_front test_game_harbour test_game_ice & e=$!
-          failed=0
-          for job in $a $b $c $d $e; do wait "$job" || failed=1; done
-          cat "$RUNNER_TEMP"/*tests.log
-          exit "$failed"
+          python3 ../tests/ci_report.py run --log "$RUNNER_TEMP/evidence/stages.jsonl" --name 'producer tests' -- \
+            "$BLENDER_PYTHON" run_tests.py
       - name: Build the fixture landscape twice
         run: |
           for build in 1 2; do
