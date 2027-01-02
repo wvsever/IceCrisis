@@ -17,6 +17,7 @@ To get variety, give a definition `variants` and let its fields draw from [`pale
 | --- | --- | --- |
 | `nordic-facades` | `materials.facade`, or another wooden wall | 19 paints, the common ones more often |
 | `nordic-schemes` | `materials` | 14 sets of wall, trim, door, roof and foundation for wooden buildings |
+| `coast-house-schemes`, `settlement-schemes`, `swiss-style-schemes` | `materials` | 20, 15 and 10 sets of wall, gable, trim, casings and door for houses; two-tone ones among them |
 | `facade-schemes` | `materials` | 11 sets for offices, stations and halls |
 | `weathered-looks` | `look` | From newly painted to long neglected |
 

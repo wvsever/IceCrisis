@@ -25,7 +25,7 @@ WALLS = ("main", *(f"main.{s}" for s in SIDES))
 MATERIALS = {"facade": Finish(h.BOARDS, (.50, .115, .085), .25), "trim": Finish(h.BOARDS, h.WHITE, .25), "roof": Finish("roofing", h.FELT, .3),
              "foundation": Finish("concrete", (.60, .59, .57), .35), "door": Finish(h.BOARDS, (.30, .20, .13), .25)}
 # Without a colour of their own these follow the facade (upper: above the band; gable: above the eaves) or the trim (windows: casings; shutters: the door).
-MATERIALS |= {slot: Finish(h.BOARDS, None, .25) for slot in ("upper", "gable", "windows", "shutters")}
+MATERIALS |= dict(upper="facade", gable="facade", windows="trim", shutters="door")
 CLADDING = ("horizontal", "vertical", "logs")
 
 
@@ -214,11 +214,11 @@ class House:
         w, l = (p["width"], p["depth"]) if turn == 0 else (p["depth"], p["width"])
         solid = (self.m.foundation.surface, self.m.foundation.tint) if p["foundationType"] == "solid" else None
         weather = self.letters(turn, p["weathered"]) if p["weathered"] is not None else self.facing(p["wind"], turn)
-        other = lambda finish: finish.tint if finish.tint and finish.tint != self.m.facade.tint else ()
+        other = lambda finish, than: () if finish.tint == than.tint else finish.tint
         return Volume("main", h.Block(w, l, p["foundation"], p["floors"] * p["floorHeight"] + p["kneeWall"], r["pitch"], self.m.facade.tint, self.m.trim.tint, self.m.roof.tint, "corrugated" if self.m.roof.surface == "corrugated" and r["cover"] not in ("tiles", "turf") else r["cover"],
             r["eaves"], r["verge"], sides=tuple(r["slopes"]), plinth=solid, wear=p["wear"] if p["wear"] is not None else self.m.facade.wear, skin=self.m.facade.surface, gutter=r["gutter"], thick=r["thickness"], band=p["band"], weather=weather,
-            form=r["form"], low=r["lowerPitch"], brk=r["breakAt"], cladding=p["cladding"], gable_cladding=p["gableCladding"] or "", upper=other(self.m.upper), peak=other(self.m.gable), casing=self.m.windows.tint or (),
-            shutter=self.m.shutters.tint or self.m.door.tint, frames=p["casing"], corner=p["cornerBoards"], ornament="" if p["gableOrnament"] == "none" else p["gableOrnament"]), (0, 0), turn)
+            form=r["form"], low=r["lowerPitch"], brk=r["breakAt"], cladding=p["cladding"], gable_cladding=p["gableCladding"] or "", upper=other(self.m.upper, self.m.facade), peak=other(self.m.gable, self.m.facade), casing=other(self.m.windows, self.m.trim),
+            shutter=self.m.shutters.tint, frames=p["casing"], corner=p["cornerBoards"], ornament="" if p["gableOrnament"] == "none" else p["gableOrnament"]), (0, 0), turn)
 
     def annex(self, name, c):
         if c["host"] not in self.volumes:

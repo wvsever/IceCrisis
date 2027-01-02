@@ -27,7 +27,23 @@ changes:
 |---|---|
 | `greenland-small-*`, `greenland-large`, `norway-farmhouse`, `norway-rorbu` | The houses of `AF-HOUSE-001`, exact. Scenes use them by part name. |
 | `greenland-house`, `norwegian-house`, `norwegian-rorbu` | Bases with places relative to the walls, and their named `variations`. |
-| `greenland-settlement-houses`, `norwegian-village-houses`, `norwegian-rorbuer` | Seeded variants of those bases. |
+| `norwegian-log-house`, `norwegian-swiss-villa`, `norwegian-gambrel-house`, `norwegian-hipped-house`, `norwegian-cabin`, `greenland-colonial-house`, `greenland-gambrel-house` | More bases, each with a shape of its own. |
+| The same names in the plural, `greenland-settlement-houses`, `norwegian-village-houses`, `norwegian-rorbuer` | Seeded variants of the bases. |
 | `greenland-settlement`, `norwegian-village` | Collections of all of these for a site in a scene. |
 
 For a new house extend a base: change `parameters` and `materials`, and use `changes` for porches, dormers, sheds and verandas. Say `at`, or `door` with `offset`, where a thing should move along with the size, and `x` only where a place is measured. Leave out snow, drifts, paths and icicles unless they were observed: they follow from wind, roof and stairs. Paints, roofs and foundations are named in `../../finishes/house-paints.yaml`.
+
+What makes houses differ, besides size, pitch and the components:
+
+| Field | Values |
+|---|---|
+| `parameters.roof.form` | `gable`, `gambrel` (with `lowerPitch` and `breakAt`), `hip` (ridge along the longer side) |
+| `parameters.roof.cover` | `felt`, `slate`, `tiles`, `turf`; the finish of `roof` must suit it, and a corrugated finish makes a sheet roof |
+| `parameters.cladding`, `gableCladding` | `horizontal`, `vertical`, `logs`; also for an annex |
+| `parameters.casing`, `cornerBoards` | `plain`, `slim`, `crowned`; width of the corner boards, 0 for none |
+| `parameters.gableOrnament` | `none`, `finial`, `truss`, `carved` |
+| `arch`, `shutters` of a window; component `balcony` | Height of the arch, shutters or not; a balcony on a wall |
+| `materials` | `facade`, `upper` (above the band), `gable`, `trim`, `windows` (casings), `shutters`, `door`, `roof`, `foundation`. `upper` and `gable` follow the facade, `windows` the trim and `shutters` the door until they are given |
+| `shape`, `look` | Of every family: see [Shape and look](../../../docs/structure-definitions.md) |
+
+For colours that go together take a palette: `materials: {palette: coast-house-schemes}` in the `fields` of a seeded family, or `settlement-schemes` or `swiss-style-schemes`. Look at a contact sheet after a change: every draw depends on the seed and the path of its field.
