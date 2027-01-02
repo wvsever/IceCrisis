@@ -5,7 +5,7 @@
 import { smooth } from '../../../../arctic-engine/core/rolling.ts';
 import { RALLY_CAR, type Car } from '../../../../arctic-engine/sim/car.ts';
 import type { Ground } from '../../../../arctic-engine/sim/ground.ts';
-import { ARM, BORE, CAVE } from './vallavik.ts';
+import { ARM, BORE, CAVE, HOOD } from './vallavik.ts';
 import type { Note } from '../../../../arctic-engine/sim/pace-notes.ts';
 import type { Road } from '../../../../arctic-engine/sim/road.ts';
 import { Solid as SolidOf, strike as hit, type Blow as Hit, type Body as Standing, type Fall } from '../../../../arctic-engine/sim/solid.ts';
@@ -26,11 +26,11 @@ const some = (n: number, salt: number) => { let h = Math.imul(n + 1, 374761393) 
 
 export const Solid = SolidOf<Body>;
 export type Solid = SolidOf<Body>;
-export interface Places { road: Road; ground: Pick<Ground, 'height'>; notes: readonly Note[]; /** Metres from the middle of the road to the foot of its bank. */ edge: number; /** Metres from one heap of ice along the road to the next. */ every: number; /** Rocks where there would be heaps of ice. */ stones: boolean; start: number; splits: readonly number[]; finish: number; /** From and to along the road, and metres from the middle to the railings. */ bridges: readonly (readonly [from: number, to: number])[]; rail: number; /** Where the road lies in a mountain. */ tunnel: { readonly from: number; readonly to: number; dug(x: number, z: number): number } | null }
+export interface Places { road: Road; ground: Pick<Ground, 'height'>; notes: readonly Note[]; /** Metres from the middle of the road to the foot of its bank. */ edge: number; /** Metres from one heap of ice along the road to the next. */ every: number; /** Rocks where there would be heaps of ice. */ stones: boolean; start: number; splits: readonly number[]; finish: number; /** From and to along the road, and metres from the middle to the railings. */ bridges: readonly (readonly [from: number, to: number])[]; rail: number; /** The railings at the edges of a deck that is wider than the road. */ outer?: readonly number[]; /** Where the road lies in a mountain. */ tunnel: { readonly from: number; readonly to: number; readonly hood: number; dug(x: number, z: number): number } | null }
 /** Something that a stage has besides, in the order of its list. `along`: half its length along the road, where it is not round. */
 export interface Extra { kind: Kind; s: number; side: number; r: number; high: number; along?: number }
 /** Everything beside the road. `more`: what the land brings with it. `clear` says whether nothing stands within so many metres. */
-export function solidOf({ road, ground, notes, edge, every, stones, start, splits, finish, bridges, rail, tunnel }: Places, more?: (clear: (x: number, z: number, far: number) => boolean) => readonly Extra[]): Solid {
+export function solidOf({ road, ground, notes, edge, every, stones, start, splits, finish, bridges, rail, outer, tunnel }: Places, more?: (clear: (x: number, z: number, far: number) => boolean) => readonly Extra[]): Solid {
   const all: Body[] = [], add = (kind: Kind, s: number, side: number, r: number, high: number, n: number, along = 0, across = 0, way: 'left' | 'right' = 'left') => { const p = road.pointAt(s, side); all.push({ id: all.length, kind, x: p.x, z: p.z, ax: p.tx * along - p.tz * across, az: p.tz * along + p.tx * across, r, top: ground.height(p.x, p.z) + high, s, side, n, way }); };
   const sharp = notes.filter((n) => n.kind === 'bend').filter((n) => n.grade <= 3), gates = [start, ...splits, finish], held = (s: number) => bridges.some(([a, b]) => s > a - 4 && s < b + 4) || (!!tunnel && s > tunnel.from - 9 && s < tunnel.to + 9);
   // Poles every 25 metres: even ones left, odd ones right.
@@ -54,13 +54,14 @@ export function solidOf({ road, ground, notes, edge, every, stones, start, split
   let n = 0; for (const [a, b] of bridges) {
     const many = Math.ceil((b - a + 2 * RUN) / 6), long = (b - a + 2 * RUN) / many, out = (s: number) => rail + (edge + 0.85 - rail) * smooth(2, 22, Math.max(a - s, s - b));
     for (let k = 0; k < many; k++) for (const way of [-1, 1]) { const s = a - RUN + k * long; if (tunnel && s > tunnel.from && s < tunnel.to + 1) continue; const from = out(s), to = out(s + long); add('rail', s + long / 2, (way * (from + to)) / 2, 0.1, 1.15, n++, long / 2, (way * (to - from)) / 2); }
+    if (outer) for (let k = 0, all = Math.ceil((b - a) / 6), l = (b - a) / all; k < all; k++) for (const side of outer) add('rail', a + (k + 0.5) * l, side, 0.1, 1.15, n++, l / 2);
   }
   if (tunnel) walls(road, tunnel, (x, z, ax, az, r, high, s, side) => all.push({ id: all.length, kind: 'wall', x, z, ax, az, r, top: ground.height(x, z) + high, s, side, n: n++, way: 'left' }));
   return new Solid(all);
 }
 
 /** The walls of a tunnel and of the cavern in it, the pillar, and the barriers before the closed tunnel. */
-function walls(road: Road, { from, to, dug }: { from: number; to: number; dug(x: number, z: number): number }, add: (x: number, z: number, ax: number, az: number, r: number, high: number, s: number, side: number) => void) {
+function walls(road: Road, { from, to, hood, dug }: { from: number; to: number; hood: number; dug(x: number, z: number): number }, add: (x: number, z: number, ax: number, az: number, r: number, high: number, s: number, side: number) => void) {
   const THICK = 0.3, BOX = 42, near = (x: number, z: number) => Math.max(Math.abs(x - CAVE.x), Math.abs(z - CAVE.z)) < BOX, long = 4;
   for (let s = from; s < to; s += long) for (const way of [-1, 1]) { const side = way * (BORE + THICK), a = road.pointAt(s, side), b = road.pointAt(Math.min(to, s + long), side); if (!near(a.x, a.z) || !near(b.x, b.z)) add((a.x + b.x) / 2, (a.z + b.z) / 2, (b.x - a.x) / 2, (b.z - a.z) / 2, THICK, 7, s + long / 2, side); }
   // Where the tunnels run into the cavern the wall is the line at which nothing was dug any more, found square by square.
@@ -71,6 +72,7 @@ function walls(road: Road, { from, to, dug }: { from: number; to: number; dug(x:
   }
   // The concrete on both sides of each mouth.
   for (const s of [from, to]) for (const way of [-1, 1]) { const side = way * (BORE + 4.6), p = road.pointAt(s, side); add(p.x, p.z, -p.tz * 4, p.tx * 4, THICK, 7, s, side); }
+  if (hood) for (const way of [-1, 1]) { const side = way * (HOOD.wide + THICK), a = road.pointAt(to, side), b = road.pointAt(to + hood, side); add((a.x + b.x) / 2, (a.z + b.z) / 2, (b.x - a.x) / 2, (b.z - a.z) / 2, THICK, 7, to + hood / 2, side); }
   // The signs at the end of the first tunnel: the post on the left at which one keeps right, and that on the right.
   let s = from; while (Math.hypot(road.pointAt(s).x - CAVE.x, road.pointAt(s).z - CAVE.z) > CAVE.r + 4) s++;
   for (const side of [-4.7, 4.9]) { const p = road.pointAt(s, side); add(p.x, p.z, 0, 0, 0.12, 3, s, side); }

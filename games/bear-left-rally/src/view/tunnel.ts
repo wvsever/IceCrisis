@@ -3,14 +3,14 @@
  * No light of the sky comes in here. So rock and floor do not ask the lights of the scene, but reckon in each point what the lamps give there; the car gets the same light from `World`.
  */
 import { BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Path, PlaneGeometry, Quaternion, Shape, SRGBColorSpace, TorusGeometry, Vector2, Vector3, type Material } from 'three';
-import { abs, attribute, cameraPosition, clamp, cos, dot, exp, float, Fn, fract, length, max, mix, normalize, normalWorld, positionWorld, pow, reflect, round, sin, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
+import { abs, atan, attribute, cameraPosition, clamp, cos, dot, exp, float, Fn, fract, length, max, mix, normalize, normalWorld, positionWorld, pow, reflect, round, sin, smoothstep, step, texture, uniform, vec2, vec3 } from 'three/tsl';
 import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
 import { clouds } from '../../../../arctic-engine/tsl/clouds.ts';
 import type { Car } from '../../../../arctic-engine/sim/car.ts';
 import type { Rgb } from '../../../../arctic-engine/sky/state.ts';
 import type { Stage } from '../sim/stage.ts';
-import { ARM, armOf, BORE, CAVE, meet, VAULT } from '../sim/vallavik.ts';
+import { ARM, armOf, behindKerb, BORE, CAVE, HOOD, KERB, kerbOf, meet, VAULT } from '../sim/vallavik.ts';
 
 type F = Node<'float'>; type V2 = Node<'vec2'>; type V3 = Node<'vec3'>; type V4 = Node<'vec4'>;
 /** Metres from the middle of the cavern to the sides of the block in which the rock is worked out point by point. */ const BLOCK = 40;
@@ -91,6 +91,31 @@ function ground(stage: Stage): BufferGeometry {
   return faces.done();
 }
 
+/** The stones of the kerbs, and what is paved behind them, on the heights that a wheel feels: from the line at the foot of a kerb straight away from the road, to the rock or to the pillar. */
+function kerbs(stage: Stage): { stones: BufferGeometry; paving: BufferGeometry } {
+  const { road, level, tunnel } = stage, STEP = 0.5, HALF = KERB.gone + 1, N = Math.round((2 * HALF) / STEP), farOf = (x: number, z: number) => road.locate(x, z).far, off = (x: number, z: number) => behindKerb(x, z, farOf(x, z));
+  const x0 = CAVE.x - HALF, z0 = CAVE.z - HALF, field = new Float32Array((N + 1) * (N + 1)); for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) field[j * (N + 1) + i] = off(x0 + i * STEP, z0 + j * STEP);
+  const stones = new Faces(stage), paving = new Faces(stage), FACE = [0, 0.25, 0.5, 0.75, 1].map((u) => u * KERB.wide).concat(STONE), rays = new Map<number, { stones: number[]; paving: number[] }>();
+  // One ray away from the road for each edge of the grid that the line crosses.
+  const ray = (key: number, x: number, z: number) => {
+    let got = rays.get(key); if (got) return got; const e = 0.03, slope = (x: number, z: number) => { const gx = off(x + e, z) - off(x - e, z), gz = off(x, z + e) - off(x, z - e), l = Math.hypot(gx, gz) || 1; return [gx / l, gz / l, l / (2 * e)] as const; };
+    for (let k = 0; k < 3; k++) { const [gx, gz, l] = slope(x, z), d = off(x, z) / Math.max(0.3, l); x -= gx * d; z -= gz * d; }
+    const [gx, gz, l] = slope(x, z), island = Math.hypot(x - CAVE.x, z - CAVE.z) < CAVE.round, per = 1 / Math.max(0.5, l); let end = STONE + 0.2; while (end < 6 && (island ? Math.hypot(x + gx * end - CAVE.x, z + gz * end - CAVE.z) > CAVE.foot - 0.3 : tunnel!.dug(x + gx * end, z + gz * end) < 0.7)) end += 0.1;
+    const point = (to: Faces, d: number, n: readonly [number, number, number]) => { const px = x + gx * d, pz = z + gz * d; return to.point(px, level(road.locate(px, pz).s) + kerbOf(px, pz, farOf(px, pz)) + 0.004, pz, n); };
+    got = { stones: FACE.map((d, k) => { const u = Math.min(1, d / KERB.wide), steep = k === FACE.length - 1 ? 0 : (6 * u * (1 - u) * KERB.high) / KERB.wide, m = Math.hypot(steep, 1); return point(stones, d * (k === FACE.length - 1 ? 1 : per), [(-gx * steep) / m, 1 / m, (-gz * steep) / m]); }), paving: [0, 0.5, 1].map((u) => point(paving, STONE + (end - STONE) * u, [0, 1, 0])) };
+    rays.set(key, got); return got;
+  };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const c = ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([a, b]) => ({ x: x0 + (i + a) * STEP, z: z0 + (j + b) * STEP, v: field[(j + b) * (N + 1) + i + a]! })); if (Math.hypot(c[0]!.x - CAVE.x, c[0]!.z - CAVE.z) > KERB.gone) continue;
+    // With the road on the left of each piece of the line.
+    const ends = c.flatMap((p, k) => { const q = c[(k + 1) % 4]!; if (p.v < 0 === q.v < 0) return []; const u = p.v / (p.v - q.v), key = k % 2 ? (j * (N + 1) + i + (k === 1 ? 1 : 0)) * 2 + 1 : ((j + (k === 2 ? 1 : 0)) * (N + 1) + i) * 2; return [{ out: q.v >= 0, ray: () => ray(key, p.x + (q.x - p.x) * u, p.z + (q.z - p.z) * u) }]; });
+    if (ends.length !== 2) continue; const a = ends.find((e) => e.out)!.ray(), b = ends.find((e) => !e.out)!.ray();
+    for (const [to, p, q] of [[stones, a.stones, b.stones], [paving, a.paving, b.paving]] as const) for (let k = 0; k + 1 < p.length; k++) to.four(p[k]!, q[k]!, q[k + 1]!, p[k + 1]!);
+  }
+  return { stones: stones.done(), paving: paving.done() };
+}
+/** Metres from the foot of a kerb to the joint behind its stones. */ const STONE = 0.34;
+
 /** What the car is for the floor and the walls: its place, the way it points, and how brightly its lamps shine. */
 const CAR = { at: uniform(new Vector3(0, -1e4, 0)), way: uniform(new Vector2(0, 1)), lamps: uniform(1) };
 const shared = () => {
@@ -150,6 +175,19 @@ function floorMaterial(sky: V3, from: number, to: number) {
   m.colorNode = look as unknown as typeof m.colorNode; return m;
 }
 
+/** Kerbs of pale granite, worn by tyres at the foot, in stones of a metre; or the slabs behind them. */
+function stoneMaterial(sky: V3, from: number, to: number, slabs: boolean) {
+  const m = new MeshBasicNodeMaterial({ side: DoubleSide }), { lit, centre } = shared(), p = positionWorld as unknown as V3;
+  const look = Fn(() => {
+    const way = attribute('way', 'vec4') as unknown as V4, flat = p.xz.sub(centre).toVar(), r = length(flat), n = normalize(normalWorld as unknown as V3).toVar(), up = vec3(n.x, abs(n.y), n.z) as unknown as V3, grain = texture(clouds(), p.xz.mul(1.9)).z.mul(0.5).add(texture(clouds(), p.xz.mul(0.13)).z.mul(0.5));
+    // Around the pillar and along the wall the joints stand across the kerb; `way.y` counts metres along the road in the tunnels.
+    const turn = atan(flat.y, flat.x).mul(mix(float(KERB.island), float(KERB.ring), step(CAVE.round, r))), on = mix(turn, way.y, step(0.5, way.w)), joint = smoothstep(0.012, 0.03, abs(fract(on).sub(0.5))).mul(0.5).add(0.5);
+    const stone = vec3(0.66, 0.66, 0.64).mul(grain.mul(0.5).add(0.72)).mul(joint).mul(smoothstep(0.1, 0.95, n.y.abs()).mul(0.35).add(0.65)), slab = vec3(0.19, 0.19, 0.185).mul(grain.mul(0.7).add(0.6));
+    return (slabs ? slab : stone).mul(lit(up, sky, from, to));
+  })();
+  m.colorNode = look as unknown as typeof m.colorNode; return m;
+}
+
 /** A picture with words or a sign, drawn in code. */
 function board(width: number, height: number, draw: (c: CanvasRenderingContext2D) => void) { const e = document.createElement('canvas'); e.width = width; e.height = height; const c = e.getContext('2d')!; draw(c); const t = new CanvasTexture(e); t.colorSpace = SRGBColorSpace; t.anisotropy = 4; return t; }
 const glowing = (map: CanvasTexture, much: number) => { const m = new MeshBasicNodeMaterial({ transparent: true, alphaTest: 0.5 }); const t = texture(map) as unknown as V4; m.colorNode = t.rgb.mul(much) as unknown as typeof m.colorNode; m.opacityNode = t.a as unknown as typeof m.opacityNode; m.transparent = false; return m; };
@@ -173,19 +211,31 @@ export class TunnelView {
   constructor(stage: Stage, lamps: number, light: Rgb) {
     this.stage = stage; this.lamps = lamps; const { root } = this, { road, level } = stage, { from, to } = stage.tunnel!, sky = uniform(new Vector3(...light).multiplyScalar(0.75)) as unknown as V3, show = (g: BufferGeometry, m: Material, shade = false) => { const o = new Mesh(g, m); o.castShadow = shade; o.matrixAutoUpdate = true; root.add(o); return o; };
     const wall = rockMaterial(sky, from, to), floor = floorMaterial(sky, from, to), base = level(road.locate(CAVE.x - CAVE.r, CAVE.z).s);
-    show(cavern(stage), wall); show(ground(stage), floor); for (const g of bores(stage, false)) show(g, wall, true); for (const g of bores(stage, true)) show(g, floor);
+    show(cavern(stage), wall); show(ground(stage), floor); const { stones, paving } = kerbs(stage); show(stones, stoneMaterial(sky, from, to, false)); show(paving, stoneMaterial(sky, from, to, true)); for (const g of bores(stage, false)) show(g, wall, true); for (const g of bores(stage, true)) show(g, floor);
     // ---- The land over it ----
     const snow = new MeshStandardNodeMaterial({ roughness: 0.92, side: DoubleSide }), p = positionWorld as unknown as V3, patch = texture(clouds(), p.xz.mul(0.05)).z.mul(0.6).add(texture(clouds(), p.xz.mul(0.31)).z.mul(0.4)), steep = (normalWorld as unknown as V3).y.add(patch.sub(0.5).mul(0.55));
     snow.colorNode = mix(vec3(0.1, 0.098, 0.095).mul(patch.add(0.4)), vec3(0.8, 0.84, 0.89), smoothstep(0.2, 0.34, steep)) as unknown as typeof snow.colorNode; const cover = show(roof(stage), snow, true); cover.receiveShadow = true;
     // ---- The mouths ----
     const concrete = new MeshStandardNodeMaterial({ roughness: 0.88 }); concrete.colorNode = vec3(0.36, 0.36, 0.35).mul(texture(clouds(), vec2(p.x.add(p.z).mul(0.12), p.y.mul(0.05))).z.mul(0.6).add(0.62)).mul(smoothstep(0.02, 0.05, fract(p.y.div(1.25)))  .mul(0.2).add(0.8)) as unknown as typeof concrete.colorNode;
+    // The bare rock beside the portal at the bridge, with snow on its ledges.
+    const cliff = new MeshStandardNodeMaterial({ roughness: 0.95 }), flat = vec2(p.x.add(p.z), p.y.mul(1.7)), lumps = texture(clouds(), flat.mul(0.045)).z.mul(0.55).add(texture(clouds(), flat.mul(0.19)).z.mul(0.3)).add(texture(clouds(), flat.mul(0.9)).z.mul(0.15)); cliff.colorNode = mix(vec3(0.3, 0.295, 0.285).mul(smoothstep(0.25, 0.7, lumps).mul(0.8).add(0.45)), vec3(0.8, 0.84, 0.89), smoothstep(0.5, 0.58, texture(clouds(), flat.mul(0.075).add(0.37)).z.mul(0.6).add(lumps.mul(0.4)))) as unknown as typeof cliff.colorNode;
     const white = new MeshStandardMaterial({ color: 0xe9eff5, roughness: 0.95 });
     for (const [s, way] of [[from, 1], [to, -1]] as const) {
       const q = road.pointAt(s), face = new Shape([new Vector2(-13.5, -4), new Vector2(13.5, -4), new Vector2(13.5, 6.4), new Vector2(8, 9.3), new Vector2(-8, 9.3), new Vector2(-13.5, 6.4)]), hole = new Path(); for (let k = 0; k <= 24; k++) { const a = -0.24 + (k / 24) * (Math.PI + 0.48), x = Math.cos(a) * (VAULT.r - 0.12), y = k === 0 || k === 24 ? -3.9 : VAULT.up + Math.sin(a) * (VAULT.r - 0.12); if (k) hole.lineTo(x, y); else hole.moveTo(x, y); } face.holes.push(hole);
-      const block = show(new ExtrudeGeometry(face, { depth: 2.1, bevelEnabled: false }).translate(0, 0, -0.7), concrete, true), place = (o: Mesh) => { o.position.set(q.x, level(s), q.z); o.rotation.y = Math.atan2(q.tx * way, q.tz * way); o.receiveShadow = true; }; place(block);
+      const block = show(new ExtrudeGeometry(face, { depth: 2.1, bevelEnabled: false }).translate(0, 0, -0.7), way < 0 && stage.tunnel!.hood ? cliff : concrete, true), place = (o: Mesh) => { o.position.set(q.x, level(s), q.z); o.rotation.y = Math.atan2(q.tx * way, q.tz * way); o.receiveShadow = true; }; place(block);
       for (const [x, y, long, turn] of [[0, 9.42, 16.4, 0], [10.75, 7.98, 6.3, -0.485], [-10.75, 7.98, 6.3, 0.485]] as const) { const cap = new BoxGeometry(long, 0.3, 2.3).rotateZ(turn).translate(x, y, 0.35); place(show(cap, white, true)); }
+      if (way < 0 && stage.tunnel!.hood) continue;
       const name = board(1024, 192, (c) => { c.fillStyle = '#123a7a'; c.fillRect(0, 0, 1024, 192); c.strokeStyle = '#fff'; c.lineWidth = 8; c.strokeRect(14, 14, 996, 164); c.fillStyle = '#fff'; c.font = '600 104px sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillText(`Vallavik  ${Math.round((to - from) / 10) * 10} m`, 512, 102); });
       const sign = new MeshStandardMaterial({ map: name, roughness: 0.5 }), o = show(new PlaneGeometry(6.4, 1.2).rotateY(Math.PI).translate(0, 7.85, -0.74), sign); place(o);
+    }
+    // The concrete before the mouth at the bridge: high, narrow towards the top, and its front leans back.
+    if (stage.tunnel!.hood) {
+      const q = road.pointAt(to), bare = concrete.clone(); bare.side = DoubleSide; const at: number[] = [], four = (a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[]) => at.push(...a, ...b, ...c, ...a, ...c, ...d), T = HOOD.thick, MANY = 10;
+      // At a height: the inside, the outside and the front of a wall.
+      const row = (k: number) => { const h = -1.5 + ((HOOD.high + 1.5) * k) / MANY, u = Math.max(0, h) / HOOD.high; return { h, w: HOOD.narrow + (HOOD.wide - HOOD.narrow) * (1 - u) ** 1.25, z: HOOD.top + (HOOD.deep - HOOD.top) * (1 - u) ** 1.15 }; };
+      for (const x of [-1, 1]) for (let k = 0; k < MANY; k++) { const a = row(k), b = row(k + 1), p = (r: typeof a, out: number, z: number) => [x * (r.w + out), r.h, z]; four(p(a, 0, 0.3), p(a, 0, a.z), p(b, 0, b.z), p(b, 0, 0.3)); four(p(a, 0, a.z), p(a, T, a.z), p(b, T, b.z), p(b, 0, b.z)); four(p(a, T, a.z), p(a, T, -3), p(b, T, -3), p(b, T, b.z)); }
+      const { w, z, h } = row(MANY), W = w + T; four([-w, h, 0.3], [-w, h, z], [w, h, z], [w, h, 0.3]); four([-W, h, z], [W, h, z], [W, h + T, z - 0.3], [-W, h + T, z - 0.3]); four([-W, h + T, z - 0.3], [W, h + T, z - 0.3], [W, h + T, -3], [-W, h + T, -3]); for (const x of [-W, W]) four([x, h, z], [x, h, -3], [x, h + T, -3], [x, h + T, z - 0.3]); const back = row(5); four([-back.w - T, 8.5, 0.35], [back.w + T, 8.5, 0.35], [W, h + T, 0.35], [-W, h + T, 0.35]);
+      const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(at), 3)); g.computeVertexNormals(); const o = show(g, bare, true); o.receiveShadow = true; o.position.set(q.x, level(to), q.z); o.rotation.y = Math.atan2(q.tx, q.tz);
     }
     // ---- The lamps ----
     const turnTo = (tx: number, tz: number) => new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(tx, tz)), one = new Vector3(1, 1, 1), row: Matrix4[] = [], tray: Matrix4[] = [];
@@ -199,10 +249,9 @@ export class TunnelView {
     many(new CylinderGeometry(0.018, 0.018, 3.2, 5).translate(0, 1.6, 0), dark, ring.filter((_, n) => n % 3 === 0).map(({ out }) => new Matrix4().makeTranslation(middle.x + out.x * RING.r, base + RING.up + 0.1, middle.z + out.z * RING.r)));
     for (const r of [RING.r - 0.22, RING.r + 0.26]) { const o = show(new TorusGeometry(r, 0.045, 6, 90).rotateX(Math.PI / 2), dark); o.position.copy(middle).setY(base + RING.up + 0.12); }
     // ---- The foot of the pillar ----
-    const turned = (profile: readonly (readonly [number, number])[], m: Material) => { const o = show(new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), 72), m); o.position.copy(middle); return o; }, band = plain([0.03, 0.026, 0.022]); (band as MeshBasicNodeMaterial).side = DoubleSide;
+    const turned = (profile: readonly (readonly [number, number])[], m: Material) => { const o = show(new LatheGeometry(profile.map(([x, y]) => new Vector2(x, y)), 72), m); o.position.copy(middle).setY(base + KERB.high); return o; }, band = plain([0.03, 0.026, 0.022]); (band as MeshBasicNodeMaterial).side = DoubleSide;
     const panel = new MeshBasicNodeMaterial({ side: DoubleSide }), round = positionWorld.xz.sub(vec2(CAVE.x, CAVE.z)), turnOf = (k: number) => { const a = round.normalize(); return sin(a.x.mul(k)).add(cos(a.y.mul(k * 1.3))); }; panel.colorNode = vec3(1, 0.68, 0.3).mul(texture(clouds(), vec2(turnOf(2.1), positionWorld.y.mul(0.2))).z.mul(0.9).add(0.45)).mul(0.9) as unknown as typeof panel.colorNode;
     turned([[CAVE.foot, 0], [CAVE.foot, 0.55]], panel); turned([[CAVE.foot + 0.05, 0.52], [CAVE.foot + 0.05, 0.98], [CAVE.foot - 0.22, 0.98], [CAVE.foot - 0.22, 0]], band);
-    const kerb = plain([0.02, 0.028, 0.075]); (kerb as MeshBasicNodeMaterial).side = DoubleSide; turned([[9.02, 0], [9, 0.07], [8.75, 0.08], [8.7, 0]], kerb);
     // ---- Signs, and the barriers before the closed tunnel ----
     let e = from; while (e < to) { const q = road.pointAt(e); if (Math.hypot(q.x - CAVE.x, q.z - CAVE.z) < 36) break; e++; }
     const at = (s: number, side: number, up: number, o: Mesh) => { const q = road.pointAt(s, side); o.position.set(q.x, level(s) + up, q.z); o.rotation.y = Math.atan2(-q.tx, -q.tz); return o; };
@@ -212,7 +261,7 @@ export class TunnelView {
     const arrow = (c: CanvasRenderingContext2D, x: number, y: number, a: number) => { c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(34, 0); c.lineTo(-10, -30); c.lineTo(-10, 30); c.fill(); c.restore(); };
     const yields = sign((c) => { c.fillStyle = '#d01818'; c.beginPath(); c.moveTo(4, 18); c.lineTo(252, 18); c.lineTo(128, 236); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(58, 50); c.lineTo(198, 50); c.lineTo(128, 174); c.fill(); }), turns = sign((c) => { disc(c); for (let k = 0; k < 3; k++) { const a = (k * Math.PI * 2) / 3; c.beginPath(); c.arc(128, 128, 62, a + 0.5, a + 1.85); c.stroke(); arrow(c, 128 + Math.cos(a + 0.35) * 62, 128 + Math.sin(a + 0.35) * 62, a + 0.35 - Math.PI / 2); } }), keep = sign((c) => { disc(c); c.beginPath(); c.moveTo(70, 70); c.lineTo(160, 160); c.stroke(); arrow(c, 172, 172, Math.PI / 4); });
     const striped = glowing(board(64, 256, (c) => { c.fillStyle = '#f5b800'; c.fillRect(0, 0, 64, 256); c.fillStyle = '#111'; for (let y = -64; y < 256; y += 64) { c.beginPath(); c.moveTo(0, y); c.lineTo(64, y + 64); c.lineTo(64, y + 96); c.lineTo(0, y + 32); c.fill(); } }), 0.6);
-    const posts = stage.solid.all.filter((b) => b.kind === 'wall' && b.r === 0.12); posts.forEach((b, n) => { const post = (up: number, r: number, m: Material, lift = 0.02) => { const o = show(new CircleGeometry(r, 32), m), q = road.pointAt(b.s); o.position.set(b.x - q.tx * (0.08 + lift), level(b.s) + up, b.z - q.tz * (0.08 + lift)); o.rotation.y = Math.atan2(-q.tx, -q.tz); }, stand = show(new CylinderGeometry(0.045, 0.045, n ? 3 : 1.9, 8).translate(0, n ? 1.5 : 0.95, 0), dark); stand.position.set(b.x, level(b.s), b.z); if (n) { post(2.72, 0.46, yields); post(1.95, 0.36, turns); } else { post(1.72, 0.36, keep); const q = road.pointAt(b.s), o = show(new PlaneGeometry(0.3, 1.15), striped); o.position.set(b.x - q.tx * 0.1, level(b.s) + 0.72, b.z - q.tz * 0.1); o.rotation.y = Math.atan2(-q.tx, -q.tz); } });
+    const posts = stage.solid.all.filter((b) => b.kind === 'wall' && b.r === 0.12); posts.forEach((b, n) => { const post = (up: number, r: number, m: Material, lift = 0.02) => { const o = show(new CircleGeometry(r, 32), m), q = road.pointAt(b.s); o.position.set(b.x - q.tx * (0.08 + lift), level(b.s) + up, b.z - q.tz * (0.08 + lift)); o.rotation.y = Math.atan2(-q.tx, -q.tz); }, stand = show(new CylinderGeometry(0.045, 0.045, n ? 3 : 1.9, 8).translate(0, n ? 1.5 : 0.95, 0), dark); stand.position.set(b.x, stage.ground.height(b.x, b.z), b.z); if (n) { post(2.72, 0.46, yields); post(1.95, 0.36, turns); } else { post(1.72, 0.36, keep); const q = road.pointAt(b.s), o = show(new PlaneGeometry(0.3, 1.15), striped); o.position.set(b.x - q.tx * 0.1, level(b.s) + 0.72, b.z - q.tz * 0.1); o.rotation.y = Math.atan2(-q.tx, -q.tz); } });
     const red = plain([0.5, 0.03, 0.02], 0.55), pale = plain([0.5, 0.52, 0.6], 0.75), block = new BoxGeometry(0.55, 0.85, 1.45).translate(0, 0.43, 0), list = Array.from({ length: 8 }, (_, n) => new Matrix4().compose(new Vector3(CAVE.x + ARM.tx * (CAVE.r + 7) - ARM.tz * (n - 3.5) * 1.55, base, CAVE.z + ARM.tz * (CAVE.r + 7) + ARM.tx * (n - 3.5) * 1.55), turnTo(-ARM.tz, ARM.tx), one));
     many(block, red, list.filter((_, n) => n % 2 === 0)); many(block, pale, list.filter((_, n) => n % 2 === 1));
     const end = show(new PlaneGeometry(14, 9), dark); end.position.set(CAVE.x + ARM.tx * (ARM.long + 2), base + 3.5, CAVE.z + ARM.tz * (ARM.long + 2)); end.rotation.y = Math.atan2(-ARM.tx, -ARM.tz);

@@ -63,6 +63,8 @@ const VIEWS = {
   out: () => { rally.put(rally.stage.tunnel.to - 46, 20); rally.drive(40); },
   // The bridge that hangs on cables: out of the tunnel onto it, from beside it, and from the water; only where there is one.
   onto: () => { const [from] = rally.stage.bridges[0]; rally.put(from - 12, 22); rally.drive(50); },
+  gate: () => { const [from] = rally.stage.bridges[0]; rally.put(from + 50, 15); rally.drive(20); const p = rally.stage.road.pointAt(from + 42, 2), q = rally.stage.road.pointAt(from - 15, 0), y = rally.stage.level(from + 42); rally.from([p.x, y + 2, p.z], [q.x - 2, y + 5.5, q.z], 0, 62); },
+  tower: () => { const [from] = rally.stage.bridges[0]; rally.put(from + 60, 15); rally.drive(20); const q = rally.stage.road.pointAt(from + 11, 0), p = rally.stage.road.pointAt(from + 190, -95), y = rally.stage.level(from + 11); rally.from([p.x, y + 6, p.z], [q.x, y + 10, q.z], 0, 34); },
   hanging: () => { const [from, to] = rally.stage.bridges[0]; rally.put((from + to) / 2, 24); rally.drive(20); const c = rally.run.car; rally.from([c.x - 250, c.y + 12, c.z - 190], [c.x, c.y - 4, c.z + 20], 0, 62); },
   under: () => { const c = rally.run.car; rally.put(rally.stage.bridges[0][0] + 150, 24); rally.drive(20); rally.from([c.x + 120, 7, c.z + 60], [c.x - 10, 28, c.z - 20], 0, 66); },
   finish: () => { rally.put(rally.stage.finish - 190, 26); rally.drive(150); },
@@ -83,7 +85,7 @@ try {
     await page.setViewportSize({ width: 160, height: 90 }); receipt.speed = await page.evaluate(async () => { await rally.measure(4); return document.getElementById('speed-words').textContent; }); console.log(receipt.speed); if (backend === 'webgpu' && !/the snow takes/.test(receipt.speed)) fail('the speed was not measured'); await page.setViewportSize({ width, height }); await page.waitForFunction((w) => innerWidth === w && document.getElementById('view').width === w, width);
   }
   for (const [name, run] of Object.entries(VIEWS)) {
-    if ((o.only && !o.only.split(',').includes(name)) || (['approach', 'crest', 'bridge', 'low', 'ferry', 'surf'].includes(name) && (!bridged || hung)) || (['onto', 'hanging', 'under'].includes(name) && !hung) || (['portal', 'tunnel', 'giveway', 'roundabout', 'pillar', 'out'].includes(name) && !tunnelled)) continue; const t = Date.now();
+    if ((o.only && !o.only.split(',').includes(name)) || (['approach', 'crest', 'bridge', 'low', 'ferry', 'surf'].includes(name) && (!bridged || hung)) || (['onto', 'gate', 'tower', 'hanging', 'under'].includes(name) && !hung) || (['portal', 'tunnel', 'giveway', 'roundabout', 'pillar', 'out'].includes(name) && !tunnelled)) continue; const t = Date.now();
     if (name !== 'start') await page.evaluate(() => { if (rally.phase !== 'run') rally.begin(); }); await page.evaluate(run); await picture(name); receipt.views[name] = await page.evaluate(() => ({ s: rally.run.s, tick: rally.run.tick, x: rally.run.car.x, z: rally.run.car.z, resets: rally.run.resets })); console.log(name, JSON.stringify(receipt.views[name]), `${((Date.now() - t) / 1000).toFixed(1)} s`);
   }
   // With real keys and the clock of the page, in a small window and without the ground, which software draws too slowly to drive on.
