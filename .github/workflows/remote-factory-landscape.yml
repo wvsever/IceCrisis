@@ -177,8 +177,8 @@ jobs:
               echo "CASE=$CASE" >> "$GITHUB_ENV"
             fi
             if ! git diff --quiet "$BASE_SHA...$HEAD_SHA" -- arctic-factory/runtime/src/yard-lights.js; then
-              CASE+=',office-overview:polar-night,office-overview:blue-hour'
-              limit=$((limit + 2))
+              CASE+=',office-overview:polar-night,office-overview:blue-hour,office-entry:polar-night,office-entry:blue-hour'
+              limit=$((limit + 4))
               echo "CASE=$CASE" >> "$GITHUB_ENV"
             fi
           fi

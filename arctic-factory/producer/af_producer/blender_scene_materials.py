@@ -694,8 +694,8 @@ def set_light(profile, instances=()):
     clouded = n.mix(cover, base, shade)
     n.tree.links.new(clouded, emission.node.inputs[0])
     set_air(light, sun)
-    from .yard_lights import plan_yard_lights
-    fixtures = plan_yard_lights(instances, light.model, light.lamp_exposure)
+    from .yard_lights import plan_photographic_lights
+    fixtures = plan_photographic_lights(instances, light.model, light.lamp_exposure)
     for item in fixtures:
         position = Vector((item["position"][0], -item["position"][2], item["position"][1]))
         target = Vector((item["target"][0], -item["target"][2], item["target"][1]))
