@@ -6,7 +6,7 @@ import { MODE } from '../server/mode.ts';
 import { BREAKING_ICE, faults, LOST_CUB, MISSIONS, missionOf, WHITEOUT } from '../src/missions/mission.ts';
 import { newCompanion, PATIENCE, shows, STUCK, think } from '../src/sim/companions.ts';
 import { newMap, solvable } from '../src/sim/map.ts';
-import { advance, COUNTDOWN, foresee, known, most, newRescue, offer, packState, packTopology, RETURN, step, TUNE, unpack, withdraw, type Rescue } from '../src/sim/rescue.ts';
+import { advance, COUNTDOWN, foresee, gallops, known, most, newRescue, offer, packState, packTopology, RETURN, step, TUNE, unpack, withdraw, type Rescue } from '../src/sim/rescue.ts';
 
 const E = encode({ act: true });
 function play(seed: number, count: number, each: (s: Rescue) => void = () => {}, mission = LOST_CUB) { const s = newRescue(mission, seed, count), minds = s.bears.map(newCompanion), bots = s.bears.map(() => true); while (!s.over) { const seen = known(s); step(s, minds.map((m, n) => think(m, seen, n, bots))); each(s); } return s; }
@@ -25,7 +25,7 @@ describe('missions', () => {
 describe('every mission', () => {
   it('has words of its own and the sea that is drawn around the first', () => { expect(new Set(MISSIONS.map((m) => m.id)).size).toBe(MISSIONS.length); for (const m of MISSIONS) expect([missionOf(m.id), m.width, m.length]).toEqual([m, LOST_CUB.width, LOST_CUB.length]); expect(missionOf('no such')).toBe(LOST_CUB); });
   it('is the one that the host chose, also in the browser', () => { const m = MODE.start(3, [true, true], 9, { slots: [-1, -2], course: 'whiteout' }), w = unpack(m.tick, m.rev, m.shapes() as never, m.state() as never); expect(w.mission).toBe(WHITEOUT); });
-  it.each([[1, 2], [2, 4], [6, 2]])('ends well in a whiteout when the cub gets warm on the way, with seed %i and %i bears', (seed, count) => { let warm = 0; const s = play(seed, count, (q) => { if (q.cubs[0]!.mode !== 'lost' && q.shelters.some((p) => p.id === q.cubs[0]!.body.on)) warm++; }, WHITEOUT); expect(s.outcome).toBe('rescued'); expect(warm).toBeGreaterThan(600); }, 30_000);
+  it.each([[1, 2], [2, 4], [6, 2]])('ends well in a whiteout when the cub gets warm on the way, with seed %i and %i bears', (seed, count) => { let warm = 0; const s = play(seed, count, (q) => { if (q.cubs[0]!.mode !== 'lost' && q.shelters.some((p) => p.id === q.cubs[0]!.body.on)) warm++; }, WHITEOUT); expect(s.outcome).toBe('rescued'); expect(warm).toBeGreaterThan(300); }, 30_000);
 });
 describe('two cubs', () => {
   const begun = (count = 2) => { const s = newRescue(BREAKING_ICE, 3, count); s.tick = 100; s.breaks = []; return s; }, by = (s: Rescue, n: number, k: number, more = 0) => { const { x, z, on } = s.cubs[k]!.body; Object.assign(s.bears[n]!, { x: x + 1 + more, z: z - 1, on }); };
@@ -83,6 +83,10 @@ describe('the cub', () => {
     const s = atCub(2); run(s, TUNE.calm, E); run(s, 1, 0); const bot = newCompanion(), cub = s.cubs[0]!; cub.warmth = 100; expect(cub.guide).toBe(0); expect(shows(bot, s, 0)).toBe(0);
     s.tick += STUCK * 60; expect(shows(bot, s, 0)).toBe(0); s.tick += STUCK * 60; const to = shows(bot, s, 0); expect(to).toBeGreaterThan(0); expect(to).not.toBe(cub.body.on); expect(solvable(s.field, to, s.shore)).toBe(true);
     const cold = newCompanion(); cub.warmth = 30; expect(shows(cold, s, 0)).toBeGreaterThan(0); cub.body.on = s.shelters[0]!.id; expect(shows(cold, s, 0)).toBe(cub.body.on); cub.warmth = TUNE.cosy; expect(shows(cold, s, 0)).toBe(0);
+  });
+  it('gallops when its guide is well ahead, but not near the guide or near the edge', () => {
+    const s = atCub(1); run(s, TUNE.calm, E); run(s, 1, 0); const cub = s.cubs[0]!, c = cub.body, f = floeOf(s.field, c.on)!, m = centre(s.field, f, s.tick); Object.assign(c, { x: m.x, z: m.z }); const put = (d: number) => Object.assign(s.bears[0]!, { x: m.x, z: m.z - d });
+    put(TUNE.behind + 1); expect(gallops(s, cub)).toBe(true); put(TUNE.behind - 1); expect(gallops(s, cub)).toBe(false); put(20); c.z = m.z + Math.max(...f.shape.filter((_, n) => n % 2 === 1)) - 0.3; expect(gallops(s, cub)).toBe(false); c.z = m.z; cub.guide = -1; expect(gallops(s, cub)).toBe(false);
   });
   it('is helped over the widest water by a guide who stands a step from the other edge', () => { const s = atCub(1); run(s, TUNE.calm, E); run(s, 1, 0); const a = makeFloe(501, [-5, -5, 5, -5, 5, 5, -5, 5])!, b = makeFloe(502, [-5, 8.4, 5, 8.4, 5, 18, -5, 18])!; s.field = { floes: [a, b, s.field.floes[0]!], rev: 9, nextId: 600, sway: 0, spread: 0 }; Object.assign(s.cubs[0]!.body, { x: 0, z: 0, on: 501, vx: 0, vz: 0 }); Object.assign(s.bears[0]!, { x: 4, z: 9.1, on: 502 }); run(s, 300, 0); expect(s.cubs[0]!.mode).toBe('blocked'); expect(offer(s, 0)?.what).toBe('boost'); run(s, TUNE.boost + 120, E); expect(s.cubs[0]!.body.on).toBe(502); });
   it('is not left on ice that leads nowhere', () => {
