@@ -236,7 +236,7 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed
       if (coast) {
         // Gneiss that the ice has ground smooth looks out on the humps and wherever the spray comes, with long cracks in which grass grows, darker bands and pale lichen.
         const seam = texture(map, vec2(p.x.mul(0.83).add(p.y.mul(0.56)).mul(0.021), p.y.mul(0.83).sub(p.x.mul(0.56)).mul(0.083)).add(big.xy.mul(0.08))).toVar();
-        slab.assign(smoothstep(0.5, 0.56, wide2.z.mul(0.3).add(big.z.mul(0.3)).add(lumps.z.mul(0.25)).add(crumbs.z.mul(0.15)).add(facts.y.sub(0.498).mul(-0.9)).add(smoothstep(9, 1.5, world.y).mul(0.17)).sub(smoothstep(7, 0, beyond).mul(0.3)).sub(0.072)).mul(seam.w.mul(0.75).oneMinus())); cracks.assign(slope(seam as unknown as Vec4).mul(0.35));
+        slab.assign(smoothstep(0.5, 0.56, wide2.z.mul(0.3).add(big.z.mul(0.3)).add(lumps.z.mul(0.25)).add(crumbs.z.mul(0.15)).add(facts.y.sub(0.498).mul(-0.9)).add(smoothstep(9, 1.5, world.y).mul(0.17)).sub(smoothstep(15, 3, beyond).mul(0.3)).sub(0.072)).mul(seam.w.mul(0.75).oneMinus())); cracks.assign(slope(seam as unknown as Vec4).mul(0.35));
         const gneiss = mix(vec3(0.125, 0.12, 0.113), vec3(0.3, 0.292, 0.275), smoothstep(0.34, 0.66, seam.z.mul(0.5).add(crumbs.z.mul(0.25)).add(lumps.z.mul(0.25)))).mul(fine.z.mul(0.45).add(0.78)).mul(seam.w.mul(0.5).oneMinus()); ground2.assign(mix(ground2, mix(gneiss, vec3(0.34, 0.33, 0.27), smoothstep(0.58, 0.66, tufts.z.mul(0.6).add(fine.z.mul(0.4))).mul(0.35)), slab));
       }
       // Around the snow the ground is still soaked with its water, and the snow itself is old: grey with dust, and a little melted into cups.
