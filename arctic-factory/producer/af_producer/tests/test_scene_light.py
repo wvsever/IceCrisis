@@ -52,6 +52,20 @@ class SceneLight(unittest.TestCase):
                 self.assertEqual((light.haze_per_metre, light.haze_height), (density, height))
                 self.assertEqual(light.haze, describe(baseline).haze)
 
+    def test_snowstorm_profiles_control_diffuse_light_and_visibility(self):
+        import math
+        by_id = {p["id"]: p for p in PROFILES if p["id"] in ("snowstorm", "snowstorm-whiteout")}
+        self.assertEqual(set(by_id), {"snowstorm", "snowstorm-whiteout"})
+        light, whiteout = (describe(by_id[name]) for name in ("snowstorm", "snowstorm-whiteout"))
+        self.assertEqual((light.sun_lux, whiteout.sun_lux), (0, 0))
+        self.assertEqual((light.cloud_cover, whiteout.cloud_cover), (1, 1))
+        self.assertEqual(light.exposure, whiteout.exposure)
+        self.assertEqual(light.sky_illuminance, whiteout.sky_illuminance)
+        self.assertEqual(light.haze_height, whiteout.haze_height)
+        self.assertEqual((light.haze_per_metre, whiteout.haze_per_metre), (0.003, 0.01))
+        self.assertGreater(-math.log(0.05) / light.haze_per_metre, 900)
+        self.assertLess(-math.log(0.05) / whiteout.haze_per_metre, 300)
+
     def test_all_recipes_are_covered(self):
         self.assertEqual({describe(p).model for p in PROFILES}, set(RECIPES))
 

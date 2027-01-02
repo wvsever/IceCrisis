@@ -18,7 +18,7 @@ export function createAtmosphere(noiseTexture, { cloudModel = 'projected', auror
     sun: uniform(new Vector3(0, 1, 0)), sunLight: uniform(new Color()), cloudOrigin: uniform(new Vector3()), auroraExposure: uniform(0),
     zenith: uniform(new Color()), horizon: uniform(new Color()), sunward: uniform(new Color()),
     cloud: uniform(new Color()), cloudCover: uniform(0), cloudEdgeLow: uniform(1), cloudEdgeHigh: uniform(1.18), glow: uniform(0),
-    extinction: uniform(0), scaleHeight: uniform(900), ambient: uniform(new Color()), ground: uniform(new Color()), hazeTint: uniform(new Color(1, 1, 1)),
+    extinction: uniform(0), extinctionRgb: uniform(new Vector3(0.82, 0.98, 1.22)), scaleHeight: uniform(900), ambient: uniform(new Color()), ground: uniform(new Color()), hazeTint: uniform(new Color(1, 1, 1)),
   };
 
   // Cloud-free sky towards a direction; kept in step with skyLuminance() in lighting.js.
@@ -71,13 +71,13 @@ export function createAtmosphere(noiseTexture, { cloudModel = 'projected', auror
     return vec4(radiance, 1);
   })();
 
-  // Single scattering along the view ray through an exponential atmosphere, extinction slightly stronger in blue.
+  // Single scattering through exponential air; snowstorms use neutral extinction.
   const haze = Fn(() => {
     const ray = positionWorld.sub(cameraPosition).toVar(), distance = ray.length().toVar(), dir = ray.div(distance.max(1e-6)).toVar();
     // Shared engine integral: actual segment, symmetric across sea level, stable near horizontal.
     const column = airBetween(cameraPosition.y, positionWorld.y, u.scaleHeight);
     const tau = u.extinction.mul(distance).mul(column);
-    const transmission = exp(vec3(0.82, 0.98, 1.22).mul(tau).negate());
+    const transmission = exp(u.extinctionRgb.mul(tau).negate());
     const lifted = normalize(vec3(dir.x, dir.y.abs().mul(0.5).add(0.02), dir.z));
     // Most of the ray towards a low sun lies in mountain shadow, so little of the forward glow is added.
     const inscatter = hazeSky(lifted).mul(vec3(u.hazeTint)).add(glow(dir).mul(0.2));
@@ -112,7 +112,7 @@ export function createAtmosphere(noiseTexture, { cloudModel = 'projected', auror
       u.cloudCover.value = p.sky.cloudCover; u.glow.value = p.sky.glow;
       const [edgeLow, edgeHigh] = cloudCoverageEdges(p.sky.cloudCover);
       u.cloudEdgeLow.value = edgeLow; u.cloudEdgeHigh.value = edgeHigh;
-      u.extinction.value = p.haze.extinctionPerMetre; u.scaleHeight.value = p.haze.scaleHeightMetres;
+      u.extinction.value = p.haze.extinctionPerMetre; u.extinctionRgb.value.set(...p.haze.extinctionRgb); u.scaleHeight.value = p.haze.scaleHeightMetres;
       const sky = skyIlluminance(p);
       set(u.ambient, sky);
       const total = sky.map((s, i) => s + p.sun.color[i] * lux * Math.max(0, dir[1]));

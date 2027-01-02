@@ -4,6 +4,8 @@
 // multiplied by the camera exposure on the CPU (pre-exposure), so half-float targets never overflow
 // and renderer.toneMappingExposure stays at 1.
 
+import { hazeExtinctionRgb } from './haze-extinction.js';
+
 /** Azimuth clockwise from -Z seen from above; elevation from the horizon. Returns the unit vector towards the sun. */
 export function sunDirection(azimuthDegrees, elevationDegrees) {
   const a = azimuthDegrees * Math.PI / 180, e = elevationDegrees * Math.PI / 180;
@@ -73,6 +75,7 @@ export function normalizeLighting(profile) {
       // The sky decides how bright haze is; the descriptor colour only tints it (hue, normalised to a peak of 1).
       tint: peak > 0 ? tint.map(x => x / peak) : [1, 1, 1],
       extinctionPerMetre: number(profile.haze?.densityPerMetre, undefined, 'haze.densityPerMetre', 0, 1),
+      extinctionRgb: hazeExtinctionRgb(profile.weather),
       scaleHeightMetres: number(profile.haze?.heightFalloffMetres, 1e7, 'haze.heightFalloffMetres', 1), // null: no falloff
     },
     exposureEv100, lampExposureEv100,
