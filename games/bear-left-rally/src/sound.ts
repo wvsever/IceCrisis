@@ -7,6 +7,8 @@ export class RallySound extends Synth {
   private engine: { play: AudioBufferSourceNode; loud: GainNode; n: number; gas: boolean }[] = []; private voice!: GainNode; private tone2!: BiquadFilterNode; private snow!: ReturnType<Synth['steady']>; private skid!: ReturnType<Synth['steady']>; private air!: ReturnType<Synth['steady']>; private howl!: ReturnType<Synth['steady']>; private echo!: GainNode; private gear = 1; private load = 0; private was = 0; private pops = 0;
   /** Gravel: grinding under the tyres, a rattle where it lies loose, and when the next stone strikes the floor. */ private grind!: ReturnType<Synth['steady']>; private rattle!: ReturnType<Synth['steady']>; private next = 0;
   constructor() { super({ level: 0.7, full: 0.8 }); }
+  /** An iPhone calls it interrupted after a call or a locked screen, and that has to be ended as well. */
+  override start() { super.start(); if ((this.ctx?.state as string) === 'interrupted') void this.ctx?.resume(); }
   protected override build(c: AudioContext) {
     this.voice = c.createGain(); this.voice.gain.value = 0; this.tone2 = c.createBiquadFilter(); this.tone2.type = 'lowpass'; this.tone2.Q.value = 0.5;
     // All start at the same moment and keep step, so that two of them together are one engine.
