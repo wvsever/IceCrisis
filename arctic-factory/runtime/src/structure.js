@@ -346,7 +346,10 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       If(cover.greaterThan(0), () => {
         // The relief of the landscape's snow is projected from above, so on a steep roof it would stretch into streaks; there it gives
         // way to lumps and grains that follow the surface.
-        const snow = snowSurface(field), lie = smoothstep(0.80, 0.97, N.y).toVar();
+        const lie = smoothstep(0.80, 0.97, N.y).toVar();
+        // Thin films on level paving are visually compacted, not fresh drifts. Mask R is coverage, not measured density.
+        const packed = smoothstep(0.2, 0.85, mask.r).oneMinus().mul(is('asphalt').max(is('concrete'))).mul(lie).toVar();
+        const snow = snowSurface(field, packed);
         const lumps = T.mul(fine.r.sub(0.5)).add(B.mul(fine.g.sub(0.5))).mul(snowy.mul(0.11).add(0.05)).add(T.mul(grimeAt.b.sub(0.5)).add(B.mul(grimeAt.a.sub(0.5))).mul(snowy).mul(0.16)).toVar();
         const flicker = smoothstep(0.42, 0.3, snow.roughness).mul(0.85).oneMinus();        // tilted glints read as dark specks on a lit slope
         albedo.assign(mix(albedo, mix(vec3(0.888, 0.90, 0.912).mul(fine.b.mul(0.07).add(0.955)), snow.color, lie), cover)); rough.assign(mix(rough, snow.roughness, cover));
