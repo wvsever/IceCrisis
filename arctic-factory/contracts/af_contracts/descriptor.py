@@ -73,6 +73,17 @@ def check_asset(descriptor: Any, stage_receipt: Any = None) -> None:
         _check_geometry(descriptor["geometry"], descriptor["assetId"], files)
 
 
+def check_photographic_lights(instances: Any) -> None:
+    """Bound the photographic review budget across the scene, not per asset."""
+    lights = [light for instance in instances for light in instance.get("photographicLights", [])]
+    if len(lights) > 8:
+        raise ContractError("photographicLights: allows at most eight lights per scene")
+    check_unique([light["id"] for light in lights], "$.photographicLights", "id")
+    for light in lights:
+        if light["position"] == light["target"]:
+            raise ContractError(f"photographicLights {light['id']}: position and target coincide")
+
+
 def check_scene(descriptor: Any, stage_receipt: Any = None) -> None:
     check_document(descriptor, "scene")
     _check_common(descriptor, stage_receipt)
@@ -88,6 +99,7 @@ def check_scene(descriptor: Any, stage_receipt: Any = None) -> None:
         if camera["position"] == camera["target"]:
             raise ContractError(f"$.cameras[{index}]: position and target coincide")
     check_reference_cameras(descriptor["sceneId"], descriptor["cameras"])
+    check_photographic_lights(descriptor["instances"])
     instances = {instance["id"] for instance in descriptor["instances"]}
     for index, hint in enumerate(descriptor["visualCollisionHints"]):
         if hint["instanceId"] not in instances:

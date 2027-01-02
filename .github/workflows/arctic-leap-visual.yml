@@ -7,12 +7,7 @@ on:
       - '3d-factory/**'
       - '!3d-factory/**/*.md'
       - '!3d-factory/development/**'
-      # Exact audited operations-only exceptions; unknown factory paths still run.
-      - '!3d-factory/release/**'
-      - '3d-factory/release/publish_candidate.py'
-      - '3d-factory/release/test_integrated_lifecycle.py'
-      - '3d-factory/release/verify_acceptance.py'
-      # Shared isolated publication dependencies (including transitive artwork scope).
+      # Shared candidate tools (including transitive artwork scope).
       - 'tools/blender_archive.py'
       - '.github/actions/setup-blender/**'
       - 'tools/publish_artwork.py'

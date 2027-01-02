@@ -356,6 +356,23 @@ class Interpreter(unittest.TestCase):
 
 
 class Layout(unittest.TestCase):
+    def test_photographic_lights_are_authored_and_bounded(self):
+        valid = canonical.read_json(c.ROOT / "scenes" / "AF-LANDSCAPE-006.layout.json")
+        check_layout(valid)
+        placed = valid["structures"]["placements"]
+        light = next(item for item in placed if item.get("photographicLights"))["photographicLights"][0]
+        self.assertEqual(sum(len(item.get("photographicLights", [])) for item in placed), 6)
+        for changes in ({"rangeMetres": 0}, {"halfAngleDegrees": 90}, {"target": light["position"]}):
+            broken = copy.deepcopy(valid)
+            next(item for item in broken["structures"]["placements"] if item.get("photographicLights"))["photographicLights"][0].update(changes)
+            with self.assertRaises(ContractError):
+                check_layout(broken)
+        broken = copy.deepcopy(valid)
+        entry = next(item for item in broken["structures"]["placements"] if item.get("photographicLights"))
+        entry["photographicLights"].append(copy.deepcopy(entry["photographicLights"][0]))
+        with self.assertRaises(ContractError):
+            check_layout(broken)
+
     def test_invalid_layouts_are_refused(self):
         def edit(path, value):
             def change(layout):

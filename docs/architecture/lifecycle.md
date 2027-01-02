@@ -34,7 +34,7 @@ The models and pictures that games use are [listed with their hashes](../../game
 
 1. **Nominate only what somebody will review.** No registry entries for modules that change daily.
 2. **A stage is a record that points to a commit or hash.** Never a copy, a folder name or a tag that moves.
-3. **One contract.** New kinds use `af_contracts`. The bear's records stay valid and are read through an adapter. The release code of the 3D Factory stays dormant.
+3. **One contract.** New kinds use `af_contracts`. The bear's records stay valid and are read through an adapter. The 3D Factory has no release code; the unused code was removed in January 2027.
 4. **A large file is named by its manifest.** Masters and capture sets are in the project files ([decision 0006](decisions/0006-large-files-stay-out-of-git.md)). A record names their SHA-256. A hosted check that cannot open them says "not checked here" and never "passed".
 5. **A nomination fails if a dependency is missing, revoked or has another hash.** A build that uses DEV content says so on the page and in its record.
 6. **Later release rules do not hold back DEV.** Missing evidence limits what may be claimed, not what may be tried.

@@ -10,12 +10,13 @@ import { driftIce } from './view/drift.ts';
 import { landscape } from './view/landscape.ts';
 import { openLand } from 'virtual:development-content';
 import { FILES } from './view/models.ts';
+import { newHeard, says, type Heard } from './view/voice.ts';
 import './style.css';
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 const ENDS: Record<Outcome, string> = { rescued: 'Everyone is safe', 'cub-lost': 'A cub froze', 'bear-lost': 'A bear was lost', 'too-late': 'The storm closed the way', 'nobody-left': 'The mission was given up' };
 const DOES = { calm: 'Hold E to calm the cub', boost: 'Hold E to help the cub over the water', save: 'Hold E to pull the bear up', listen: 'Stand still and hold E to listen for the cub', hand: 'Hold E to guide the cub yourself' };
-let called: number[] = [], found: boolean[] = [];
+let called: number[] = [], found: boolean[] = [], heard: (Heard | null)[] = [];
 /** What a cub is called: two have names, so that everyone knows which one is meant. */
 const nameOf = (w: World, k: number, short = false) => (w.cubs.length > 1 ? ['Nanu', 'Tika'][k]! : short ? 'Cub' : 'The cub');
 /** A cub that nobody has seen keeps its place in the row, so that the others keep theirs. */
@@ -33,12 +34,15 @@ const game: Game<World, Shapes, State, Result> = {
   models: FILES, openLand, furnish(stage, models) { landscape(stage, models, game.sun); stage.scenery.add(driftIce(LOST_CUB, game.sun)); },
   // A low beach with mountains behind it; the pack ice lies on the open sea before it.
   land: { at: [1880, 420], sun: new Vector3(-0.78, 0.42, 0.34), far: 300, middle: new Vector3(0, 3, 100), eyes: [[-45, 3, -20], [0, 3, -20], [45, 3, -20], [0, 3, 150], [0, 3, 320]], keep: (kind, x, z, r) => { const out = Math.max(Math.abs(x) - LOST_CUB.width / 2, z - LOST_CUB.length, -30 - z) - r; return out > (kind === 'iceberg' ? 70 : 45); } },
-  draw({ world: w, tag, mine, sound, big }) {
+  draw({ world: w, tag, mine, watched, sound, big, side }) {
+    // Who stands still to listen hears less of the wind.
+    sound.open = w.work.some((o) => o.by === mine && o.at === mine) ? 0.25 : 1;
     if (w.tick <= 0 || mine < 0 && !w.bears.length) return;
     const flat = (x: number, z: number) => { const b = w.bears[Math.max(0, mine)]!; return Math.round(Math.hypot(b.x - x, b.z - z)); }, led = w.cubs.some((c) => c && c.mode !== 'lost');
     w.cubs.forEach((cub, k) => {
       const call = w.calls[k], name = nameOf(w, k); if (cub && !found[k] && cub.mode === 'lost') { found[k] = true; big(`There is ${w.cubs.length > 1 ? name : 'the cub'}`, 2.4, true); sound.play('good'); } if (!cub) found[k] = false;
-      if (!cub && call) { if (call.tick !== called[k]) { called[k] = call.tick; sound.play('call', 0.9 - Math.min(0.6, call.r / 60)); } if (w.tick - call.tick < Math.min(8, w.mission.calls - 1) * RATE) tag(`call${k}`, `◌ ${name} calls\n within ${call.r} m, ${flat(call.x, call.z)} m away`, call.x, 2, call.z, 'goal', true); }
+      if (!cub) heard[k] = null; else { const was = heard[k], h = was && was.at <= w.tick + 60 ? was : (heard[k] = newHeard(cub, w.tick)), voice = says(h, cub, w.tick), ear = w.bears[watched]; if (voice && ear) sound.play(voice, Math.max(0, 1 - Math.hypot(ear.x - cub.body.x, ear.z - cub.body.z) / 60), side(cub.body.x, cub.body.z)); }
+      if (!cub && call) { if (call.tick !== called[k]) { called[k] = call.tick; sound.play('call', 0.9 - Math.min(0.6, call.r / 60), side(call.x, call.z)); } if (w.tick - call.tick < Math.min(8, w.mission.calls - 1) * RATE) tag(`call${k}`, `◌ ${name} calls\n within ${call.r} m, ${flat(call.x, call.z)} m away`, call.x, 2, call.z, 'goal', true); }
       if (cub && cub.mode !== 'safe') { const p = cub.body, what = cub.mode === 'lost' ? name : cub.mode === 'blocked' ? `✋ Too wide for ${w.cubs.length > 1 ? name : 'the cub'}` : cub.mode === 'wait' ? `${name} sees no way` : p.mode === 'swim' ? `⚠ ${name} is in the water` : nameOf(w, k, true); tag(`cub${k}`, `${what} · ${flat(p.x, p.z)} m`, p.x, p.y + 1.15, p.z, cub.mode === 'blocked' || p.mode === 'swim' ? 'alarm' : 'goal', true); }
     });
     if (led || w.bears[mine]?.on === w.shore) tag('shore', `⌂ Shore${flat(w.bears[Math.max(0, mine)]!.x, -5) > 12 && w.bears[Math.max(0, mine)]!.z > 8 ? ` · ${Math.round(w.bears[Math.max(0, mine)]!.z)} m` : ''}`, w.bears[Math.max(0, mine)]!.x * 0.5, 3.2, -9, 'goal', true);
