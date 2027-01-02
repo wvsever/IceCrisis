@@ -43,6 +43,8 @@ on:
       - 'arctic-factory/docs/afr-16-road-parking.md'
       - 'arctic-factory/producer/af_producer/structures/harbour.py'
       - 'arctic-factory/producer/af_producer/structures/props.py'
+      - 'arctic-factory/producer/af_producer/structures/components/quayside.py'
+      - 'arctic-factory/producer/af_producer/structures/generators/quay.py'
       - 'arctic-factory/runtime/src/lighting.js'
       - 'arctic-factory/runtime/src/shadows.js'
       - 'arctic-factory/runtime/src/shadow-detail.js'
@@ -130,7 +132,7 @@ jobs:
           [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
           road='^arctic-factory/(docs/afr-16-road-parking\.md|scenes/AF-LANDSCAPE-007\.layout\.json|producer/af_producer/structures/roads\.py)$'
-          harbour='^arctic-factory/(scenes/AF-LANDSCAPE-002\.layout\.json|producer/af_producer/structures/(harbour|props)\.py)$'
+          harbour='^arctic-factory/(scenes/AF-LANDSCAPE-002\.layout\.json|producer/af_producer/structures/(harbour|props|components/quayside|generators/quay)\.py)$'
           estate='^arctic-factory/(docs/afr-19-industrial-review\.md|scenes/AF-LANDSCAPE-009\.layout\.json)$'
           office='^arctic-factory/(scenes/AF-LANDSCAPE-006\.layout\.json|producer/af_producer/structures/(landmark|landmark_green)\.py|producer/af_producer/structures/(components/|generators/)|definitions/structures/buildings/aguilonius-headquarters\.yaml|runtime/src/(lighting|shadows|shadow-detail)\.js)'
           if grep -Eq "$road" <<< "$changed" && ! grep -Eq "$office|$harbour|$estate" <<< "$changed"; then
