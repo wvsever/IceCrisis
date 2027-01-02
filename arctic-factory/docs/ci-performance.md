@@ -66,3 +66,17 @@ Isolated local CPU benchmark, NumPy 2.3.5, 2048 × 2048 float32 regular coordina
 | Peak process RSS MiB | 465.93 | 223.14 |
 
 All six runs produced the same SHA-256 over concatenated output array bytes: `e5d0bcbcd905e47f2552b9bb9eb7b8a38ee39cf5c52a543bed9488c21dbc8eec`. The standalone reproduction also passed 324 exact-array comparison cases across six shapes, two coordinate dtypes, three lattice sizes, three jitter settings and three memory layouts. Added repository regressions for these cases, read-only inputs and the legacy non-grid/broadcast path. This is a noise-operation microbenchmark, not a complete material or photographic scene benchmark. Full repository testing, actual material hashes and matched original screenshots are not yet verified by this work.
+
+
+### AFR-11 follow-up: bounded gradient noise
+
+Evaluate matching two-dimensional coordinate grids in 64-row blocks, using one shared normalized gradient lattice and one float32 output array. Retain the original interpolation, seed, periodicity, arithmetic order and non-grid/broadcast path. fBm continues using the same octave selection, rotations, accumulation and normalization; only its gradient evaluation is changed.
+
+Isolated local CPU benchmark, NumPy 2.3.5, 2048 × 2048 float32 regular coordinates, lattice 83 × 67, seed 42, salt 19. Gradient results are medians of three fresh processes per variant; fBm (four octaves, gain 0.5) is a single completed before/after pair because the execution limit interrupted further runs.
+
+| Operation | Original seconds | Blocked seconds | Original peak RSS MiB | Blocked peak RSS MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Gradient (median of 3) | 0.62408 | 0.47994 | 381.58 | 149.60 |
+| fBm (1 pair, preliminary) | 1.93054 | 1.60973 | 461.76 | 221.84 |
+
+All six gradient outputs matched SHA-256 `eb1b2859a3d0e2ce5d07337839da5e76d5f97ec5571e1ec7279259bfc942d704`; both fBm outputs matched `796cc03997b9fb5d8a5211a174d4103027aafaf62c68974326c28a4d5614a86a`. A standalone local reproduction passed 648 byte comparisons (324 gradient and 324 fBm) across six shapes, two dtypes, three lattice sizes, three salts and three layouts. Repository regression coverage also includes non-grid, broadcast and read-only input cases. Full repository tests, complete material library hashes, Claude Cloud qualification and matched original screenshots remain outstanding. These synthetic field measurements are not full-scene timing or photographic acceptance evidence.
