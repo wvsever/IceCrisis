@@ -102,6 +102,24 @@ class Contracts(unittest.TestCase):
         with self.assertRaises(ValidationError):
             self.check({**request, "operation": "visual.capture"})
 
+    def test_offshore_landscape_request(self):
+        request = json.loads((ROOT / "examples/landscape-capture.request.json").read_bytes())
+        self.branch = "remote-factory/requests/" + request["sessionId"]
+        self.path = "factory-requests/" + request["requestId"] + ".json"
+        layout = json.loads((ROOT.parents[1] / "arctic-factory/scenes/AF-LANDSCAPE-002.layout.json").read_text())
+        cameras = {c["id"] for c in layout["cameras"]}
+        lights = {p["id"] for p in layout["lighting"]["profiles"]}
+        for camera in ("offshore-platform", "offshore-field"):
+            for light in ("clear-daylight", "neutral-overcast", "golden-hour"):
+                with self.subTest(camera=camera, light=light):
+                    self.assertIn(camera, cameras)
+                    self.assertIn(light, lights)
+                    request["parameters"].update(scene="AF-LANDSCAPE-002", camera=camera, lighting=light)
+                    self.check(request)
+        for change in ({"camera": "offshore-free"}, {"backend": "webgl"}, {"stage": "PRD"}):
+            with self.subTest(change=change), self.assertRaises(ValidationError):
+                self.check({**request, "parameters": {**request["parameters"], **change}})
+
     def test_receipt_requires_verified_success(self):
         _, digest = self.check(self.req)
         receipt = {

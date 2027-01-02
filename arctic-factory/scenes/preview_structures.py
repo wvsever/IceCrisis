@@ -8,7 +8,8 @@ With --together, --part may also be the ID of an asset, for all of its parts, an
 parts side by side, in the order in which they were asked for.
 
 Builds only the named parts, composes AF-LANDSCAPE-003 from the uncommitted worktree and captures it. Land parts stand
-on the level yard, water parts float beside it. DIR/captures holds one PNG per part and view. Textures are cached in
+on the level yard, water parts float beside it. DIR/captures holds one PNG per part and view. With --package-only, retain DIR/package for offline rendering instead.
+Textures are cached in
 --cache by the hash of the code that makes them. A development tool: its revisions are incomplete assets.
 """
 
@@ -123,6 +124,7 @@ def main() -> int:
     parser.add_argument("--size", default="960x540")
     parser.add_argument("--focal-length-mm", type=float, help="full-frame equivalent, 24 mm vertical gate")
     parser.add_argument("--reuse-scene", action="store_true", help="reuse the renderer across captures")
+    parser.add_argument("--package-only", action="store_true", help="retain the isolated review package without starting Chromium")
     parser.add_argument("--profile", choices=("fixture", "full"), default="full")
     parser.add_argument("--lod", type=int, choices=(0, 1, 2), help="force one level of detail")
     parser.add_argument("--together", type=int, metavar="N", help="show up to N parts in each picture")
@@ -191,6 +193,9 @@ def main() -> int:
                                "--profile", a.profile, "--dirty"], ROOT / "scenes"))
     run(["node", ROOT / "runtime" / "tools" / "package.mjs", "--store", out / "store", "--registry", out / "registry.json", "--scene", SCENE,
          "--revision", composed["revision"], "--out", out / "package"], ROOT / "runtime")
+    if a.package_only:
+        print(f"package: {out / 'package'}")
+        return 0
     width, height = a.size.split("x")
     print(run(["xvfb-run", "-a", "-s", f"-screen 0 {width}x{height}x24", "node", "tools/preview.mjs", "--package", out / "package", "--out", out / "captures",
                "--profiles", a.light, "--size", a.size, *(["--reuse-scene"] if a.reuse_scene else [])], ROOT / "runtime"), end="")
