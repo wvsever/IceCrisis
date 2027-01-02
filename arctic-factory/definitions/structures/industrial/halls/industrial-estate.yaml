@@ -23,10 +23,10 @@ variants:
     parameters.roof.type: {choices: [gable, single, flat], weights: [4, 2, 1]}
     parameters.roof.pitch: {min: 5, max: 18, step: 1}
     parameters.ribs: {choices: [posts, none]}
-    materials.cladding: {choices: [sheet-red, sheet-blue, sheet-green, sheet-sand, sheet-light, sheet-grey, sheet-ochre]}
-    materials.gable: {choices: [sheet-light, sheet-grey, sheet-slate]}
-    materials.roof: {choices: [sheet-slate, sheet-grey, sheet-green]}
-    materials.doors: {choices: [sheet-light, sheet-slate, sheet-red, sheet-blue]}
+    materials.cladding: {choices: [sheet-red, industrial-sheet-blue, sheet-green, sheet-sand, sheet-light, industrial-sheet-grey, sheet-ochre]}
+    materials.gable: {choices: [sheet-light, industrial-sheet-grey, sheet-slate]}
+    materials.roof: {choices: [sheet-slate, industrial-sheet-grey, sheet-green]}
+    materials.doors: {choices: [sheet-light, sheet-slate, sheet-red, industrial-sheet-blue]}
     components.gate.height: {min: 3.4, max: 4.6, step: 0.2}
     components.gate.open: {choices: [0, 0, 0.4, 1]}
     components.gate-2.present: {choices: [true, false]}

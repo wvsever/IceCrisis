@@ -32,10 +32,10 @@ finishes:
   oxide-primer: {surface: painted-steel, tint: [0.56, 0.185, 0.11], wear: 0.25}
   galvanised: {surface: metal, tint: [0.62, 0.64, 0.64], wear: 0.3}
   sheet-light: {surface: corrugated, tint: [0.66, 0.67, 0.65], wear: 0.16}
-  sheet-grey: {surface: corrugated, tint: [0.44, 0.47, 0.48], wear: 0.16}
+  industrial-sheet-grey: {surface: corrugated, tint: [0.44, 0.47, 0.48], wear: 0.16}
   sheet-slate: {surface: corrugated, tint: [0.25, 0.30, 0.34], wear: 0.16}
   sheet-red: {surface: corrugated, tint: [0.46, 0.12, 0.08], wear: 0.2}
-  sheet-blue: {surface: corrugated, tint: [0.15, 0.27, 0.38], wear: 0.18}
+  industrial-sheet-blue: {surface: corrugated, tint: [0.15, 0.27, 0.38], wear: 0.18}
   sheet-green: {surface: corrugated, tint: [0.20, 0.33, 0.27], wear: 0.18}
   sheet-sand: {surface: corrugated, tint: [0.62, 0.57, 0.46], wear: 0.18}
   sheet-ochre: {surface: corrugated, tint: [0.66, 0.46, 0.18], wear: 0.2}

@@ -11,5 +11,5 @@ parameters:
   eaves: 6.5
   roof: {type: gable, pitch: 9, overhang: 0.25, snow: 0.2}
   bay: 6
-materials: {cladding: sheet-grey, gable: sheet-grey, roof: sheet-slate, doors: sheet-light}
+materials: {cladding: industrial-sheet-grey, gable: industrial-sheet-grey, roof: sheet-slate, doors: sheet-light}
 provenance: {source: original-design}

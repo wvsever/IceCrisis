@@ -3,7 +3,7 @@ id: workshop-hall
 title: Workshop hall
 extends: industrial-hall
 parameters: {length: 30, width: 15, eaves: 6.2}
-materials: {cladding: sheet-blue, gable: sheet-blue, doors: sheet-light}
+materials: {cladding: industrial-sheet-blue, gable: industrial-sheet-blue, doors: sheet-light}
 components:
   - {id: bay-1, type: roller-door, host: front, position: [-10.5, 0, 0], width: 4.2, height: 4.6, windows: true}
   - {id: bay-2, type: roller-door, host: front, position: [-4.5, 0, 0], width: 4.2, height: 4.6, windows: true, open: 0.55}
