@@ -9,6 +9,7 @@ export interface SnowLand {
   /** 1 on bare ice, 0 on snow. */ ice(x: number, z: number): number;
   /** The way the wind blows, one long, and its speed two metres over the ground. Drifts and flying snow follow it. */ readonly wind: { readonly x: number; readonly z: number; readonly speed: number };
   /** How far the frozen sea around the land goes on, in metres. 570 when nothing is said. */ readonly sea?: number;
+  /** Draws the land with fewer points from some hundred metres away: for land so large that its pieces alone hold up the picture. */ readonly thinned?: boolean;
   /** Metres between two points of the tracks far away. Larger land needs more, or the picture gets too large for the graphics card. */ readonly farPoint?: number;
   /** The height of something flat and hard, such as paving, where a place lies within the snow banks. Snow that thins out on it then breaks up into patches and crumbs and lets it show between them. */ readonly paved?: number;
   /** How uneven the snow lies near by, in metres. Where it ends thinly on something flat, its edge then frays instead of following the points of the mesh. 0 when nothing is said. */ readonly frayed?: number;

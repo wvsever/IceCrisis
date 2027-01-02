@@ -1,5 +1,5 @@
 /** The stage as it is seen: light, sky, snow, the fjord around it, and what the car does to the snow. */
-import { DirectionalLight, Group, HemisphereLight, MathUtils, Mesh, PointLight, Scene, SphereGeometry, Vector3, type PerspectiveCamera } from 'three';
+import { DirectionalLight, Group, HemisphereLight, MathUtils, type InstancedMesh, Mesh, PointLight, Scene, SphereGeometry, Vector3, type PerspectiveCamera } from 'three';
 import { length, mix, positionWorld, smoothstep, uniform } from 'three/tsl';
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import { finished, hazed } from '../../../../arctic-engine/client/finish.ts';
@@ -179,7 +179,7 @@ export class World {
   }
   /** `tall`: points of the picture from top to bottom. */
   update(time: number, seconds: number, camera: PerspectiveCamera, focus: Vector3, tall: number) {
-    this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.fall?.update(time, seconds, camera.position, this.powder); this.afar?.update(time); this.lakes?.update(time); this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position, this.run); this.socks?.update(this.run, time, camera.position); const { wind } = this.stage; this.woods?.update(time, camera.position, wind ? Math.min(1, windAt(wind, focus.x, focus.z, this.stage.road.locate(focus.x, focus.z).s, this.run) / 20) : BREEZE, focus); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
+    this.time = time; this.sky.time.value = time; this.weather(); this.passing?.follow(this.renderer, camera.position, seconds); this.close?.look(camera.position); this.ground.update(time, camera.position, tall); this.fall?.update(time, seconds, camera.position, this.powder); this.afar?.update(time); this.lakes?.update(time); /* A bush half a metre high is no point of the picture any more. */ for (const o of this.low?.children ?? []) { const { center, radius } = (o as InstancedMesh).boundingSphere!; o.visible = center.distanceTo(camera.position) - radius < 700; } this.powder.update(time, seconds, camera.position, tall); this.sea?.update(time, seconds, camera.position, this.run); this.socks?.update(this.run, time, camera.position); const { wind } = this.stage; this.woods?.update(time, camera.position, wind ? Math.min(1, windAt(wind, focus.x, focus.z, this.stage.road.locate(focus.x, focus.z).s, this.run) / 20) : BREEZE, focus); this.dome.position.copy(camera.position); this.shadow.follow(focus, this.light.sun, 130);
   }
   /** How much the lamps are needed. */ get dark() { return Math.max(this.lamps, 0.4 * (this.tunnel?.car.roofed ?? 0)); }
   /** `shown` false: the snow goes on, without a picture. */
