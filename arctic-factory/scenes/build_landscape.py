@@ -44,7 +44,7 @@ NUMPY_CORE = "core/_multiarray_umath.cpython-311-x86_64-linux-gnu.so"
 EXECUTABLE_SHA256 = "60b08089c60cbe81827b135c8fd9e206ba2ee6bf54aa1dbd0d6f56ac2d5914f6"
 NUMPY_CORE_SHA256 = "3daa1556fe15d9257e994a63785d98110e871d6d79bc3e8d82a8f71dcb701dd3"
 ROOM = 7e9                  # bytes of free memory below which the stages run one after the other
-INPUTS = ("producer", "scenes", "contracts", "sources", "runtime/src", "runtime/tools")     # what a finished package depends on
+INPUTS = ("producer", "definitions", "scenes", "contracts", "sources", "runtime/src", "runtime/tools")     # what a finished package depends on
 
 
 class BuildError(Exception):

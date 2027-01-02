@@ -1,4 +1,5 @@
 """Build structure assets: GLB per level of detail and one JSON per asset, in the layout of af_producer.build."""
+import importlib
 import os
 import sys
 import time
@@ -42,11 +43,14 @@ def build(profile="full", seed=SEED, out=None, assets=ASSETS, parts=None, worker
             from .skerries import build_skerries
             info = {**base, "assetId": SKERRIES, **build_skerries(out, SKERRIES, seed, profile)}
         elif asset in made:
+            definitions = importlib.import_module(f"{__package__}.definitions")
             levels = [list(x) for x in zip(*made[asset])]
             table = _tile_table(levels); described = {p.name: p for p in parts_of(asset)}
             feet = {m.name.split("/")[1]: ground_footprint(m) for m in levels[0]}
             for e in table:
                 e.update(title=described[e["part"]].title, kind=described[e["part"]].kind, groundFootprint=feet[e["part"]])
+                if described[e["part"]].design:
+                    e["definition"] = definitions.library().provenance(described[e["part"]].design)
             info = {**base, "assetId": asset, "provenance": PROVENANCE, "files": _emit(out, asset, asset.split("-")[1].lower(), levels),
                     "bounds": _bounds(levels), "parts": table, "surfaces": [n for n, _ in SURFACES],
                     "maskChannels": {"R": "settled snow; on upright faces, metres below the edge that drips on them; for glass, pane width",
