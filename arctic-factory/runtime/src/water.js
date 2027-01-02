@@ -19,6 +19,8 @@ import { shoreFoamCoverage, validateShoreFoamProfile } from './shore-foam.js';
 import { reflectionAxisConfidence } from '../../../arctic-engine/water/reflection-confidence.mjs';
 import { validateReflectionProfile } from './water-reflection.js';
 
+import { getSeaState, seaWhitecapCoverage } from './sea-state.js';
+
 // Red carries metres: where nothing was drawn the sea is deep and open.
 const SEABED_CLEAR = new Color(-200, 0, 0);
 /** Draw over what the target already holds. */
@@ -37,7 +39,8 @@ export function obliqueProjection(projection, plane, { reversedDepth = false, ze
   return out;
 }
 
-export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, extent = 60000, opticalProfile = 'legacy', shoreFoamProfile = 'legacy', reflectionProfile = 'legacy' } = {}) {
+export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, extent = 60000, opticalProfile = 'legacy', shoreFoamProfile = 'legacy', reflectionProfile = 'legacy', seaState = 'legacy' } = {}) {
+  const sea = getSeaState(seaState);
   validateReflectionProfile(reflectionProfile);
   validateShoreFoamProfile(shoreFoamProfile);
   validateWaterOpticalProfile(opticalProfile);
@@ -57,13 +60,13 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   const view = normalize(cameraPosition.sub(positionWorld)).toVar();
   // Several wave scales; mip mapping averages out what a pixel cannot resolve.
   const layer = (metres, sx, sy, weight, blur) => {
-    const t = texture(waves, positionWorld.xz.div(metres).add(vec2(sx, sy).mul(phase)));
+    const t = texture(waves, positionWorld.xz.div(metres).add(vec2(sx, sy).mul(phase.mul(sea.speed))));
     return (blur ? t.bias(blur) : t).rg.mul(2).sub(1).mul(weight);
   };
   // Broad wind lanes contain smaller patches of capillary chop; retain sheltered mirror patches.
   const lanes = texture(noise, positionWorld.xz.div(vec2(1900, 900)).add(0.13)).r;
   const patches = texture(noise, positionWorld.xz.div(vec2(115, 48)).add(vec2(0.37, 0.81))).g;
-  const wind = mix(0.30, 1.35, smoothstep(0.22, 0.78, mix(lanes, patches, 0.45))).toVar();
+  const wind = mix(sea.windMin, sea.windMax, smoothstep(0.22, 0.78, mix(lanes, patches, 0.45))).toVar();
   const slope = layer(0.83, 0.11, 0.07, 0.022).add(layer(2.3, 0.05, 0.09, 0.036)).add(layer(7.3, 0.021, 0.034, 0.055)).add(layer(29, -0.008, 0.017, 0.05)).add(layer(131, 0.003, 0.006, 0.035)).mul(wind).toVar();
   // Mirror images break up on the short waves. Long ones alone would draw them out into marbled curls.
   const ripple = layer(0.83, 0.11, 0.07, 0.072, 0.2).add(layer(2.3, 0.05, 0.09, 0.064, 0.4)).add(layer(7.3, 0.021, 0.034, 0.03, 1)).add(layer(29, -0.008, 0.017, 0.015, 1)).add(layer(131, 0.003, 0.006, 0.012, 0.5)).mul(wind).toVar();
@@ -169,7 +172,7 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
     .max(smoothstep(0.10, 0.42, seam.g).mul(useNear).mul(smoothstep(0.46, 0.66, froth)).mul(smoothstep(0, 0.25, seam.b).mul(0.25).add(0.15))).toVar();
   // Independent DEV candidate: two drifting, cross-oriented noise fields break the
   // shoreline into patches, modulated by shallow depth and local wind. Keep ice rime.
-  const foam = (shoreFoamProfile === 'legacy' ? legacyFoam : (() => {
+  const contactFoam = (shoreFoamProfile === 'legacy' ? legacyFoam : (() => {
     const p = positionWorld.xz;
     const old = texture(noise, p.div(vec2(8, 3)).add(phase.mul(vec2(0.012, 0.007)))).b;
     const young = texture(noise, vec2(p.y, p.x.negate()).div(vec2(2.4, 1.1)).add(phase.mul(vec2(-0.016, 0.013)))).g;
@@ -179,6 +182,9 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
     const iceFoam = legacyFoam.mul(smoothstep(0.03, 0.22, seam.b));
     return rockFoam.max(iceFoam);
   })()).toVar();
+  // Open-water whitecaps are a bounded visual coverage approximation, not breaking geometry.
+  const foam = (sea.whitecapMax === 0 ? contactFoam : contactFoam.max(
+    seaWhitecapCoverage(wind, froth, contact, depth, sea.whitecapMax, smoothstep))).toVar();
   // Under the lip little sky or sun arrives: the last hand's breadth of water before the ice is dark, which seats it.
   const nook = smoothstep(0.04, 0.55, seam.g).mul(smoothstep(0.05, 0.3, seam.b)).mul(useNear).mul(0.6).oneMinus().toVar();
 
@@ -186,7 +192,7 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   // Light entering water spreads sideways before it returns: a cast shadow dims the body only in part.
   material.colorNode = mix(body.mul(0.45), albedo, foam).mul(nook);
   // Local wind also broadens highlights where short slopes are averaged by mip filtering.
-  material.roughnessNode = mix(lost.mul(0.17).add(wind.mul(0.045)).add(0.065), 0.7, foam);
+  material.roughnessNode = mix(lost.mul(0.17).add(wind.mul(0.045)).add(0.065).min(1), 0.7, foam);
   material.normalNode = normalize(cameraViewMatrix.transformDirection(normal));
   material.emissiveNode = reflected.mul(fresnel).mul(foam.oneMinus()).add(albedo.mul(vec3(u.ambient)).div(Math.PI)).mul(nook);
 

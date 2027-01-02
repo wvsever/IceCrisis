@@ -11,6 +11,7 @@ import { NodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
 import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, length, mix, positionWorld, texture, uniform, varying, vec2, vec4 } from 'three/tsl';
 import { smooth as soft } from '../core/rolling.ts';
 import { aside } from '../gpu/three-internals.ts';
+import { PartsInOne } from '../gpu/parts-in-one.ts';
 import type { Releasable } from '../contracts/memory.ts';
 import { reflectionProjection, type Reflections } from './reflections.ts';
 
@@ -118,6 +119,8 @@ export class CoarseMirror implements Releasable {
   /** Things that may disappear, with their shapes. Those that `sail` have their shape in their own room and take it along. */
   private readonly loose: { from: Object3D; shape: Mesh; sails: boolean }[] = [];
   private readonly lights: Object3D[] = [];
+  /** All that stays, in parts, until the first picture; then in one call where the renderer can do that. */
+  private readonly parts: Mesh[] = []; private joined: PartsInOne | null = null;
   /** What the last picture cost. */
   readonly cost = { draws: 0, triangles: 0 };
   private readonly picture: CoarsePicture;
@@ -205,7 +208,7 @@ export class CoarseMirror implements Releasable {
       const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(at, 3)); g.setAttribute('look', new BufferAttribute(look, 4, true)); g.setIndex(new BufferAttribute(own.size < 65536 ? Uint16Array.from(index) : index, 1)); g.computeBoundingSphere();
       const mesh = new Mesh(g, picture.paint); mesh.matrixAutoUpdate = false; this.scene.add(mesh); return mesh;
     };
-    for (const list of parts.values()) if (list.length) shape(list);
+    for (const list of parts.values()) if (list.length) this.parts.push(shape(list));
     for (const { from, list, sails } of alone) if (list.length) { const o = shape(list); if (sails) { o.material = picture.sailing; o.frustumCulled = false; } this.loose.push({ from, shape: o, sails }); }
     this.scene.matrixWorldAutoUpdate = false;
   }
@@ -221,14 +224,18 @@ export class CoarseMirror implements Releasable {
   /** Something that only gives light, already upside down: with alpha 0 it lies over the sky and hides nothing. */
   glows(o: Object3D) { this.scene.add(o); this.lights.push(o); }
 
+  private join(renderer: WebGPURenderer) {
+    const all = this.parts.splice(0); this.joined = PartsInOne.of(renderer, all.map((o) => o.geometry), this.picture.paint); if (!this.joined) return;
+    for (const o of all) { this.scene.remove(o); o.geometry.dispose(); } this.scene.add(this.joined.mesh);
+  }
   /** Draws the picture for this camera. */
   render(renderer: WebGPURenderer, camera: Camera) {
     const { info } = renderer, { drawCalls, triangles } = info.render;
-    this.follow();
+    this.follow(); if (this.parts.length) this.join(renderer); this.joined?.choose(camera);
     for (const o of this.lights) o.updateMatrixWorld();
     this.picture.draw(renderer, this.scene, camera);
     this.cost.draws = info.render.drawCalls - drawCalls; this.cost.triangles = info.render.triangles - triangles;
   }
   /** The shapes only. The picture belongs to whoever made it, and lights to whoever gave them. */
-  dispose() { for (const o of this.lights) this.scene.remove(o); for (const o of this.scene.children) (o as Mesh).geometry.dispose(); this.scene.clear(); this.loose.length = this.lights.length = 0; }
+  dispose() { for (const o of this.lights) this.scene.remove(o); for (const o of this.scene.children) (o as Mesh).geometry.dispose(); this.scene.clear(); this.loose.length = this.lights.length = this.parts.length = 0; this.joined = null; }
 }

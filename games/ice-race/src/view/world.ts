@@ -14,6 +14,7 @@ import { roomAt } from './calving.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { DAY, useLight, type Light } from '../../../../arctic-engine/sky/light.ts';
 import { FINE, SHADE } from '../../../../arctic-engine/contracts/layers.ts';
+import { crowds, type Crowd } from '../../../../arctic-engine/land/crowd.ts';
 import { InView } from '../../../../arctic-engine/land/in-view.ts';
 import { chunk, pancake, plate, remnant, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
 import { broken, floating } from './broken-ice.ts';
@@ -101,6 +102,8 @@ export class World {
   private readonly graded: { forms: Mesh[]; x: number; z: number; size: number }[] = [];
   /** What the course itself put in the scene. The boats and their spray may be there as well before it is complete. */
   private own: Object3D[] = [];
+  /** Broken ice along the shore, and how it is drawn. */
+  private pieces: InstancedMesh[] = []; private readonly crowds: Crowd[] = [];
   /** The bergs out at sea. */
   private out: InView | null = null;
   /** The shadows and the sky light of all that stands still. */
@@ -130,7 +133,7 @@ export class World {
     if (!setting.openSea) { this.tiles = new SeaTiles(this.water.material, this.edges, !!this.live, IS_WIDE ? REACH : undefined); scene.add(this.tiles.root); }
     else { const sea = this.around = new Mesh(disc(), this.water.material); sea.rotation.x = -Math.PI / 2; sea.receiveShadow = true; sea.frustumCulled = false; scene.add(sea); }
     const pack = setting.openSea ? new Mesh() : new Mesh(await this.packIce(), iceMaterial(this.noise, { light: 0xc8dfe6, deep: 0x5597b6, glow: 0.07, bare: true })); if (!setting.openSea) { place(pack.material as Material, 'ground'); pack.receiveShadow = pack.castShadow = true; scene.add(pack); this.slush(); await breathe(); await this.ridges(); }
-    this.growlers(); await breathe();
+    this.growlers(); this.gather(renderer); await breathe();
     this.landscape = await setting.build({ noise: this.noise, height: (x, z) => this.ground(x, z), spray, sound, banner: bannerCloth(), renderer, mountains: (range) => far?.stand() ?? mountains(range), waves: this.water.waves }); scene.add(this.landscape.root); this.landscape.lamps?.light(renderer, scene);
     this.still = new Still(this.course, this.light.sun, pack);
     // The mountains stand around everything, so the map around the player leaves them out.
@@ -240,8 +243,10 @@ export class World {
 
   /** The same shapes many times, each kind in one draw. */
   private spread(shapes: readonly BufferGeometry[], material: Material, places: readonly Matrix4[][], casts = true) {
-    shapes.forEach((g, n) => { const list = places[n]!; if (!list.length) return; const all = new InstancedMesh(g, material, list.length); list.forEach((m, k) => all.setMatrixAt(k, m)); all.castShadow = casts; all.receiveShadow = true; this.scene.add(all); });
+    shapes.forEach((g, n) => { const list = places[n]!; if (!list.length) return; const all = new InstancedMesh(g, material, list.length); list.forEach((m, k) => all.setMatrixAt(k, m)); all.castShadow = casts; all.receiveShadow = true; this.scene.add(all); this.pieces.push(all); });
   }
+  /** Draws what has been spread since the last time in as few calls as this renderer can. */
+  private gather(renderer: WebGPURenderer) { this.crowds.push(...crowds(renderer, this.pieces.splice(0), this.scene)); }
 
   /** Brash along the banks: crumbs, pancakes and some larger plates, driven together by the wind in some places and nearly gone in others. */
   private slush() {
@@ -329,7 +334,7 @@ export class World {
   }
 
   /** Adds what comes from the model files. */
-  furnish(models: Models) {
+  furnish(models: Models, renderer: WebGPURenderer) {
     const { distanceToLine, RAMPS, SHORE } = this.course, { isBuilt, isTaken } = this.setting, before = this.scene.children.length;
     for (const r of RAMPS) {
       const o = models.floe.clone(), stand = new Group(); o.traverse((m) => { if (m instanceof Mesh) m.castShadow = m.receiveShadow = true; }); this.grade(o.getObjectByProperty('isMesh', true) as Mesh, models.floes, r.x, r.z, 5.65);
@@ -346,7 +351,7 @@ export class World {
       large.push([x, z]); put(x, z, s, -0.4);
       for (let k = 0, near = 0; k < 14 && near < 2; k++) { const a = this.random() * 6.3, r = s * 13 + 3 + this.random() * 9, t = 0.16 + this.random() * 0.24, bx = x + Math.cos(a) * r, bz = z + Math.sin(a) * r; if (free(bx, bz, t)) { near++; const h = t * 13, wide = h * (1.1 + this.random() * 0.4); parts[k % 2]!.push(new Matrix4().compose(new Vector3(bx, this.ground(bx, bz) - 0.1, bz), new Quaternion().setFromAxisAngle(UP, this.random() * 6.3), new Vector3(wide, h, wide))); } }
     }
-    this.spread([remnant(19), remnant(31, true)], iceMaterial(this.noise, { snow: 1, light: 0xcfe3ea, deep: 0x4a94b8, glow: 0.07, geology: 'glacier' }), parts);
+    this.spread([remnant(19), remnant(31, true)], iceMaterial(this.noise, { snow: 1, light: 0xcfe3ea, deep: 0x4a94b8, glow: 0.07, geology: 'glacier' }), parts); this.gather(renderer);
     // Those out at sea are never near, and stand in one call.
     const out = distant(models), one = new Matrix4(), turn = new Quaternion();
     for (let n = 0; n < FAR_BERGS; n++) { const a = (n / FAR_BERGS) * 6.283 + this.random() * 0.3, r = 270 + this.random() * 90, s = 1.8 + this.random() * 1.8; out.setMatrixAt(n, one.compose(new Vector3(Math.cos(a) * r, -2, Math.sin(a) * r), turn.setFromAxisAngle(UP, this.random() * 6.3), new Vector3(s, s, s))); }
@@ -365,7 +370,7 @@ export class World {
   churn(n: number, x: number, z: number, wide: number, power: number) { this.foam?.churn(n, x, z, wide, power); }
 
   /** Draws the picture. `over`: what is laid over the scene. */
-  draw(renderer: WebGPURenderer, camera: PerspectiveCamera, over: readonly Object3D[] = []) { useLight(this.light); /* The map of what stands still needs all of them. */ this.out?.choose(this.still.due ? null : camera); if (this.live) runLive(renderer, this.edges); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else reflections.wipe(renderer); drawScene(renderer, this.scene, camera, this.landscape.veil, { over }); }
+  draw(renderer: WebGPURenderer, camera: PerspectiveCamera, over: readonly Object3D[] = []) { useLight(this.light); /* The map of what stands still needs all of them. */ this.out?.choose(this.still.due ? null : camera); for (const c of this.crowds) c.choose(camera); this.tiles?.look(camera); if (this.live) runLive(renderer, this.edges); this.sky.veil?.update(renderer, this.sky.time.value); this.landscape.lamps?.fit(renderer); this.foam?.step(renderer, SEA_TIME.value); if (this.mirror && MIRROR.on) this.mirror.render(renderer, camera); else reflections.wipe(renderer); drawScene(renderer, this.scene, camera, this.landscape.veil, { over }); }
 
   update(time: number, eye: Vector3, focus: Vector3, height: number, falls: readonly Fall[], collapses: readonly number[], seconds: number, traffic: Traffic = QUIET) {
     const waves = falls.filter((f) => f.t > 0 && !f.sea && !f.wake), open = falls.find((f) => f.sea); if (open) SEA_TIME.value = open.t; setWake(falls.find((f) => f.wake)?.wake); this.around?.position.set(eye.x, 0, eye.z); FALLS.forEach((v, n) => { const f = waves[n]; if (f) v.set(f.spot.x, f.spot.z, f.t, f.spot.power); else v.set(0, 0, -1, 0); });

@@ -5,7 +5,7 @@ import type { WebGPURenderer } from 'three/webgpu';
 const made = vi.hoisted(() => ({ all: [] as { options: Record<string, unknown>; disposed: number }[], init: null as (() => Promise<void>) | null }));
 vi.mock('three/webgpu', () => ({ ShadowNode: class { getShadowFilterFn() {} }, WebGPURenderer: class {
   backend: object; shadowMap = {}; _bindings = { _update() {} }; options: Record<string, unknown>; disposed = 0;
-  constructor(options: Record<string, unknown>) { this.options = options; this.backend = options.forceWebGL ? { isWebGLBackend: true } : { isWebGPUBackend: true }; made.all.push(this); }
+  constructor(options: Record<string, unknown>) { this.options = options; this.backend = options.forceWebGL ? { isWebGLBackend: true } : { isWebGPUBackend: true, _draw() {} }; made.all.push(this); }
   async init() { await made.init?.(); } getContext() {} setOpaqueSort() {} _renderObjectDirect() {} onDeviceLost() {} onError() {} async dispose() { this.disposed++; }
 } }));
 const { describe: summary, openGraphics } = await import('../../gpu/renderer.ts');

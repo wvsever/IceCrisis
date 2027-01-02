@@ -345,7 +345,7 @@ async function make(to: Course) {
     const props = new Group(), fish = over?.fish(m) ?? new Shoal(to, m, spray); props.add(fish.root); if (!over) props.add(m.floe, m.berg, distant(m), fleet.sample());
     for (const mine of [true, false]) { const v: Racer = over?.racer(m, 'Ice Race', 0, mine) ?? new BoatView(m, foam, 'Ice Race', 0, mine); props.add(v.root); if (v.wake) props.add(v.wake.mesh); }
     warm(g.renderer); await prepare(g.renderer, props, camera, w.scene);
-    w.furnish(m); w.scene.add(fish.root); s.shoal = fish; models = m;
+    w.furnish(m, g.renderer); w.scene.add(fish.root); s.shoal = fish; models = m;
   });
   await Promise.all([landscape, furniture]);
 }
