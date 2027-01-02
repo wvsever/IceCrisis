@@ -115,3 +115,25 @@ Cut the existing door opening from the plinth at LOD0/1, add a 140 mm estimated 
 Merged #1296: [run 53218903470](https://github.com/wvsever/IceCrisis/actions/runs/53218903470), artifact 18434495049, head `bd403d4c9f19be916db62ea09bd35722a6ef49dc`, scene revision `r-86a0a5c72d5290b32642f7c750aae3ab`, archive SHA-256 `277b024273efee39ab64f2d2339e76e74b823284e35d2967ed6f2bda04fe464d`. All eleven original PNG and receipt SHA-256 digests and 1920x1080 dimensions independently verified; all three workflows passed. Original garage PNG SHA-256 `dbf28176f4dd18bc5d7adc58c37d64216eb859b3ec775baaf9961b8257661090`; actual backend WebGPU, SwiftShader. Original garage close-up confirms the door is recessed, but a horizontal floating snow strip and a large irregular snow sheet still cross the door. The earlier wall-snow test did not cover separate parking-apron and drift-skirt geometry.
 
 Source inspection identifies two additional likely contributors: the coarse parking-apron grid samples a narrow curved excavation (up to 9 m spacing), and drift skirts can project horizontally beyond the mask of the snow surface. Refine only the apron grid axes around the pit, use conservative subcell exclusion, extend the visual snow keep-out behind the recessed door, and include skirt displacement and sampling tolerance in the office drift exclusion. The existing `dug`, driveway dimensions, canopy, retaining walls, ground levels, material choices, paving and collision contract are preserved. No new photographic dimensional claims. Regression tests inspect generated apron and drift triangle samples at all three LODs. This is a source-based candidate; local generator execution and matched original captures are pending. Coordinate with AFR-05 (parking snow-film work in #1317) and AFR-02 (#1318) without replacing their changes.
+
+## Migration to a definition
+
+Since 2 January 2027 the office is drawn by `structures/offices.py` from [aguilonius-headquarters.yaml](../definitions/structures/buildings/aguilonius-headquarters.yaml). The constants that this review mentions by name are gone from `landmark.py`; the definition is the only place for them. It changes no geometry: the GLB of every part of AF-LANDMARK-001 is byte for byte the same as at `3b698a05`, at all three levels of detail and with the full occlusion bake.
+
+| Correction | Where it stands now |
+| --- | --- |
+| Dark office brick, smooth plinth, neutral blinds and glazing | `materials`: `brick`, `plaster`, `blind-*`, `glass-*`, `band-glass` |
+| Solar modules that stay visible, 17 by 3 on each slope | `parameters.roof` |
+| Staggered rectangular cladding, wider joints far away | component `gable-cladding` |
+| Two full circles with one level bar, recessed, no sill | components `round-1`, `round-2` |
+| Broad light mullions in front of upright blinds | components `band-1`, `band-2`, material `band-frame` |
+| One opening in the long black wall, with a blue-grey shutter | component `entrance-shutter`, the only one on `entrance-front` |
+| Glazed entrance on the perpendicular return | component `entrance-glass` on `entrance-return` |
+| Dark flashing and the bent street-side downpipe | material `flashing`, component `street-downpipe` |
+| Garage door in a recess, no wall snow across it | component `garage-door`; the snow rule is in `components/facades.py` |
+| Drive and apron free of snow sheets and skirts | `parameters.garage`; `SunkenDrive.snow_distance`, which the car park uses too |
+| Low cellar windows above the drifts | follows from the windows below `plinthTop`: `Plan.drift_limit` |
+| Swept paving at the entrance | `parameters.paving` |
+| Dark terrace edge, bright rails | materials `terrace-edge`, `steel` |
+
+To try another choice, change the definition and capture the office views; to change how something is built, change the component. Dimensions are still estimates and the definition says so.

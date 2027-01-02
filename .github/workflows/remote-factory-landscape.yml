@@ -31,6 +31,9 @@ on:
       - '.github/workflows/remote-factory-landscape.yml'
       - 'arctic-factory/producer/af_producer/structures/landmark.py'
       - 'arctic-factory/producer/af_producer/structures/landmark_green.py'
+      - 'arctic-factory/producer/af_producer/structures/offices.py'
+      - 'arctic-factory/producer/af_producer/structures/components/**'
+      - 'arctic-factory/definitions/structures/buildings/aguilonius-headquarters.yaml'
       - 'arctic-factory/scenes/AF-LANDSCAPE-006.layout.json'
 permissions:
   contents: read

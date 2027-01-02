@@ -1,3 +1,13 @@
 # Reusable structure components
 
-Reserved for shared architectural and mechanical geometry functions extracted from existing generators when justified: walls, openings, frames, roofs, foundations and fittings. Build on Kit; do not duplicate primitives or change established imports unnecessarily. See [specification](../../../../docs/structure-definitions.md).
+Parts of buildings that draw with the [Kit](../kit.py) in the frame of their host: u to the right, y up, +z outwards. They take dimensions and a `Finish` (surface, colour, wear) as arguments and know no particular building; the caller reads those from a [definition](../../../../definitions/README.md).
+
+| Module | Draws |
+| --- | --- |
+| `openings.py` | aluminium window, window band with upright blinds, round window, sectional door, roller shutter |
+| `facades.py` | clad wall, brick wall over a plastered foot with clinging snow, panel joints, staggered joints of a gable |
+| `roofs.py` | solar roof with snow at its edges, fascia and verge, downpipe |
+| `access.py` | steel stairs, swept paving, sunken drive with canopy |
+| `fittings.py` | cooker, work table and fish crates of a terrace |
+
+Every component has all three levels of detail. Put a new one here when a second structure needs it or when a definition has to choose it; do not copy a Kit primitive.
