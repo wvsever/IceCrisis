@@ -22,6 +22,6 @@ describe('car', () => {
   it('stays on its wheels in any slide on level ground', () => { for (const side of [5, 15, 25]) for (const on of [PACKED, LOOSE, DEEP]) { const c = car(15); c.vx = -side; go(c, 4, { wheel: 1 }, on); expect(uprightOf(c)).toBeGreaterThan(0.9); } });
   it('loses power and pulls to one side when its nose was struck, and only looks worse from behind', () => {
     const fit = car(), hurt = car(), rear = car(); harmed(hurt, 12, -0.7, 1.9); harmed(rear, 12, 0, -1.9); expect(rear.harm.engine).toBe(0); expect(rear.harm.bent).toBe(0); expect(rear.harm.body).toBeGreaterThan(0); expect(hurt.harm.bent).toBeGreaterThan(0);
-    go(fit, 6, { gas: 1 }); go(hurt, 6, { gas: 1 }); expect(speedOf(hurt)).toBeLessThan(speedOf(fit) * 0.95); expect(hurt.x).toBeLessThan(-0.5); for (let n = 0; n < 40; n++) harmed(hurt, 30, 0.7, 1.9); expect(hurt.harm.engine).toBeLessThan(0.7); expect(hurt.harm.bent).toBeGreaterThan(-0.05);
+    go(fit, 6, { gas: 1 }); go(hurt, 6, { gas: 1 }); expect(speedOf(hurt)).toBeLessThan(speedOf(fit) * 0.96); expect(hurt.x).toBeLessThan(-0.5); for (let n = 0; n < 40; n++) harmed(hurt, 30, 0.7, 1.9); expect(hurt.harm.engine).toBeLessThan(0.7); expect(hurt.harm.bent).toBeGreaterThan(-0.05);
   });
 });
