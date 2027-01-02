@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { canonicalJson, descriptorIdentity } from '../src/canonical.js';
 import { encodePng } from '../tools/png.mjs';
+import { fixtureTerrainError } from './fixture-terrain-error.mjs';
 
 const sha = b => createHash('sha256').update(b).digest('hex');
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -170,10 +171,8 @@ export async function writeFixture(out, { cells = 32, textureSize = 32, material
   for (let iz = 0; iz < 4; iz++) for (let ix = 0; ix < 4; ix++) {
     const x0 = -6000 + ix * 3000, z0 = -11000 + iz * 3000, name = `tile_${ix}_${iz}`;
     const levels = [1, 2, 4].map((d, i) => ({ mesh: grid(`${T}/${name}/lod${i}`, 'af-rock', x0, z0, 3000, cells / d, height, terrainMask), error: 0 }));
-    // Deviation from the LOD0 surface, sampled on LOD0 vertices against the coarser bilinear patch.
-    levels.forEach((l, i) => { if (!i) return; const d = 2 ** i, n = cells + 1, y = (a, b) => levels[0].mesh.positions[(b * n + a) * 3 + 1];
-      for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const p = Math.min(Math.floor(a / d) * d, cells - d), q = Math.min(Math.floor(b / d) * d, cells - d), u = (a - p) / d, v = (b - q) / d;
-        l.error = Math.max(l.error, Math.abs(y(a, b) - ((y(p, q) * (1 - u) + y(p + d, q) * u) * (1 - v) + (y(p, q + d) * (1 - u) + y(p + d, q + d) * u) * v))); } });
+    // Conservative vertex-to-triangle vertical error from the actual emitted coarse mesh.
+    levels.forEach((l, i) => { if (i) l.error = fixtureTerrainError(levels[0].mesh.positions, cells, l.mesh.positions, cells / (2 ** i)); });
     tileMeshes.push(...levels.map(l => l.mesh)); tiles.push(part(T, name, levels, 'terrain.glb'));
   }
   // Glacier: a front near z = -7000 whose face is stepped by crevasses.
