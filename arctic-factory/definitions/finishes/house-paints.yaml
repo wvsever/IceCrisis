@@ -1,0 +1,44 @@
+# Oil and tar paints as they look after some winters, roofs and foundations. A house takes its overall wear from the finish of its facade.
+schemaVersion: 1
+kind: finishes
+id: house-paints
+title: Paints, roofs and foundations of wooden houses
+finishes:
+  falu-red: {surface: painted-boards, tint: [0.47, 0.1, 0.075], wear: 0.25}
+  oxide-red: {surface: painted-boards, tint: [0.5, 0.115, 0.085], wear: 0.25}
+  barn-red: {surface: painted-boards, tint: [0.42, 0.085, 0.07], wear: 0.25}
+  ochre: {surface: painted-boards, tint: [0.67, 0.44, 0.17], wear: 0.25}
+  signal-yellow: {surface: painted-boards, tint: [0.8, 0.62, 0.2], wear: 0.25}
+  straw: {surface: painted-boards, tint: [0.76, 0.66, 0.4], wear: 0.25}
+  fjord-blue: {surface: painted-boards, tint: [0.16, 0.31, 0.46], wear: 0.25}
+  pale-blue: {surface: painted-boards, tint: [0.4, 0.52, 0.6], wear: 0.25}
+  ink-blue: {surface: painted-boards, tint: [0.1, 0.18, 0.29], wear: 0.25}
+  moss-green: {surface: painted-boards, tint: [0.17, 0.34, 0.235], wear: 0.25}
+  sage: {surface: painted-boards, tint: [0.42, 0.49, 0.38], wear: 0.25}
+  sea-green: {surface: painted-boards, tint: [0.16, 0.4, 0.38], wear: 0.25}
+  house-white: {surface: painted-boards, tint: [0.83, 0.825, 0.785], wear: 0.25}
+  aged-white: {surface: painted-boards, tint: [0.84, 0.835, 0.79], wear: 0.25}
+  chalk: {surface: painted-boards, tint: [0.87, 0.865, 0.83], wear: 0.25}
+  cream: {surface: painted-boards, tint: [0.8, 0.76, 0.65], wear: 0.25}
+  stone-grey: {surface: painted-boards, tint: [0.5, 0.51, 0.5], wear: 0.25}
+  slate-grey: {surface: painted-boards, tint: [0.27, 0.3, 0.32], wear: 0.25}
+  tar-brown: {surface: painted-boards, tint: [0.27, 0.19, 0.14], wear: 0.25}
+  burnt-orange: {surface: painted-boards, tint: [0.66, 0.29, 0.12], wear: 0.25}
+  plum: {surface: painted-boards, tint: [0.33, 0.13, 0.16], wear: 0.25}
+  bare-wood: {surface: timber, tint: [0.74, 0.66, 0.56], wear: 0.25}
+  grey-wood: {surface: timber, tint: [0.66, 0.64, 0.6], wear: 0.25}
+  tarred: {surface: timber, tint: [0.36, 0.28, 0.22], wear: 0.25}
+  black-felt: {surface: roofing, tint: [0.19, 0.2, 0.22], wear: 0.3}
+  grey-felt: {surface: roofing, tint: [0.44, 0.445, 0.45], wear: 0.3}
+  roof-slate: {surface: roofing, tint: [0.44, 0.45, 0.47], wear: 0.3}
+  rust-red-sheet: {surface: corrugated, tint: [0.27, 0.15, 0.13], wear: 0.3}
+  dark-sheet: {surface: corrugated, tint: [0.24, 0.25, 0.26], wear: 0.3}
+  green-sheet: {surface: corrugated, tint: [0.15, 0.24, 0.2], wear: 0.3}
+  house-concrete: {surface: concrete, tint: [0.6, 0.59, 0.57], wear: 0.35}
+  light-rubble: {surface: masonry, tint: [0.6, 0.58, 0.55], wear: 0.35}
+  dark-rubble: {surface: masonry, tint: [0.56, 0.55, 0.54], wear: 0.35}
+  pine-door: {surface: painted-boards, tint: [0.3, 0.2, 0.13], wear: 0.25}
+  green-door: {surface: painted-boards, tint: [0.12, 0.22, 0.17], wear: 0.25}
+  blue-door: {surface: painted-boards, tint: [0.16, 0.27, 0.33], wear: 0.25}
+  grey-door: {surface: painted-boards, tint: [0.72, 0.72, 0.68], wear: 0.25}
+  red-door: {surface: painted-boards, tint: [0.56, 0.15, 0.1], wear: 0.25}
