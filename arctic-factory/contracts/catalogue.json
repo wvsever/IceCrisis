@@ -267,6 +267,55 @@
       "target": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads",
       "dependency": "Original design, structure surfaces, measured line of one bridge",
       "status": "producer"
+    },
+    {
+      "id": "AF-HOUSE-002",
+      "category": "AF-10",
+      "target": "Norwegian and Greenlandic houses generated from YAML definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "producer"
+    },
+    {
+      "id": "AF-STATION-002",
+      "category": "AF-10",
+      "target": "Research stations generated from YAML definitions: modules, raised halls, linked stations, outposts",
+      "dependency": "Original design, structure surfaces",
+      "status": "producer"
+    },
+    {
+      "id": "AF-HARBOUR-001",
+      "category": "AF-10",
+      "target": "Quays and bridges made from structure definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "producer"
+    },
+    {
+      "id": "AF-OFFICE-001",
+      "category": "AF-10",
+      "target": "Office buildings made from structure definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "producer"
+    },
+    {
+      "id": "AF-INDUSTRY-001",
+      "category": "AF-10",
+      "target": "Halls, silos, tank farms and process plant made from structure definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "planned"
+    },
+    {
+      "id": "AF-SHIP-002",
+      "category": "AF-10",
+      "target": "Ships and boats made from structure definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "producer"
+    },
+    {
+      "id": "AF-NATURE-001",
+      "category": "AF-10",
+      "target": "Arrangements of rock, ice, snow and plants made from structure definitions",
+      "dependency": "Original design, structure surfaces",
+      "status": "producer"
     }
   ]
 }

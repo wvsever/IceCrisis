@@ -1,0 +1,12 @@
+# A cairn at the side of the path with the stones lying round it from which it was built.
+schemaVersion: 1
+id: waymark
+title: Cairn among its stones
+generator: rock-arrangement
+part: {asset: AF-NATURE-001}
+components:
+  - {id: cairn, type: cairn, height: 1.5}
+  - {id: slab, type: boulder, size: 1, shape: slab, stock: true}
+  - {id: stone, type: boulder, size: 1, stock: true}
+  - {id: stones, type: scatter, stock: [slab, stone], count: 14, area: [3.2, 2.6], size: [0.2, 0.6], small: 1.5, gap: 1, hollow: 0.35, lean: 12}
+provenance: {source: original-design}

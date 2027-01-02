@@ -29,6 +29,6 @@ Use root WebGPU-first policy and [Arctic Leap rendering strategy](../../games/ar
 
 Meters, glTF right-handed Y-up runtime coordinates; document Blender Z-up to glTF conversion and geographic CRS/datum/geoid, tile origin and vertical offset. Store geographic coordinates in provenance, use a local origin for runtime precision. Tile borders, normal continuity and shared anchors are validated; no implicit per-game rescaling. Scene transforms and dependency ordering are deterministic.
 
-## Declarative structures (implementation direction)
+## Declarative structures
 
-[Structure definitions](structure-definitions.md) supply validated per-design parameters and deterministic variants to existing Python Kit/Part/family producers. Shared components own geometry algorithms; YAML owns design data. Reuse the existing catalogue, materials, cache, exports and scene composer; no additional runtime parser or parallel factory. See the [implementation programme](structure-definitions-programme.md).
+[Structure definitions](structure-definitions.md) supply validated designs and deterministic variants to the Python Kit/Part/family producers. Shared components own geometry algorithms; YAML owns design data. Reuse the existing catalogue, materials, cache, exports and scene composer; no additional runtime parser or parallel factory. See the [implementation programme](structure-definitions-programme.md).

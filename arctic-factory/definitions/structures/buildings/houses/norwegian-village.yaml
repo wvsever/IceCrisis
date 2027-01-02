@@ -1,0 +1,11 @@
+schemaVersion: 1
+kind: collection
+id: norwegian-village
+title: Houses of a Norwegian coastal village
+members:
+  - {definition: norwegian-house}
+  - {definition: norwegian-house-cross-gable}
+  - {definition: norwegian-house-veranda}
+  - {definition: norwegian-house-red}
+  - {definition: norwegian-village-houses}
+  - {definition: norwegian-rorbuer}
