@@ -508,7 +508,7 @@ def sea(n):
 # Light and air
 
 def air_group():
-    """Haze between a surface and whatever sees it, by the length of the ray. Values are set by set_light()."""
+    """Camera-only distance haze, not a participating medium. Values are set by set_light()."""
     tree = bpy.data.node_groups.new(AIR, "ShaderNodeTree")
     tree.interface.new_socket("Shader", in_out="INPUT", socket_type="NodeSocketShader")
     tree.interface.new_socket("Shader", in_out="OUTPUT", socket_type="NodeSocketShader")
@@ -533,9 +533,17 @@ def set_air(light, sun):
     n = Nodes(tree)
     source, out = tree.nodes.new("NodeGroupInput"), tree.nodes.new("NodeGroupOutput")
     length = n.new("ShaderNodeLightPath", output="Ray Length")
-    # Air thins out with height: take its density halfway up to the surface.
-    density = n.math("EXPONENT", n.mul(n.height(), -0.5 / light.haze_height))
-    share = n.math("SUBTRACT", 1.0, n.math("EXPONENT", n.mul(n.mul(length, density), -light.haze_per_metre)))
+    # Air thins out with height. Approximate its density halfway up to the
+    # surface, but never extrapolate exponentially below sea level.
+    altitude = n.math("MAXIMUM", n.height(), 0.0)
+    density = n.math("EXPONENT", n.mul(altitude, -0.5 / light.haze_height))
+    distance_share = n.math("SUBTRACT", 1.0, n.math("EXPONENT", n.mul(n.mul(length, density), -light.haze_per_metre)), clamp=True)
+    # This is a camera tint, not a volume. Let all non-camera rays evaluate
+    # the original BSDF, including shadow rays through water and glass.
+    # Otherwise every diffuse/specular bounce can pick up synthetic sky
+    # emission, and the same haze can be counted repeatedly along a path.
+    camera = length.node.outputs["Is Camera Ray"]
+    share = n.mul(camera, distance_share)
     view = n.new("ShaderNodeVectorMath", {0: n.new("ShaderNodeNewGeometry", output="Incoming"), "Scale": -1.0}, operation="SCALE")
     colour = n.mix(facing_sun(n, view, sun), rgba(light.haze), rgba(light.haze_sunward))
     glow = n.new("ShaderNodeEmission", (colour, 1.0))
