@@ -1,0 +1,55 @@
+{
+  "assetId": "polar-bear-young",
+  "dependencies": [],
+  "exporter": "3d-factory/produce.py with Blender 4.5.14",
+  "files": [
+    {
+      "bytes": 732,
+      "commit": "04a9c4099b72694a40b74543ea658aa71a3e3a9f",
+      "path": "3d-factory/development/assets/polar-bear-young/8a52aadc38610dbd732c949d3b148841efeff48d98c6f2aa8e1c879c71d5ef86/master.json",
+      "role": "manifest",
+      "sha256": "cab35151e2359c66b15fbfd3b4ce1e5e5f02800889373ede22d6fc3cd19307a8"
+    },
+    {
+      "bytes": 6127664,
+      "commit": "04a9c4099b72694a40b74543ea658aa71a3e3a9f",
+      "path": "3d-factory/development/assets/polar-bear-young/8a52aadc38610dbd732c949d3b148841efeff48d98c6f2aa8e1c879c71d5ef86/polar-bear-young.glb",
+      "role": "runtime-glb",
+      "sha256": "8a52aadc38610dbd732c949d3b148841efeff48d98c6f2aa8e1c879c71d5ef86"
+    },
+    {
+      "bytes": 651632,
+      "commit": "04a9c4099b72694a40b74543ea658aa71a3e3a9f",
+      "path": "3d-factory/development/assets/polar-bear-young/8a52aadc38610dbd732c949d3b148841efeff48d98c6f2aa8e1c879c71d5ef86/polar-bear-young.levels",
+      "role": "levels",
+      "sha256": "355d2777c01e913f72dc13bed4e450d53d0e11174f6dde7b3d882761304c790c"
+    }
+  ],
+  "kind": "model",
+  "licence": {
+    "attribution": "IceCrisis 3D Factory",
+    "name": "Proprietary - IceCrisis project"
+  },
+  "limitations": [
+    "Proportions and gait judged by eye, not measured on an animal.",
+    "Crouch and catch are the movements of the adult."
+  ],
+  "outside": [
+    {
+      "bytes": 18095144,
+      "manifest": "3d-factory/development/assets/polar-bear-young/8a52aadc38610dbd732c949d3b148841efeff48d98c6f2aa8e1c879c71d5ef86/master.json",
+      "role": "editable-master",
+      "sha256": "2c5d883807f1e545e54347eca8cd3e2e380f80a09bae28576188bacef25a11ac"
+    }
+  ],
+  "provenance": "The bear of 3d-factory/producer/bear.py drawn with the proportions of a cub by reach_young in bear_rig.py. No geometry, textures, recordings or generated pictures of others.",
+  "rig": {
+    "animations": "ten clips of bear_motion.py; all but crouch and catch are the cub's own",
+    "version": "1.0.0"
+  },
+  "schemaVersion": 1,
+  "title": "Polar bear cub of a few months",
+  "revision": "2a93754d4b6b9c3fcece2b3137d3177feaef31076bc872d58af8a59c53c21c28",
+  "stage": "DEV",
+  "stageReceipt": null
+}

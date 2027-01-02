@@ -77,12 +77,15 @@ export function walk(w: Walker, body: Body, key: number, field: Field, tick: num
   for (const wall of keepOff(w, field, tick, body.reach).sort((a, b) => into(b) - into(a))) {
     if (w.since <= 12 || !(into(wall) > 0.35 || jump)) break;
     // Straight in, or at a corner towards the middle, where the ice gets wider.
-    const c = centre(field, wall.floe, tick), l = Math.hypot(c.x - w.x, c.z - w.z) || 1, far = body.reach + 0.75, ways = [[-wall.nx * far, -wall.nz * far], [((c.x - w.x) / l) * (far + 0.9), ((c.z - w.z) / l) * (far + 0.9)]] as const;
+    const c = centre(field, wall.floe, tick), l = Math.hypot(c.x - w.x, c.z - w.z) || 1, far = body.reach + INSIDE, ways = [[-wall.nx * far, -wall.nz * far], [((c.x - w.x) / l) * (far + CORNER), ((c.z - w.z) / l) * (far + CORNER)]] as const;
     const way = ways.find(([x, z]) => depth(wall.floe, w.x + x - c.x, w.z + z - c.z).d > 0.2); if (!way) continue;
     w.on = wall.floe.id; w.cx = way[0] / body.climb; w.cz = way[1] / body.climb; w.vx = w.vz = 0; w.yaw = Math.atan2(way[0], way[1]); enter(w, 'climb');
     break;
   }
 }
+/** How far over the edge a climb ends, and how much further at a corner. */ const INSIDE = 0.75, CORNER = 0.9;
+/** How far the edge was from the bear when it began to climb. */
+export function edgeAhead(w: Pick<Walker, 'cx' | 'cz'>, climbs: number): number { const beyond = Math.hypot(w.cx, w.cz) * climbs - INSIDE; return beyond > CORNER ? beyond - CORNER : beyond; }
 interface Side { floe: Floe; /** The way out, over the edge. */ nx: number; nz: number }
 /** Leads a bear around a hummock instead of through it. */
 function around(w: Walker, field: Field) {
