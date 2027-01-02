@@ -1,0 +1,14 @@
+schemaVersion: 1
+id: afr-office-cutaway
+title: Fictional Arctic office interior cutaway
+generator: interior-cutaway
+part: {asset: AF-OFFICE-001}
+parameters: {width: 4.8, depth: 4.2, height: 2.6, ceiling_depth: 1.5}
+components:
+  - {id: workstation, type: interior-desk, position: [-0.85, 0, 0.35]}
+  - {id: seat, type: interior-chair, position: [-0.85, 0, -0.6], rotation: {yaw: 180}}
+  - {id: storage, type: interior-shelf, position: [1.35, 0, 1.25]}
+  - {id: light, type: interior-ceiling-light, position: [0, 2.6, 1.35]}
+provenance:
+  source: original-design
+  notes: [Fictional inspection cutaway, not a reconstruction of Aguilonius headquarters or any actual research station.]
