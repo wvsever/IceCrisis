@@ -11,7 +11,7 @@ from ..station import BASE, CONC, PALE, STEEL, _shade
 
 @generator("station-module", parameters=dict(
     length=Number(4, 20, 8), width=Number(2.4, 5, 3.2), height=Number(2.5, 4, 2.9), legs=Number(0, 4, 1.6), windows=Whole(0, 6, 3),
-    windowSides=List(Choice("left", "right"), 0, 2, ("left", "right")), lit=Flag(True), roofRail=Flag(True)),
+    windowSides=List(Choice("left", "right"), 0, 2, ("left", "right")), lit=Flag(True), roofRail=Flag(True), stairs=Flag(True)),
     materials=dict(shell=Finish(STEEL, PALETTE["red"], .25), door=Finish(STEEL, PALE, .3)), uses=(*BASE, "adventure"))
 def module(k, parameters, components, materials):
     """Drawn in its own frame: the cabin lies along Z and its door looks to -Z."""
@@ -35,8 +35,10 @@ def module(k, parameters, components, materials):
                         k.icicles((-.52, .435, .16), (.52, .435, .16), .16, f"hood{s}{i}", .08, .5)
         with k.at((0, y0, -L / 2 - .01), yaw=180):
             k.box((0, 1.12, .03), (1.02, 2.05, .08), "moulded", (.16, .17, .18), .3); k.box((0, 1.12, .07), (.88, 1.9, .05), *materials.door); k.panel((-.16, 1.45, .10), (.16, 1.45, .10), (-.16, 1.80, .10), "glass", (.95, .70, .40) if lit else (.07, .10, .13), .75 if lit else 0); k.box((.34, 1.1, .12), (.05, .26, .04), "metal", GALV, .3)
-            k.box((0, 2.42, .30), (1.3, .06, .62), STEEL, _shade(t, .8), .3); k.box((0, -.03, .62), (1.5, .06, 1.2), "metal", GALV, .4)
-            if y0 > .3:
+            k.box((0, 2.42, .30), (1.3, .06, .62), STEEL, _shade(t, .8), .3)
+            if p.stairs:
+                k.box((0, -.03, .62), (1.5, .06, 1.2), "metal", GALV, .4)
+            if y0 > .3 and p.stairs:
                 m = max(1, int(y0 / .24))
                 for i in range(m):
                     k.box((0, y0 - .03 - (i + 1) * y0 / (m + 1), 1.32 + i * .27), (1.1, .04, .26), "metal", GALV, .4)

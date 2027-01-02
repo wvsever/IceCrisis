@@ -8,9 +8,9 @@ part: {asset: AF-STATION-002, name: field_outpost}
 components:
   - {id: deck, type: deck, position: [0, 0, 0], length: 5.0, width: 5.2, height: 1.6, railRight: false, railLeft: false}
   - {id: stairs, type: deck, position: [0, 0, -3.3], length: 1.6, width: 1.8, height: 1.6, steps: true}
-  - {id: mess, type: structure, definition: station-module-long, position: [0, 0, 9.7]}
-  - {id: lab, type: structure, definition: station-module-blue, position: [-6.8, 0, 0], rotation: {yaw: 270}}
-  - {id: cabins, type: structure, definition: station-module-red, position: [6.8, 0, 0], rotation: {yaw: 90}}
+  - {id: mess, type: structure, definition: site-mess, position: [0, 0, 9.7]}
+  - {id: lab, type: structure, definition: site-lab, position: [-6.8, 0, 0], rotation: {yaw: 270}}
+  - {id: cabins, type: structure, definition: site-cabins, position: [6.8, 0, 0], rotation: {yaw: 90}}
   - {id: store, type: structure, definition: station-module-ground, position: [-9.5, 0, 9.0], rotation: {yaw: 90}}
   - {id: power, type: structure, definition: site-generator, position: [5.8, 0, 9.0], rotation: {yaw: 180}}
   - {id: sun, type: structure, definition: site-solar, position: [11.5, 0, 12.5], rotation: {yaw: 15}}
