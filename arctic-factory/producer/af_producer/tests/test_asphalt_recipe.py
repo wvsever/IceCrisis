@@ -41,7 +41,7 @@ class AsphaltRecipeTest(unittest.TestCase):
                 self.assertLess(float(np.mean(seal > .05)), .15)
                 # A repair must touch the same crack network, rather than
                 # drawing an unrelated full-field overlay.
-                self.assertTrue(np.all(seal[hair > .9] <= 1))
+                self.assertTrue(np.any((seal > 0) & (hair > 0)))
                 for value, repeat in zip((hair, seal), _asphalt_crack_masks(Grid(size, 11, 4.0))):
                     np.testing.assert_array_equal(value, repeat)
                 self.assertFalse(np.array_equal(seal, _asphalt_crack_masks(Grid(size, 12, 4.0))[1]))
