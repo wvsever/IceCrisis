@@ -1,0 +1,77 @@
+name: Bear Left Rally DEV site
+# Puts main on the private test site, behind a sign-in: games/bear-left-rally/docs/deployment.md.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'arctic-engine/**'
+      - '!arctic-engine/**/*.md'
+      - '!arctic-engine/tests/**'
+      - 'games/bear-left-rally/**'
+      - '!games/bear-left-rally/**/*.md'
+      - '!games/bear-left-rally/e2e/**'
+      - 'tools/assets/**'
+      - '3d-factory/development/assets/rally-car/**'
+      - '.github/workflows/bear-left-rally-deploy.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+# One at a time, never cut off halfway. Of those that wait, GitHub keeps only the newest.
+concurrency:
+  group: bear-left-rally-dev-site
+  cancel-in-progress: false
+jobs:
+  deploy:
+    name: Build and deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: bear-left-rally-dev
+      url: ${{ steps.deploy.outputs.url }}
+    defaults:
+      run:
+        working-directory: games/bear-left-rally
+    steps:
+      - name: Is the site set up?
+        id: setup
+        working-directory: .
+        env:
+          READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.BLR_DEV_TESTERS != '' }}
+        run: |
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+          if [ "$READY" != true ]; then
+            echo "::warning::Nothing was deployed: the environment bear-left-rally-dev lacks its secrets. See games/bear-left-rally/docs/deployment.md"
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then exit 1; fi
+          fi
+      # The newest main and not the commit that started this run, so that a late or repeated run never puts an older one back.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            games/bear-left-rally/package-lock.json
+            games/bear-left-rally/deploy/package-lock.json
+      - name: Test and build
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          npm ci
+          npm test
+          BUILD_COMMIT="$(git rev-parse HEAD)" npm run build
+      - name: Get Wrangler
+        if: steps.setup.outputs.ready == 'true'
+        run: npm ci --ignore-scripts --prefix deploy
+      - name: Deploy, and check that it is closed
+        id: deploy
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BLR_DEV_TESTERS: ${{ secrets.BLR_DEV_TESTERS }}
+        run: BUILD_COMMIT="$(git rev-parse HEAD)" node deploy/deploy.ts
