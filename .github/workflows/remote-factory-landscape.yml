@@ -38,6 +38,7 @@ on:
       - 'arctic-factory/scenes/AF-LANDSCAPE-002.layout.json'
       - 'arctic-factory/scenes/AF-LANDSCAPE-007.layout.json'
       - 'arctic-factory/scenes/AF-LANDSCAPE-009.layout.json'
+      - 'arctic-factory/definitions/structures/industrial/plants/process-plant.yaml'
       - 'arctic-factory/docs/afr-19-industrial-review.md'
       - 'arctic-factory/producer/af_producer/structures/roads.py'
       - 'arctic-factory/docs/afr-16-road-parking.md'
@@ -139,7 +140,7 @@ jobs:
           elif grep -Eq "$harbour" <<< "$changed" && ! grep -Eq "$office|$road|$estate" <<< "$changed"; then
             echo 'SCENE=AF-LANDSCAPE-002' >> "$GITHUB_ENV"
             echo 'CASE=settlement-overview:clear-daylight,settlement-harbour:clear-daylight,settlement-village:clear-daylight,harbour-quay-deck:clear-daylight,harbour-overhead:clear-daylight' >> "$GITHUB_ENV"
-          elif grep -Eq "$estate" <<< "$changed" && ! grep -Eq "$office|$road|$harbour" <<< "$changed"; then
+          elif grep -Eq "$estate" <<< "$changed" && ! grep -Eq "$office|$road|$harbour" <<< "$(grep -vFx 'arctic-factory/producer/af_producer/structures/components/process.py' <<< "$changed" || true)"; then
             echo 'SCENE=AF-LANDSCAPE-009' >> "$GITHUB_ENV"
             echo 'CASE=estate-overview:clear-daylight,estate-boat:clear-daylight,estate-lane:clear-daylight,estate-plant:clear-daylight,estate-halls:clear-daylight' >> "$GITHUB_ENV"
           fi
