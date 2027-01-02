@@ -8,7 +8,7 @@ const digest = async (data: string | Uint8Array<ArrayBuffer>) => {
   return Array.from(new Uint8Array(hash).subarray(0, 8), (v) => v.toString(16).padStart(2, '0')).join('');
 };
 
-const sources = import.meta.glob<string>(['../src/**/*.ts', '../models.ts', '../../../../arctic-engine/*/**/*.ts', '!**/node_modules/**', '!../../../../arctic-engine/tests/**'], { query: '?raw', import: 'default', eager: true });
+const sources = import.meta.glob<string>(['../src/**/*.ts', '../models.ts', '../../../../arctic-engine/*/**/*.{ts,mjs}', '!**/node_modules/**', '!../../../../arctic-engine/tests/**'], { query: '?raw', import: 'default', eager: true });
 
 /** Modules that arrive together with `entry`: static imports only, without those that are types. */
 function arrivingWith(entry: string) {
@@ -25,7 +25,8 @@ function arrivingWith(entry: string) {
       else {
         const path = file.split('/').slice(0, -1);
         for (const step of from!.split('/')) if (step === '..' && path.at(-1) !== '..') path.pop(); else if (step !== '.') path.push(step);
-        visit(`${path.join('/').replace(/\.ts$/, '')}.ts`);
+        const resolved = path.join('/');
+        visit(resolved.endsWith('.mjs') ? resolved : `${resolved.replace(/\.ts$/, '')}.ts`);
       }
     }
   };
