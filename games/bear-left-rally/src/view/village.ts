@@ -37,6 +37,8 @@ export function boarded() {
   const m = new MeshStandardNodeMaterial({ roughness: 0.88 }), colour = attribute('color', 'vec3') as unknown as Node<'vec3'>, p = positionWorld, n = normalWorldGeometry, along = p.x.mul(n.z).sub(p.z.mul(n.x)).div(0.15), blur = fwidth(along), gap = smoothstep(0.38, 0.5, fract(along).sub(0.5).abs()).mul(smoothstep(0.6, 0.2, blur)).mul(smoothstep(0.3, 0.1, n.y.abs()));
   const worn = texture(clouds(), vec2(p.x.add(p.z), p.y.mul(0.6)).mul(0.11)).z, board = texture(clouds(), vec2(floor(along).mul(0.137), p.y.mul(0.02))).z; m.colorNode = colour.mul(worn.mul(0.35).add(0.82)).mul(mix(float(1), board.mul(0.3).add(0.85), smoothstep(0.6, 0.2, blur))).mul(gap.mul(0.45).oneMinus()); return m;
 }
+/** Painted hulls and wheelhouses, smoother than the walls of a house. */
+export const varnished = () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.42 });
 /** A house as it looks from afar. */
 function plain(f: Faces, glass: Faces, h: House, n: number, foot: number, low = foot) {
   const p = frame(h.x, h.z, h.turn), a = h.w / 2, b = h.d / 2, colour = paint(h, n), roof = some(n, 6) < 0.45 ? SNOW : pick(ROOF, n, 7), { eaves: e, ridge: r } = h, down = h.deck ? 0 : Math.max(2, foot - low + 0.4), over = 0.35, drop = ((r - e) / b) * over;
@@ -75,8 +77,8 @@ export function boat(f: Faces, glass: Faces, x: number, z: number, turn: number,
 
 /** `dark`: how much the windows shine, 0 to 1. */
 export function village({ hills, bed, road }: Stage, dark: number): Group {
-  const root = new Group(), { houses } = hills!.found!, skin = boarded(), panes = new MeshStandardMaterial({ vertexColors: true, color: 0x39444b, roughness: 0.12 }), lamps = new MeshStandardMaterial({ vertexColors: true, color: 0x39444b, roughness: 0.3, emissive: 0xffb45e, emissiveIntensity: 1 }), pieces = new Map<string, [Faces, Faces]>(), plots: Plot[] = [], decks = houses.filter((h) => h.deck); root.name = 'village';
-  const piece = (x: number, z: number) => { const key = `${Math.floor(x / PIECE)},${Math.floor(z / PIECE)}`; let p = pieces.get(key); if (!p) pieces.set(key, p = [new Faces(), new Faces()]); return p; }, floor = (x: number, z: number) => bed.height(x, z);
+  const root = new Group(), { houses } = hills!.found!, skin = boarded(), hulls = varnished(), panes = new MeshStandardMaterial({ vertexColors: true, color: 0x39444b, roughness: 0.12 }), lamps = new MeshStandardMaterial({ vertexColors: true, color: 0x39444b, roughness: 0.3, emissive: 0xffb45e, emissiveIntensity: 1 }), pieces = new Map<string, [Faces, Faces, Faces]>(), plots: Plot[] = [], decks = houses.filter((h) => h.deck); root.name = 'village';
+  const piece = (x: number, z: number) => { const key = `${Math.floor(x / PIECE)},${Math.floor(z / PIECE)}`; let p = pieces.get(key); if (!p) pieces.set(key, p = [new Faces(), new Faces(), new Faces()]); return p; }, floor = (x: number, z: number) => bed.height(x, z);
   /** What a house stands on: its deck, or the ground. */
   const under = (x: number, z: number) => { for (const h of decks) { const c = Math.cos(h.turn), s = Math.sin(h.turn), a = (x - h.x) * c + (z - h.z) * s, b = (z - h.z) * c - (x - h.x) * s; /* So that the snow at the walls lies on the deck and does not run down to the water. */ if (Math.abs(a) < h.w / 2 + 2.6 && Math.abs(b) < h.d / 2 + 2.6) return h.deck - 0.38; } return Math.max(floor(x, z), quayAt(x, z)); };
   houses.forEach((h, n) => {
@@ -89,7 +91,7 @@ export function village({ hills, bed, road }: Stage, dark: number): Group {
   });
   if (plots.length) root.add(settlement(NOISE, plots, under).root);
   // Boats on the water side of a deck, where it is deep enough and no road near.
-  decks.forEach((h, n) => { if (some(n, 30) < 0.25) return; const c = Math.cos(h.turn), s = Math.sin(h.turn); for (const [a, b, along] of [[0, h.d / 2 + 3.6, 0], [0, -h.d / 2 - 3.6, 0], [h.w / 2 + 3.6, 0, 1.57], [-h.w / 2 - 3.6, 0, 1.57]] as const) { const x = h.x + c * a - s * b, z = h.z + s * a + c * b; if ([-5, 0, 5].some((k) => floor(x + Math.cos(h.turn + along) * k, z + Math.sin(h.turn + along) * k) > -1.1) || road.locate(x, z).far < 26 || decks.some((o) => o !== h && Math.hypot(o.x - x, o.z - z) < Math.max(o.w, o.d) / 2 + 5)) continue; const [f, glass] = piece(x, z); boat(f, glass, x, z, h.turn + along + (some(n, 31) < 0.5 ? Math.PI : 0), n); return; } });
-  for (const [f, glass] of pieces.values()) { if (f.some) { const m = new Mesh(f.shape(), skin); m.castShadow = m.receiveShadow = true; root.add(m); } if (glass.some) root.add(new Mesh(glass.shape(), dark > 0.5 ? lamps : panes)); }
+  decks.forEach((h, n) => { if (some(n, 30) < 0.25) return; const c = Math.cos(h.turn), s = Math.sin(h.turn); for (const [a, b, along] of [[0, h.d / 2 + 3.6, 0], [0, -h.d / 2 - 3.6, 0], [h.w / 2 + 3.6, 0, 1.57], [-h.w / 2 - 3.6, 0, 1.57]] as const) { const x = h.x + c * a - s * b, z = h.z + s * a + c * b; if ([-5, 0, 5].some((k) => floor(x + Math.cos(h.turn + along) * k, z + Math.sin(h.turn + along) * k) > -1.1) || road.locate(x, z).far < 26 || decks.some((o) => o !== h && Math.hypot(o.x - x, o.z - z) < Math.max(o.w, o.d) / 2 + 5)) continue; const [, glass, f] = piece(x, z); boat(f, glass, x, z, h.turn + along + (some(n, 31) < 0.5 ? Math.PI : 0), n); return; } });
+  for (const [f, glass, afloat] of pieces.values()) { for (const [part, look] of [[f, skin], [afloat, hulls]] as const) if (part.some) { const m = new Mesh(part.shape(), look); m.castShadow = m.receiveShadow = true; root.add(m); } if (glass.some) root.add(new Mesh(glass.shape(), dark > 0.5 ? lamps : panes)); }
   lamps.emissiveIntensity = 0.9 * dark; return root;
 }

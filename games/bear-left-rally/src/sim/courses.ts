@@ -27,12 +27,13 @@ export interface Hills {
   /** The road goes over a frozen lake, so the ice is pushed up into heaps and there are no rocks. */ readonly lake?: boolean;
   /** Islands along the open sea, which lies to the left, at -x: no mountains there. The sea is open water, as deep as this in metres, and 0 on land. */ readonly ocean?: (x: number, z: number) => number;
   /** That water is a fjord between mountains on all sides, without swell, and not the ocean. */ readonly fjord?: boolean;
+  /** Metres to the line where the land of the stage gives way to the mountains around, below zero beyond it, where that is not its border. */ readonly joint?: (x: number, z: number) => number;
   /** Hardly any wind on that water, so it mirrors the sky and what stands around it. */ readonly still?: boolean;
   /** The real mountains around it, which the land joins at its border; then it does not come down to 0. There is a sea only with `ocean`. */ readonly around?: Grid;
   /** How much the land rises for each metre: no tree stands on a rock face. */ readonly steep?: (x: number, z: number) => number;
   /** A river that falls over the rock: x, z and height, every ten metres. */ readonly river?: readonly (readonly [x: number, z: number, y: number])[];
   /** Where that sea is as deep as anywhere, far from every shore and from the road: how deep, or 0. It saves working out every metre of it. */ readonly plain?: (x: number, z: number) => number;
-  /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[]; /** Quays, bridges for people on foot and quays that float: for the eye, as no car gets that far. */ readonly quays: readonly Quay[]; readonly footbridges: typeof hamnoy.FOOTBRIDGES; readonly floats: typeof hamnoy.FLOATS };
+  /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[]; /** Quays, and the height of their planks at a place, 0 where there are none. */ readonly quays: readonly Quay[]; readonly planks: (x: number, z: number) => number; /** Bridges for people on foot and quays that float: for the eye, as no car gets that far. */ readonly footbridges: typeof hamnoy.FOOTBRIDGES; readonly floats: typeof hamnoy.FLOATS };
   /** Streams that fall into the fjord far off, and houses of a village there, both as they were measured. Only for the eye: nobody gets there. */ readonly afar?: { readonly falls: typeof ornevegen.FALLS; readonly houses: typeof ornevegen.HOUSES };
   /** Mountains among those around that are seen in finer detail. */ readonly finer?: Grid;
   /** Where the snow has gone from the land, 0 to 1. */ readonly heath?: (x: number, z: number) => number;
@@ -179,7 +180,7 @@ export const COURSES = [
     points: hamnoy.POINTS, rises: [], swept: [],
     medals: [213, 224, 243], land: hamnoy.LAND, ridges: 0, clear: 2, tar: { credit: hamnoy.ATTRIBUTION, heights: hamnoy.HEIGHTS, bridges: hamnoy.BRIDGES },
     // At noon in February it stands low in the south: over the open sea to the left.
-    hills: { height: hamnoy.heightOf, ocean: hamnoy.depthOf, plain: hamnoy.openSea, fjord: true, still: true, around: hamnoy.PEAKS, steep: hamnoy.steepAt, found: { houses: hamnoy.HOUSES, trees: hamnoy.TREES, racks: hamnoy.RACKS, quays: hamnoy.QUAYS, footbridges: hamnoy.FOOTBRIDGES, floats: hamnoy.FLOATS }, sun: [-0.94, -0.34], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 75,
+    hills: { height: hamnoy.heightOf, ocean: hamnoy.depthOf, plain: hamnoy.openSea, fjord: true, still: true, around: hamnoy.PEAKS, joint: hamnoy.joint, steep: hamnoy.steepAt, found: { houses: hamnoy.HOUSES, trees: hamnoy.TREES, racks: hamnoy.RACKS, quays: [...hamnoy.QUAYS, ...hamnoy.FRONTS], planks: hamnoy.planks, footbridges: hamnoy.FOOTBRIDGES, floats: hamnoy.FLOATS }, sun: [-0.94, -0.34], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 75,
   },
   {
     id: 'sognefjellet', name: 'Sognefjellet', about: 'Norway, the real road over the top of Sognefjellet, measured from the air: bare asphalt between walls of ploughed snow up to nearly four metres high, along a frozen lake and towards the peaks of Smørstabbtindane.',
