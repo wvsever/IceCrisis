@@ -55,15 +55,15 @@ def pedestal_crane(k, c, materials):
     q.crane(k, c.height, c.slew, c.luff, c.boom, c.finish, key(c), c.radius, c.scale)
 
 
-@component("pipe-rack", length=Number(3, 120), tiers=Whole(1, 5, 2), width=Number(1, 10, 3.4), storey=Number(1.2, 6, 2.1), bay=Number(2, 12, 4.5), key=KEY)
+@component("pipe-rack", length=Number(3, 120), tiers=Whole(1, 5, 2), width=Number(1, 10, 3.4), storey=Number(1.2, 6, 2.1), bay=Number(2, 12, 4.5), key=KEY, detailed=Flag(False))
 def pipe_rack(k, c, materials):
-    q.pipe_rack(k, c.length, key(c), c.tiers, c.width, c.storey, c.bay)
+    q.pipe_rack(k, c.length, key(c), c.tiers, c.width, c.storey, c.bay, detailed=c.detailed)
 
 
-@component("pipe-run", points=List(Point(), 2, 60), radius=Number(.02, 1.5, .1), flanges=Number(0, 50, 8, "metres between flanges; 0 is none"), finish=Material(None), key=KEY)
+@component("pipe-run", points=List(Point(), 2, 60), radius=Number(.02, 1.5, .1), flanges=Number(0, 50, 8, "metres between flanges; 0 is none"), finish=Material(None), key=KEY, detailed=Flag(False))
 def pipe_run(k, c, materials):
     """Process pipe with bends, flanges and valves through points measured from its place."""
-    q.run(k, c.points, c.radius, c.finish or k.choice(key(c), q.PIPES), key(c), c.flanges)
+    q.run(k, c.points, c.radius, c.finish or k.choice(key(c), q.PIPES), key(c), c.flanges, detailed=c.detailed)
 
 
 @component("cable-tray", to=Point(), width=Number(.1, 2, .5), coarsest=1)
