@@ -21,6 +21,13 @@ on:
         description: Lighting profile
         type: choice
         options: [clear-daylight, neutral-overcast, golden-hour]
+      backend:
+        description: Rendering backend (Cycles is a bounded single-view CPU preview)
+        type: choice
+        options:
+          - webgpu
+          - cycles
+        default: webgpu
       ref_correlation:
         description: Filled in by the gateway (request ID and a random number); a label, no permission
         type: string
@@ -63,6 +70,7 @@ concurrency:
 env:
   HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
   SCENE: ${{ inputs.scene || 'AF-LANDSCAPE-006' }}
+  CAPTURE_BACKEND: ${{ inputs.backend || 'webgpu' }}
   CASE: ${{ github.event_name == 'pull_request' && 'office-overview:clear-daylight,office-front:clear-daylight,office-gable:clear-daylight,office-street:clear-daylight,office-chargers:clear-daylight,office-terrace:clear-daylight,office-west:clear-daylight,office-roof:clear-daylight,office-entry:clear-daylight,office-basement:clear-daylight,office-garage:clear-daylight' || format('{0}:{1}', inputs.camera, inputs.lighting) }}
   CORRELATION: ${{ inputs.ref_correlation }}
   PYTHONDONTWRITEBYTECODE: '1'
@@ -217,6 +225,14 @@ jobs:
             echo "REF_BATCH=true" >> "$GITHUB_ENV"
             limit=3
           fi
+          if [[ "$CAPTURE_BACKEND" == cycles ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "${REF_BATCH:-false}" != true ]]
+            camera="${CASE%%:*}"
+            jq -e --arg scene "$SCENE" --arg camera "$camera" '.operations["landscape.capture"].cyclesPreview | .cameras[$scene] == $camera and .size == [960,540] and .samples == 48 and .seed == 1' remote-factory/contracts/operations.json >/dev/null
+            test -f arctic-factory/tests/check_cycles_preview.py
+          else
+            [[ "$CAPTURE_BACKEND" == webgpu ]]
+          fi
           IFS=, read -ra views <<< "$CASE"
           [[ "${#views[@]}" -ge 1 && "${#views[@]}" -le "$limit" ]]
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
@@ -244,23 +260,29 @@ jobs:
           path: ${{ runner.temp }}/landscape-cache
           key: ref-landscape-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.identity.outputs.digest }}
       - name: Restore checksum-addressed Blender archive
-        if: steps.landscape-cache.outputs.cache-hit != 'true'
+        if: steps.landscape-cache.outputs.cache-hit != 'true' || env.CAPTURE_BACKEND == 'cycles'
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/blender-${{ env.BLENDER_VERSION }}-linux-x64.tar.xz
           key: arctic-blender-linux-x64-${{ env.BLENDER_VERSION }}-${{ env.BLENDER_SHA256 }}
       - name: Restore pinned Chromium
+        if: env.CAPTURE_BACKEND == 'webgpu'
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
           key: arctic-factory-chromium-${{ runner.os }}-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
       - name: Unpack the canonical Python
-        if: steps.landscape-cache.outputs.cache-hit != 'true'
+        if: steps.landscape-cache.outputs.cache-hit != 'true' || env.CAPTURE_BACKEND == 'cycles'
         run: |
           release="blender-$BLENDER_VERSION-linux-x64"
           python3 tools/blender_archive.py --version "$BLENDER_VERSION" --sha256 "$BLENDER_SHA256" --output "$RUNNER_TEMP/$release.tar.xz"
           mkdir "$RUNNER_TEMP/blender"
-          tar -xJf "$RUNNER_TEMP/$release.tar.xz" -C "$RUNNER_TEMP/blender" "$release/${BLENDER_VERSION%.*}/python"
+          if [[ "$CAPTURE_BACKEND" == cycles ]]; then
+            tar -xJf "$RUNNER_TEMP/$release.tar.xz" -C "$RUNNER_TEMP/blender"
+            echo "AF_BLENDER=$RUNNER_TEMP/blender/$release/blender" >> "$GITHUB_ENV"
+          else
+            tar -xJf "$RUNNER_TEMP/$release.tar.xz" -C "$RUNNER_TEMP/blender" "$release/${BLENDER_VERSION%.*}/python"
+          fi
           echo "BLENDER_PYTHON=$RUNNER_TEMP/blender/$release/${BLENDER_VERSION%.*}/python/bin/python3.11" >> "$GITHUB_ENV"
       - name: Build the full landscape
         if: steps.landscape-cache.outputs.cache-hit != 'true'
@@ -372,12 +394,14 @@ jobs:
           printf 'Landscape cache hit: %s; package preparation incl. restore: %s s; package bytes: %s\n' \
             "${PACKAGE_CACHE_HIT:-false}" "$(( $(date +%s) - PREP_START ))" "$(du -sb "$root/package" | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
       - name: Install the renderer
+        if: env.CAPTURE_BACKEND == 'webgpu'
         working-directory: arctic-factory/runtime
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm install --global --ignore-scripts --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
           if playwright install-deps chromium --dry-run; then playwright install chromium; else playwright install --with-deps chromium; fi
       - name: Draw and check
+        if: env.CAPTURE_BACKEND == 'webgpu'
         working-directory: arctic-factory/runtime
         run: |
           extra=()
@@ -385,6 +409,17 @@ jobs:
           xvfb-run -a -s '-screen 0 1920x1080x24' node capture.mjs --package "$LANDSCAPE_PACKAGE" \
             --out "$RUNNER_TEMP/view" --cases "$CASE" --size 1920x1080 --timeout 480 "${extra[@]}"
           python3 ../tests/check_captures.py "$RUNNER_TEMP/view" --commit "$HEAD_SHA" --cases "$CASE" --size 1920x1080
+      - name: Render and verify CPU Cycles preview
+        if: env.CAPTURE_BACKEND == 'cycles'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          test -z "$(git status --porcelain -- arctic-factory)"
+          "$AF_BLENDER" -b --factory-startup --python-exit-code 1 -P arctic-factory/producer/af_producer/blender_scene.py -- \
+            --package "$LANDSCAPE_PACKAGE" --out "$RUNNER_TEMP/view" --cases "$CASE" \
+            --quality preview --size 960x540 --samples 48 --seed 1 --threads 0
+          python3 arctic-factory/tests/check_cycles_preview.py "$RUNNER_TEMP/view" --commit "$HEAD_SHA" \
+            --case "$CASE" --package "$LANDSCAPE_PACKAGE"
       - name: Measure shore approach on original LOD0 terrain
         if: github.event_name == 'pull_request' && env.SCENE == 'AF-LANDSCAPE-002'
         working-directory: arctic-factory/scenes

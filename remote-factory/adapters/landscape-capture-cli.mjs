@@ -29,6 +29,13 @@ export function resolveLandscape(request, main, { read, ancestor }) {
   assert(layout.lighting.profiles.some(p => p.id === lighting), `no light ${lighting} at that commit`);
   // The public entrances of the Arctic Factory that the workflow calls.
   for (const path of ['scenes/build_landscape.py', 'runtime/capture.mjs', 'tests/check_captures.py']) read(commit, 'arctic-factory/' + path);
+  if (request.parameters.backend === 'cycles') {
+    const registry = JSON.parse(read(commit, 'remote-factory/contracts/operations.json'));
+    const pilot = registry.operations['landscape.capture'].cyclesPreview;
+    assert(!batch && pilot?.cameras?.[scene] === camera && pilot.size?.join('x') === '960x540' &&
+      pilot.samples === 48 && pilot.seed === 1, 'no CPU Cycles preview for this view at that commit');
+    for (const path of ['producer/af_producer/blender_scene.py', 'tests/check_cycles_preview.py']) read(commit, 'arctic-factory/' + path);
+  }
   const cases = cameras.map(id => id + '--' + lighting);
   return { resolved: { sceneCommit: commit, layoutSha256: createHash('sha256').update(bytes).digest('hex'),
     ...(batch ? { casesSha256: createHash('sha256').update(cases.join('\n') + '\n').digest('hex') } : {}) } };
