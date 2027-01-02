@@ -38,7 +38,8 @@ VIEWER = ("src", "index.html", "main.js", "capture.mjs", "vite.config.js", "pack
 # A close view: it shows the surfaces. Name a wide one too with --cases when shapes change.
 CASES = {"AF-LANDSCAPE-001": "fjord-coast:clear-daylight", "AF-LANDSCAPE-002": "settlement-village:afternoon-daylight",
          "AF-LANDSCAPE-004": "bay-bears:clear-daylight", "AF-LANDSCAPE-005": "home-ice:clear-daylight",
-         "AF-LANDSCAPE-006": "office-yard:clear-daylight"}
+         "AF-LANDSCAPE-006": "office-yard:clear-daylight",
+         "AF-LANDSCAPE-008": "harbour-boat:afternoon-daylight"}
 # What a descriptor says about where it came from, and not about how it looks.
 ORIGIN = {"revision", "contentSha256", "producer", "dependencies", "limitations", "adapters", "sources", "licence", "stage", "stageReceipt", "title",
           "clearanceAnchors", "visualCollisionHints", "anchors", "defects", "measurements", "build", "cameras", "lightingProfiles"}
@@ -124,11 +125,14 @@ def review(a) -> dict:
     if before and before["size"] != a.size:
         raise b.BuildError(f"the earlier pictures are {before['size']}, not {a.size}")
     directory = None if a.no_cache else b.cache_directory(a.cache)
+    camera_plan = getattr(a, "camera_plan", None)
+    if a.package and camera_plan:
+        raise b.BuildError("--camera-plan requires a new package; cannot alter an existing revision")
     if a.package:
         package, built = a.package.resolve(), None
         out.mkdir(parents=True, exist_ok=True)
     else:
-        built = b.build(out / "landscape", "full", a.allow_dirty, a.scene, directory)
+        built = b.build(out / "landscape", "full", a.allow_dirty, a.scene, directory, camera_plan=camera_plan)
         (out / "landscape" / "build-report.json").write_text(json.dumps(built, indent=2) + "\n", encoding="utf-8")
         package = out / "landscape" / "package"
     from af_producer.cache import Cache, _files, digest, forget
@@ -193,6 +197,7 @@ def main() -> int:
     parser.add_argument("--before", type=Path, help="DIR of an earlier run, to compare with")
     parser.add_argument("--scene", choices=b.SCENES, default=b.SCENES[0])
     parser.add_argument("--package", type=Path, help="photograph this package instead of building one")
+    parser.add_argument("--camera-plan", type=Path, help="append explicit cameras when building a new scene package")
     parser.add_argument("--cases", help="camera:light,...; default one close view")
     parser.add_argument("--quality", choices=QUALITY, default="preview", help="Cycles path-tracing profile")
     parser.add_argument("--size", help="WIDTHxHEIGHT for both renderers; defaults to the chosen profile")

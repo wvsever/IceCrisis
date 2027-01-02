@@ -62,12 +62,14 @@
         "references": {"$ref": "#/$defs/texts"}, "measured": {"$ref": "#/$defs/texts"}, "estimated": {"$ref": "#/$defs/texts"}, "notes": {"$ref": "#/$defs/texts"}
       }
     },
+    "weights": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "number", "minimum": 0}},
     "fields": {
       "type": "object",
       "additionalProperties": {
         "anyOf": [
           {"type": "object", "additionalProperties": false, "required": ["min", "max"], "properties": {"min": {"$ref": "#/$defs/number"}, "max": {"$ref": "#/$defs/number"}, "step": {"type": "number", "exclusiveMinimum": 0}}},
-          {"type": "object", "additionalProperties": false, "required": ["choices"], "properties": {"choices": {"type": "array", "minItems": 1, "maxItems": 100}, "weights": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"type": "number", "minimum": 0}}}}
+          {"type": "object", "additionalProperties": false, "required": ["choices"], "properties": {"choices": {"type": "array", "minItems": 1, "maxItems": 100}, "weights": {"$ref": "#/$defs/weights"}}},
+          {"type": "object", "additionalProperties": false, "required": ["palette"], "properties": {"palette": {"$ref": "#/$defs/id"}}}
         ]
       }
     },
@@ -78,7 +80,7 @@
     "variation": {
       "type": "object", "additionalProperties": false,
       "properties": {
-        "title": {"$ref": "#/$defs/text"}, "style": {"$ref": "#/$defs/id"}, "part": {"$ref": "#/$defs/part"}, "parameters": {"type": "object"},
+        "title": {"$ref": "#/$defs/text"}, "style": {"$ref": "#/$defs/id"}, "part": {"$ref": "#/$defs/part"}, "parameters": {"type": "object"}, "shape": {"type": "object"}, "look": {"type": "object"},
         "materials": {"type": "object"}, "components": {"$ref": "#/$defs/components"}, "changes": {"$ref": "#/$defs/changes"}
       }
     },
@@ -90,6 +92,8 @@
         "abstract": {"description": "Only a base for others; no part is made of it.", "type": "boolean"},
         "exact": {"description": "An exact reconstruction: neither it nor what extends it may be randomized.", "type": "boolean"},
         "style": {"$ref": "#/$defs/id"}, "part": {"$ref": "#/$defs/part"}, "parameters": {"type": "object"}, "materials": {"type": "object"},
+        "shape": {"description": "Scale, stretch, mirror and lean of the finished structure; the same for every generator.", "type": "object"},
+        "look": {"description": "Shift of all paint, wear and snow; the same for every generator.", "type": "object"},
         "components": {"$ref": "#/$defs/components"}, "changes": {"$ref": "#/$defs/changes"},
         "variations": {"type": "object", "additionalProperties": {"$ref": "#/$defs/variation"}},
         "variants": {"$ref": "#/$defs/variants"}, "provenance": {"$ref": "#/$defs/provenance"}
@@ -99,7 +103,7 @@
       "type": "object", "additionalProperties": false, "required": ["schemaVersion", "kind", "id", "generator"],
       "properties": {
         "schemaVersion": {"const": 1}, "kind": {"const": "style"}, "id": {"$ref": "#/$defs/id"}, "title": {"$ref": "#/$defs/text"}, "generator": {"$ref": "#/$defs/id"},
-        "parameters": {"type": "object"}, "materials": {"type": "object"}, "changes": {"$ref": "#/$defs/changes"}
+        "parameters": {"type": "object"}, "materials": {"type": "object"}, "shape": {"type": "object"}, "look": {"type": "object"}, "changes": {"$ref": "#/$defs/changes"}
       }
     },
     "assembly": {
@@ -113,6 +117,14 @@
       "properties": {
         "schemaVersion": {"const": 1}, "kind": {"const": "finishes"}, "id": {"$ref": "#/$defs/id"}, "title": {"$ref": "#/$defs/text"},
         "finishes": {"type": "object"}
+      }
+    },
+    "palette": {
+      "description": "Choices under a name, for the fields of variants: finishes, colours or settings. A choice that is a mapping sets several materials or settings at once.",
+      "type": "object", "additionalProperties": false, "required": ["schemaVersion", "kind", "id", "choices"],
+      "properties": {
+        "schemaVersion": {"const": 1}, "kind": {"const": "palette"}, "id": {"$ref": "#/$defs/id"}, "title": {"$ref": "#/$defs/text"},
+        "choices": {"type": "array", "minItems": 1, "maxItems": 100}, "weights": {"$ref": "#/$defs/weights"}
       }
     },
     "collection": {

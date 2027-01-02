@@ -1,0 +1,17 @@
+# Colours that go together on offices, stations and halls of sheet, panels and brick.
+schemaVersion: 1
+kind: palette
+id: facade-schemes
+title: Colour schemes of panelled buildings
+choices:
+  - {facade: facade-ochre, frame: frame-dark, accent: facade-graphite, door: frame-dark}
+  - {facade: facade-rust, frame: frame-dark, accent: facade-stone, door: frame-dark}
+  - {facade: facade-red, frame: frame-light, accent: facade-white, door: frame-light}
+  - {facade: facade-petrol, frame: frame-light, accent: facade-ochre, door: frame-light}
+  - {facade: facade-blue, frame: frame-light, accent: facade-white, door: frame-light}
+  - {facade: facade-moss, frame: frame-dark, accent: boards-larch, door: frame-dark}
+  - {facade: facade-white, frame: frame-dark, accent: facade-petrol, door: frame-dark}
+  - {facade: facade-graphite, frame: frame-dark, accent: facade-rust, door: frame-light}
+  - {facade: boards-larch, frame: frame-dark, accent: facade-graphite, door: frame-dark}
+  - {facade: brick-red, frame: frame-light, accent: facade-stone, door: frame-dark}
+  - {facade: brick-dark, frame: frame-dark, accent: facade-ochre, door: frame-dark}

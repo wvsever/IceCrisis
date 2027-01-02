@@ -1,0 +1,17 @@
+# Seeded series of upright tanks. The slope of the stair, not its sweep, is given, so that it fits every shell.
+schemaVersion: 1
+id: farm-tank
+title: Tank of a tank farm
+extends: depot-tank
+parameters: {band: false, label: "", stair: {sweep: 130}}
+variants:
+  count: 5
+  seed: 7
+  fields:
+    parameters.radius: {min: 3.5, max: 8.5, step: 0.5}
+    parameters.height: {min: 6, max: 12, step: 0.5}
+    parameters.stair.sweep: {min: 70, max: 220, step: 5}
+    parameters.stair.start: {min: 0, max: 200, step: 10}
+    parameters.roof.type: {choices: [cone, dome], weights: [3, 1]}
+    parameters.roof.rise: {min: 0.5, max: 1.4, step: 0.1}
+    materials.shell: {choices: [tank-white, tank-cream, tank-silver, tank-green, tank-ochre]}

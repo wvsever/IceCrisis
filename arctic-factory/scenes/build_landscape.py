@@ -35,7 +35,7 @@ from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENES = ("AF-LANDSCAPE-001", "AF-LANDSCAPE-002", "AF-LANDSCAPE-004", "AF-LANDSCAPE-005", "AF-LANDSCAPE-006", "AF-LANDSCAPE-007")
+SCENES = ("AF-LANDSCAPE-001", "AF-LANDSCAPE-002", "AF-LANDSCAPE-004", "AF-LANDSCAPE-005", "AF-LANDSCAPE-006", "AF-LANDSCAPE-007", "AF-LANDSCAPE-008")
 FJORD = "AF-TERRAIN-001"
 # Blender 4.5.14 for Linux x64, taken from the archive with SHA-256 9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3.
 CANONICAL_PATH = ("4.5", "python", "bin", "python3.11")
@@ -140,7 +140,7 @@ def tree_bytes(directory: Path) -> int:
 
 
 def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], cache_directory: Path | None = None, jobs: int | None = None,
-          small: bool = False) -> dict:
+          small: bool = False, *, camera_plan: Path | None = None) -> dict:
     begin = time.perf_counter()
     out = out.resolve()
     if out.is_relative_to(ROOT.parent):
@@ -159,9 +159,20 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
     jobs = jobs or (os.cpu_count() or 1)
     if free_memory() < ROOM:
         jobs = 1
+    # Resolve and validate the custom view plan before starting producer work.
+    layout = ROOT / "scenes" / f"{scene}.layout.json"
+    custom_layout, custom_sha = None, None
+    if camera_plan is not None:
+        from af_scenes.layout import read_layout
+        from af_contracts.errors import ContractError
+        from camera_plan import apply_plan, read_plan, snapshot
+        try:
+            custom_layout, custom_sha = snapshot(apply_plan(read_layout(layout), read_plan(camera_plan)))
+        except (ValueError, ContractError) as error:
+            raise BuildError(f"camera plan: {error}") from None
     out.mkdir(parents=True, exist_ok=True)
     built, materials, store, package, registry = (out / name for name in ("built", "materials", "store", "package", "registry.json"))
-    layout, python, run = ROOT / "scenes" / f"{scene}.layout.json", sys.executable, Runner(str(cache.root or ""))
+    python, run = sys.executable, Runner(str(cache.root or ""))
     os.environ.update({name: run.environment[name] for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS")})     # part of every key
     stages: list[dict] = []
     node = run(["node", "--version"], ROOT).strip()
@@ -171,6 +182,10 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
         "toolchain": {"python": platform.python_version(), "numpy": importlib.metadata.version("numpy"), "node": node},
         "machine": f"{platform.system()} {platform.machine()}, {os.cpu_count()} CPUs", "jobs": jobs,
         "canonicalInterpreter": not differences, "interpreterDifferences": differences}
+
+    if custom_sha is not None:
+        about["cameraLayoutSha256"] = custom_sha
+        about["cameraLayout"] = "capture.layout.json"
 
     def done(name: str, start: float, **more) -> None:
         stages.append({"stage": name, "seconds": round(time.perf_counter() - start, 2), **more})
@@ -216,7 +231,7 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
                 "method": "measured wall time; stages that ran side by side overlap; ru_maxrss of the largest process"}
 
     start, saved = time.perf_counter(), out / ".results.json"
-    whole_key = lambda: cache.key("landscape", [], scene=scene, profile=profile, commit=commit, dirty=bool(changes), node=node,
+    whole_key = lambda: cache.key("landscape", [], scene=scene, profile=profile, commit=commit, dirty=bool(changes), node=node, cameraLayoutSha256=custom_sha,
                                   tree=digest(tuple(file for name in INPUTS for file in _files(ROOT / name))))
     if cache:
         whole = whole_key()
@@ -227,6 +242,10 @@ def build(out: Path, profile: str, allow_dirty: bool, scene: str = SCENES[0], ca
             return report(results)
         for path in out.iterdir():                              # what a damaged entry left
             shutil.rmtree(path) if path.is_dir() else path.unlink()
+
+    if custom_layout is not None:
+        layout = out / "capture.layout.json"
+        layout.write_bytes(custom_layout)
 
     def library(name: str, module: str, target: Path) -> None:
         """A set of textures: one cached step."""
@@ -294,6 +313,7 @@ def main() -> int:
     parser.add_argument("--profile", choices=("fixture", "full"), default="full")
     parser.add_argument("--allow-dirty", action="store_true", help="build uncommitted work and say so in the report and every descriptor")
     parser.add_argument("--small", action="store_true", help="also write package-small, for games to load")
+    parser.add_argument("--camera-plan", type=Path, help="append validated world-space DEV cameras from JSON")
     parser.add_argument("--cache", type=Path, help="directory of finished steps; default AF_CACHE or ~/.cache/arctic-factory")
     parser.add_argument("--no-cache", action="store_true", help="make everything and keep nothing, as a test of reproducibility must")
     parser.add_argument("--jobs", type=int, help="processes side by side; default the number of CPUs, 1 when less than 7 GB of memory is free")
@@ -301,7 +321,7 @@ def main() -> int:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))     # so that the stages are stopped too
     try:
         report = build(arguments.out, arguments.profile, arguments.allow_dirty, arguments.scene,
-                       None if arguments.no_cache else cache_directory(arguments.cache), arguments.jobs, arguments.small)
+                       None if arguments.no_cache else cache_directory(arguments.cache), arguments.jobs, arguments.small, camera_plan=arguments.camera_plan)
     except (BuildError, subprocess.CalledProcessError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

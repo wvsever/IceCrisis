@@ -1,5 +1,5 @@
-/** Pictures that may be on their way at once. One is being drawn while the page prepares the next; more would only make the controls feel late. */
-export const MAX_GPU_FRAMES_IN_FLIGHT = 2;
+/** Pictures that may be on their way at once: one is being drawn, one waits its turn, and one is finished but not reported yet. With two, a report that came a little late cost a whole picture, though the graphics card kept up. */
+export const MAX_GPU_FRAMES_IN_FLIGHT = 3;
 
 /**
  * Hands pictures to WebGPU without waiting for each to be finished, and checks every one.
@@ -14,8 +14,8 @@ export class GpuFrames {
   private peakPending = 0;
   private failed = 0;
 
-  /** `live` tells whether results still matter, `fail` receives the first and any later problem. */
-  constructor(private readonly device: Pick<GPUDevice, 'pushErrorScope' | 'popErrorScope'>, private readonly live: () => boolean, private readonly fail: (message: string) => void) {}
+  /** `live` tells whether results still matter, `fail` receives the first and any later problem. A lower `ahead` is there to compare. */
+  constructor(private readonly device: Pick<GPUDevice, 'pushErrorScope' | 'popErrorScope'>, private readonly live: () => boolean, private readonly fail: (message: string) => void, private readonly ahead = MAX_GPU_FRAMES_IN_FLIGHT) {}
 
   /** Pictures that the graphics card has finished without a problem. */
   get completed() { return this.done; }
@@ -29,7 +29,7 @@ export class GpuFrames {
   }
 
   /** No room for another picture yet. */
-  get busy() { return this.pending >= (this.done ? MAX_GPU_FRAMES_IN_FLIGHT : 1); }
+  get busy() { return this.pending >= (this.done ? Math.min(this.ahead, MAX_GPU_FRAMES_IN_FLIGHT) : 1); }
 
   /** Counts are session-local. Rejected calls do not execute their render callback. */
   diagnostics() {
