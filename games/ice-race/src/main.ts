@@ -10,6 +10,7 @@ import { leapAt } from './sim/fish.ts';
 import { boostPower, drifts, DT, encode, fallsOf, isFlying, lapOf, LAST_CALL, LAPS, MAX_PLAYERS, newRace, ranking, RATE, slipstream, speedOf, type Race } from './sim/race.ts';
 import type { SnowCourse } from './sim/snow-course.ts';
 import type { Course } from './sim/track.ts';
+import { rivals } from './rivals.ts';
 import { Sound } from './sound.ts';
 import './style.css';
 import { Held } from '../../../arctic-engine/input/held.ts';
@@ -262,6 +263,7 @@ function frame(stamp: number) {
     chase.follow({ course, pose: p, boat: b, lift: views.get(room!.grid[watch]!)?.lift ?? 0, others, falls, tick: race.tick - 1 + part, finished: own === b && !!b.finish, results: !racing, snow: stage?.snow ?? null }, seconds); focus.set(p.x + Math.sin(chase.heading) * 14, 0, p.z + Math.cos(chase.heading) * 14);
     const tow = racing && own === b ? slipstream(race, watch) : 0;
     sound.drive(racing && own === b && !b.finish, gas(), speed, course.rules ? isFlying(course, b) : p.y > 0.3, own === b && drifts(course, b, keys()), course.rules ? (course as SnowCourse).snow.ice(b.x, b.z) : null);
+    sound.around(racing ? rivals(race.boats, watch, own && !own.finish ? mine : -1, chase.heading) : [], !!course.rules);
     // Wind along the boat in the slipstream of another one.
     if (tow > 0.25) { const s = Math.sin(p.yaw), c = Math.cos(p.yaw); spray.jet({ kind: DROP, count: tow * seconds * 260, x: p.x + s * 5, y: (course.rules ? p.y : spray.level(p.x, p.z)) + 0.7, z: p.z + c * 5, ax: s * 3, az: c * 3, tall: 1.5, ox: -c * 0.3, oz: s * 0.3, apart: 1.75, wide: 0.9, mx: b.vx, mz: b.vz, carry: 0.45, up: 1.6, loose: 0.3, size: 0.02, life: 0.45 }); }
     hudDue -= seconds; if (hudDue <= 0) { hudDue = 0.08; text(get('watch'), telling(race, mine, watch)); showRace(race, mine, watch, room!.grid.map((id) => room!.players.find((q) => q.id === id))); }
@@ -290,7 +292,7 @@ function frame(stamp: number) {
     }
   } else {
     const ids = room?.players.filter((p) => p.online).map((p) => p.id) ?? [];
-    draw(ids.length ? newRace(course, ids.length) : null, ids, 0, seconds); around(now); for (const v of views.values()) if (v.there) v.there.value = 1; focus.copy(camera.position); const p = course.pointAt(-7); focus.set(p.x, 0, p.z); sound.drive(false, 0, 0);
+    draw(ids.length ? newRace(course, ids.length) : null, ids, 0, seconds); around(now); for (const v of views.values()) if (v.there) v.there.value = 1; focus.copy(camera.position); const p = course.pointAt(-7); focus.set(p.x, 0, p.z); sound.drive(false, 0, 0); sound.around([], !!course.rules);
   }
   spreadNames(views.values(), camera, seconds);
   stage?.shoal?.update(race, part, seconds, camera.position, falls);

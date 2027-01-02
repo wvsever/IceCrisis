@@ -1,14 +1,17 @@
 import { Synth } from '../../../arctic-engine/audio/synth.ts';
+import type { Heard } from './rivals.ts';
 
 /** What sounds of a snow scooter all the time, until its loudness is 0. */
 interface Sled { slow: AudioBufferSourceNode; fast: AudioBufferSourceNode; slowly: GainNode; fastly: GainNode; growl: BiquadFilterNode; bark: BiquadFilterNode; engine: GainNode; lugs: OscillatorNode; whir: GainNode; hiss: GainNode; hissing: BiquadFilterNode; scrape: GainNode; scraping: BiquadFilterNode }
+/** The engine of another one. `pitch` is a frequency for a boat and a speed for the loop of a scooter. */
+interface Other { source: OscillatorNode | AudioBufferSourceNode; pitch: AudioParam; filter: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode }
 /** Turns a minute of the engine in its two loops. */
 const SLOW = 1800, FAST = 6600;
 
 /** All sound is made in code; there are no recordings. */
 export class Sound extends Synth {
   private motor!: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode }; private rush!: ReturnType<Synth['steady']>;
-  private sled: Sled | null = null; private turns = 0;
+  private sled: Sled | null = null; private others: Other[] = []; private sleds = false; private turns = 0;
   constructor() { super({ level: 0.8, full: 0.88 }); }
 
   protected override build(c: AudioContext) {
@@ -25,6 +28,24 @@ export class Sound extends Synth {
     const t = this.ctx.currentTime, hz = 42 + speed * 3.1 + (gas ? (flying ? 34 : 10) : 0);
     this.motor.a.frequency.setTargetAtTime(hz, t, 0.09); this.motor.b.frequency.setTargetAtTime(hz * 0.503, t, 0.09); this.motor.filter.frequency.setTargetAtTime(260 + speed * 34 + (gas ? 260 : 0), t, 0.1);
     this.motor.gain.gain.setTargetAtTime(on ? (gas ? 0.13 : 0.07) : 0, t, 0.12); this.rush.gain.gain.setTargetAtTime(on ? (flying ? 0.03 : Math.min(0.2, speed * 0.007) + (drift ? 0.16 : 0)) : 0.015, t, 0.2); this.rush.filter.frequency.setTargetAtTime(450 + speed * 34 + (drift ? 500 : 0), t, 0.2);
+  }
+  /** The engines of the others, one for each. An empty list makes them silent. */
+  around(heard: readonly Heard[], sleds: boolean) {
+    const c = this.ctx; if (!c) return;
+    const t = c.currentTime, to = (p: AudioParam, v: number) => { p.setTargetAtTime(v, t, 0.08); };
+    if (sleds !== this.sleds) { for (const o of this.others) { o.source.stop(); o.pan.disconnect(); } this.others = []; this.sleds = sleds; }
+    while (this.others.length < heard.length) this.others.push(this.other(sleds));
+    this.others.forEach((o, n) => {
+      const h = heard[n]; if (!h) { to(o.gain.gain, 0); return; }
+      // No two engines are quite alike.
+      const own = 1 + ((n * 3) % 8 - 3.5) * 0.018;
+      to(o.pitch, h.shift * own * (sleds ? (2600 + Math.min(1, h.speed / 36) * 4600) / FAST : 52 + h.speed * 3.1)); to(o.filter.frequency, 300 + h.speed * 26 + h.loud * 500); to(o.gain.gain, h.loud * (sleds ? 0.36 : 0.2)); to(o.pan.pan, h.side * 0.85);
+    });
+  }
+  private other(sled: boolean): Other {
+    const c = this.ctx!, filter = c.createBiquadFilter(), gain = c.createGain(), pan = c.createStereoPanner(); filter.type = 'lowpass'; gain.gain.value = 0; let source, pitch;
+    if (sled) { source = c.createBufferSource(); source.buffer = (this.sled ??= this.mount()).fast.buffer; source.loop = true; pitch = source.playbackRate; } else { source = c.createOscillator(); source.type = 'sawtooth'; pitch = source.frequency; }
+    source.connect(filter).connect(gain).connect(pan).connect(this.out); source.start(0); return { source, pitch, filter, gain, pan };
   }
   /** One loop of a two-stroke engine with two cylinders: two bangs in each turn, and no two bangs are alike. Unevenly at idle, as such an engine misses now and then. */
   private bangs(rpm: number, uneven: number) {
