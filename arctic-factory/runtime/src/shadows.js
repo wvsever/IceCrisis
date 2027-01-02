@@ -26,6 +26,7 @@ class FjordSunShadow extends SunLightShadow {
       this._frustums.push(new Frustum()); this._cascadeData.push(new Vector4()); this._viewports.push(new Vector4());
     }
     // World size of one texel, and where each cascade hands over: the receiver offset below is measured in texels.
+    this.receiverScale = uniform(1); // standalone night views must not offset local lookups by stale solar cascades
     this.texelMetres = uniform(new Vector4(0.1, 0.4, 1.6, 6)); this.handover = uniform(new Vector4(30, 200, 1500, 12000));
     this.nearestSplit = 4; // the first cascade starts here at the latest; closer fragments still use it
     this.casters = null;   // Box3 of everything that can cast
@@ -90,7 +91,7 @@ class FjordSunShadow extends SunLightShadow {
 export function shadowReceiver(shadow, texels = 2.2) {
   const depth = positionView.z.negate(), t = shadow.texelMetres, h = shadow.handover;
   const texel = depth.lessThan(h.x).select(t.x, depth.lessThan(h.y).select(t.y, depth.lessThan(h.z).select(t.z, t.w)));
-  return positionWorld.add(normalWorldGeometry.mul(texel.mul(texels).add(0.01)));
+  return positionWorld.add(normalWorldGeometry.mul(texel.mul(texels).add(0.01).mul(shadow.receiverScale)));
 }
 
 export function createSun({ mapSize = 2048, shadowDistance = 12000 } = {}) {

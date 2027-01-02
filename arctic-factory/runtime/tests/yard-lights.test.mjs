@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { planPhotographicLights } from '../src/yard-lights.js';
+import { planPhotographicLights, planLocalShadows, LOCAL_SHADOW_LIMIT, LOCAL_SHADOW_SIZE } from '../src/yard-lights.js';
 
 const fixture = { id: 'beam', position: [0, 4, -.5], target: [0, 0, -.5], color: [1, .7, .5],
   intensityCandela: 100, halfAngleDegrees: 45, penumbra: .3, rangeMetres: 10 };
@@ -49,4 +49,23 @@ test('HQ authored definitions preserve six local fixture anchors on the graded s
   ];
   result.forEach((light, i) => { near(light.position, expected[i][0]); near(light.target, expected[i][1]); });
   assert.deepEqual(result.map(l => l.intensity), [3,3,3,3,.6,.6]);
+});
+
+test('local shadow budget follows the fixed view and is independent of declaration order', () => {
+  const beam = (id, x, range, intensity = 1) => ({ id, target: [x, 0, 0], range, intensity });
+  const lights = [beam('yard-a', 20, 14), beam('yard-b', -20, 14), beam('entry-a', 0, 4.5), beam('entry-b', 1, 4.5), beam('off', 0, 1, 0)];
+  const close = planLocalShadows(lights, [0,0,0]);
+  assert.deepEqual(close.map(l => l.id), ['entry-a','entry-b']);
+  assert.deepEqual(planLocalShadows([...lights].reverse(), [0,0,0]), close);
+  assert.deepEqual(planLocalShadows(lights, [20,0,0]).map(l => l.id), ['yard-a','yard-b']);
+  assert.equal(close.length, LOCAL_SHADOW_LIMIT);
+  assert.ok(close.every(l => l.mapSize === LOCAL_SHADOW_SIZE && l.near > 0 && l.far === 4.5 && l.normalBias <= .015));
+  assert.deepEqual(planLocalShadows([], [0,0,0]), []);
+  assert.throws(() => planLocalShadows(lights, [NaN,0,0]), RangeError);
+});
+
+test('near clipping and normal bias remain bounded for short authored ranges', () => {
+  const [shadow] = planLocalShadows([{id:'short', target:[0,0,0], range:.1, intensity:1}], [0,0,0]);
+  assert.ok(shadow.near < shadow.far);
+  assert.ok(shadow.normalBias < .001);
 });

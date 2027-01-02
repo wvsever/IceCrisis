@@ -24,3 +24,17 @@ export function planPhotographicLights(instances, model, lampExposure) {
   }
   return lights.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
+
+// Fixed photographic views may spend a small, explicit shadow budget on local
+// lights. Rank by subject distance relative to the light's authored reach so
+// narrow entrance spill wins close views, but wider yard lights win overviews.
+export const LOCAL_SHADOW_LIMIT = 2;
+export const LOCAL_SHADOW_SIZE = 512;
+export function planLocalShadows(lights, subject) {
+  if (!vec3(subject)) throw new RangeError('invalid photographic shadow subject');
+  return lights.filter(l => l.intensity > 0).map(l => ({
+    id: l.id, score: Math.hypot(...l.target.map((v, i) => v - subject[i])) / l.range,
+    mapSize: LOCAL_SHADOW_SIZE, near: Math.min(0.1, l.range / 4), far: l.range,
+    normalBias: Math.min(0.015, l.range / LOCAL_SHADOW_SIZE), radius: 1,
+  })).sort((a, b) => a.score - b.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).slice(0, LOCAL_SHADOW_LIMIT);
+}

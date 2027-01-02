@@ -11,7 +11,7 @@ import { STRUCTURE_MATERIAL } from './structure.js';
 import { createSun, shadowReceiver } from './shadows.js';
 import { createAtmosphere } from './sky.js';
 import { createWater } from './water.js';
-import { planPhotographicLights } from './yard-lights.js';
+import { planPhotographicLights, planLocalShadows, LOCAL_SHADOW_LIMIT } from './yard-lights.js';
 import { validateWaterOpticalProfile } from './water-optics.js';
 import { validateShoreFoamProfile } from './shore-foam.js';
 import { validateReflectionProfile } from './water-reflection.js';
@@ -72,18 +72,28 @@ export async function createRuntime(pkg, options) {
     const scene = new Scene();
     const sun = owned.sun = createSun({ mapSize: shadowMapSize });
     const yardLights = new Group(); scene.add(yardLights);
-    let yardPlan = [];
+    let yardPlan = [], localShadowPlan = [];
     owned.clearYardLights = () => {
       for (const child of [...yardLights.children]) { yardLights.remove(child); if (child.isLight) child.dispose(); }
     };
-    const selectYardLights = profile => {
+    const selectYardLights = (profile, spec) => {
       owned.clearYardLights();
       yardPlan = planPhotographicLights(pkg.scene.instances, profile.sky.model, exposureFromEv100(profile.lampExposureEv100));
+      localShadowPlan = planLocalShadows(yardPlan, spec.target);
+      const shadows = new Map(localShadowPlan.map(s => [s.id, s]));
       for (const item of yardPlan) {
         const lamp = new SpotLight(0xffffff, item.intensity, item.range, item.angle, item.penumbra, 2);
         lamp.name = `photographic-${item.id}`;
         lamp.color.setRGB(...item.color); lamp.position.fromArray(item.position); lamp.target.position.fromArray(item.target);
-        lamp.castShadow = false; // no extra shadow maps on the software adapter
+        const shadow = shadows.get(item.id);
+        lamp.castShadow = Boolean(shadow);
+        if (shadow) {
+          lamp.shadow.mapSize.set(shadow.mapSize, shadow.mapSize);
+          lamp.shadow.camera.near = shadow.near; lamp.shadow.camera.far = shadow.far;
+          lamp.shadow.camera.updateProjectionMatrix();
+          lamp.shadow.normalBias = shadow.normalBias; lamp.shadow.radius = shadow.radius;
+          lamp.shadow.autoUpdate = false; lamp.shadow.needsUpdate = true;
+        }
         yardLights.add(lamp, lamp.target);
       }
     };
@@ -175,10 +185,12 @@ export async function createRuntime(pkg, options) {
         sun.position.fromArray(light.direction); sun.updateMatrixWorld();
         sun.intensity = light.sunLux * light.exposure; sun.color.setRGB(...profile.sun.color);
         sun.castShadow = light.sunLux > 0;
+        sun.shadow.receiverScale.value = sun.castShadow ? 1 : 0;
         const lamps = owned.materials.get(STRUCTURE_MATERIAL)?.userData.exposure;
         // Only the standalone photographic viewer uses this optional lamp exposure bracket.
         if (lamps) lamps.value = exposureFromEv100(profile.lampExposureEv100);
-        selectYardLights(profile);
+        // Height baking hides structures; remove old local lights before that pass.
+        owned.clearYardLights();
         atmosphere.setCloudOrigin(camera.position);
         scene.environment = atmosphere.environment(renderer);
         const lods = chooseLods(spec);
@@ -187,6 +199,8 @@ export async function createRuntime(pkg, options) {
           structures: drawn.children.filter(m => m.material.name === STRUCTURE_MATERIAL),
           afloat: drawn.children.filter(isAfloat), solid: drawn.children.filter(m => m.material.name !== STRUCTURE_MATERIAL && !isAfloat(m)),
         });
+        // Allocate local shadows only after all structures are visible again.
+        selectYardLights(profile, spec);
         shadowView.elements[0] = NaN; // new light, new maps
         current = { camera: spec, profile, lods, light };
       },
@@ -221,7 +235,8 @@ export async function createRuntime(pkg, options) {
         return {
           state, backend, waterOpticalProfile, shoreFoamProfile, reflectionProfile, cloudModel, auroraModel, camera: current.camera, lighting: current.profile && { ...current.profile, exposure: current.light.exposure, lampExposure: exposureFromEv100(current.profile.lampExposureEv100), sunLux: current.light.sunLux, skyHorizontalLux: current.light.skyHorizontalLux.map(v => Number(v.toPrecision(6))) },
           lod: { reviewOverride: options.reviewLod ?? null, method: 'scene descriptor policy per instance; terrain review refines by actual screen-space error', pixelThreshold, terrainReviewMaxErrorPixels: TERRAIN_REVIEW_MAX_ERROR_PIXELS, summary: summarizeLods(current.lods), instances: current.lods },
-          localFixtures: { method: 'photographic yard and entrance spill spotlights', castShadows: false, lights: yardPlan },
+          localFixtures: { method: 'photographic spotlights with bounded local shadow maps', castShadows: localShadowPlan.length > 0,
+            shadowBudget: LOCAL_SHADOW_LIMIT, shadowMaps: localShadowPlan, lights: yardPlan },
           reflection: { method: 'planar mirror pass', size: [water.reflectionTarget.width, water.reflectionTarget.height] },
           shadows: { method: 'fitted cascades', cascades: 4, mapSize: shadowMapSize,
             subjectDistanceMetres: sun.shadow.subjectDistance, splitDistancesMetres: sun.shadow.splitDistances,
