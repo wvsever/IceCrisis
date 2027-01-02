@@ -7,15 +7,13 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 
-sys.path.append(str(Path(__file__).resolve().parent / "release"))  # dormant release code
 import runtime_preview as preview
 import scene_preview
 import source_verify
 from scene_render_shards import SHARD_COUNT
-from test_integrated_lifecycle import LocalGitAPI, SPECS
+from synthetic_candidates import LocalGitAPI, SPECS
 
 
 def require(ok, message):

@@ -1,6 +1,8 @@
-#!/usr/bin/env python3
-"""Immutable, single-revision candidate publisher. Never modifies refs or opens PRs."""
-import argparse
+"""Checks one candidate folder and stores it, whole and unchanged, in a Git repository.
+
+Model production runs this against a temporary repository with synthetic files,
+see synthetic_candidates.py. It refuses to write to GitHub.
+"""
 import base64
 import hashlib
 import json
@@ -11,11 +13,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the factory itself
 from factory_paths import FACTORY as HERE, FACTORY_PATH, ROOT
 
 sys.path.insert(0, str(ROOT / "tools"))
-from publish_artwork import API, token, optional_ref, verify_blob, verify_commit
+from publish_artwork import API, optional_ref, verify_blob, verify_commit
 from transfer_binary import metadata, payload
 
 PREFIX = "games/arctic-leap/candidates/"
@@ -66,27 +67,21 @@ def read_remote(api, item, limit=MAX_FILE):
     return data
 
 
-def load_local(directory):
-    require(directory.is_dir() and not directory.is_symlink(), "Invalid candidate directory")
-    files = {}
-    total = 0
-    for p in directory.iterdir():
-        require(len(files) < MAX_FILES and NAME.fullmatch(p.name) and not p.is_symlink() and p.is_file(), "Unexpected candidate entry")
-        require(0 < p.stat().st_size <= MAX_FILE, "Candidate size limit")
-        with p.open("rb") as f:
-            data = f.read(MAX_FILE + 1)
-        require(0 < len(data) <= MAX_FILE, "Candidate size limit")
-        total += len(data)
-        require(total <= MAX_TOTAL, "Candidate aggregate size limit")
-        files[p.name] = data
-    return files
+def strict_json(data):
+    def pairs(items):
+        result = {}
+        for k, v in items:
+            require(k not in result, "Duplicate JSON property")
+            result[k] = v
+        return result
+
+    def constant(_):
+        raise ValueError("Non-finite JSON")
+    return json.loads(data, object_pairs_hook=pairs, parse_constant=constant)
 
 
 def describe(files, specs):
     require("candidate.json" in files and len(files["candidate.json"]) <= 65536, "Missing or oversized descriptor")
-    # Match the authority's strict parsing rules before handing bytes to Node.
-    # Local import avoids a module initialization cycle.
-    from verify_acceptance import strict_json
     m = strict_json(files["candidate.json"])
     require(isinstance(m, dict), "Invalid descriptor")
     asset = m.get("id")
@@ -192,16 +187,10 @@ def exact_directory(api, tree, path, files):
 
 
 def publish(api, expected_main, files, manifest_bytes, validate=validate_snapshot):
-    require(not isinstance(api, API), "AUTHORITY_UNAVAILABLE: direct production Git publication disabled")
-    return _project_candidate(api, expected_main, files, manifest_bytes, validate=validate)
-
-
-def _project_candidate(api, expected_main, files, manifest_bytes, validate=validate_snapshot, *, require_current=True, select_commit=None):
-    """Trusted projection implementation; private name is not an authorization boundary."""
+    require(not isinstance(api, API), "Candidates are not published to GitHub")
     require(SHA.fullmatch(expected_main), "Invalid pinned main")
     main = expected_main
-    if require_current:
-        require(api.get("git/ref/heads/main")["object"]["sha"] == main, "main changed; reconcile first")
+    require(api.get("git/ref/heads/main")["object"]["sha"] == main, "main changed; reconcile first")
     base_tree = api.get("git/commits/" + main)["tree"]["sha"]
     require(read_remote(api, lookup(api, base_tree, MANIFEST)) == manifest_bytes, "Manifest differs from pinned main")
     specs = {s["id"]: s for s in json.loads(manifest_bytes)["assets"]}
@@ -230,21 +219,16 @@ def _project_candidate(api, expected_main, files, manifest_bytes, validate=valid
     new_tree = api.call("POST", "git/trees", {"base_tree": base_tree, "tree": entries})["sha"]
     require(new_tree != base_tree, "Empty publication")
     existing = optional_ref(api, branch)
-    def create_commit():
-        return api.call("POST", "git/commits", {"message": "Submit Arctic Leap candidate " + m["id"] + " " + m["revision"], "tree": new_tree, "parents": [main]})["sha"]
-    if select_commit is not None:
-        commit = select_commit(branch, new_tree, main, existing, create_commit)
-        require(existing is None or existing == commit, "PROJECTION_REF_CHANGED")
-    else:
-        commit = create_commit() if existing is None else existing
+    commit = existing
+    if commit is None:
+        commit = api.call("POST", "git/commits", {"message": "Submit Arctic Leap candidate " + m["id"] + " " + m["revision"], "tree": new_tree, "parents": [main]})["sha"]
     def verify_candidate(commit):
         obj = api.get("git/commits/" + commit)
         require(obj["tree"]["sha"] == new_tree and [p["sha"] for p in obj["parents"]] == [main], "Conflicting or stale immutable branch; manual reconciliation required")
         exact_directory(api, new_tree, path, files)
         verify_commit(api, commit, new_tree, records, scoped)
     verify_candidate(commit)
-    if require_current:
-        require(api.get("git/ref/heads/main")["object"]["sha"] == main, "main changed before publication")
+    require(api.get("git/ref/heads/main")["object"]["sha"] == main, "main changed before publication")
     if existing is None:
         try:
             api.call("POST", "git/refs", {"ref": "refs/heads/" + branch, "sha": commit})
@@ -253,39 +237,12 @@ def _project_candidate(api, expected_main, files, manifest_bytes, validate=valid
             observed = optional_ref(api, branch)
             if observed is None:
                 raise
-            require(select_commit is None or observed == commit, "PROJECTION_REF_CHANGED")
             verify_candidate(observed)
             commit = observed
     require(optional_ref(api, branch) == commit, "Branch changed during publication")
     verify_candidate(commit)
     require(optional_ref(api, branch) == commit, "Branch changed during readback")
-    if require_current:
-        require(api.get("git/ref/heads/main")["object"]["sha"] == main, "main advanced after publication; reconcile before PR")
+    require(api.get("git/ref/heads/main")["object"]["sha"] == main, "main advanced after publication; reconcile before PR")
     return {"status": "candidate-bytes-verified", "base": main, "branch": branch, "commit": commit,
             "tree": new_tree, "revision": m["revision"], "verified": records,
-            "structuralAcceptance": False, "artisticAcceptance": False, "runtimeAcceptance": False,
-            "nextAction": "Reconcile existing PR or open scoped draft PR through GitHub connector"}
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("directory", type=Path)
-    parser.add_argument("--expected-main", required=True)
-    parser.add_argument("--publish", action="store_true", help="Explicitly authorize creation of immutable candidate branch")
-    args = parser.parse_args()
-    files = load_local(args.directory)
-    manifest_bytes = (HERE / "manifest.json").read_bytes()
-    if not args.publish:
-        m, spec, path = describe(files, {s["id"]: s for s in json.loads(manifest_bytes)["assets"]})
-        validate_snapshot(files, m, spec)
-        print(json.dumps({"status": "local-preflight-only", "path": path, "verified": {k: digest(v) for k,v in files.items()}}, indent=2))
-        return
-    raise ValueError("AUTHORITY_UNAVAILABLE: production publication is disabled until a protected authority is deployed")
-
-
-if __name__ == "__main__":
-    try:
-        main()
-    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
-        print("Publication refused: " + str(exc), file=sys.stderr)
-        sys.exit(1)
+            "structuralAcceptance": False, "artisticAcceptance": False, "runtimeAcceptance": False}

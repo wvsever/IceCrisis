@@ -4,15 +4,13 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.append(str(Path(__file__).resolve().parent / "release"))  # dormant release code
 import runtime_preview as p
 import optimized_preview as o
-from test_integrated_lifecycle import LocalGitAPI, fixture, HERE, SPECS
+from synthetic_candidates import LocalGitAPI, fixture, HERE, SPECS
 
 
 def wide_fixture(asset, deps=()):

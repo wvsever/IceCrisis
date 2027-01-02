@@ -5,15 +5,13 @@ import math
 import os
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import time
 
-sys.path.append(str(Path(__file__).resolve().parent / "release"))  # dormant release code
 from factory_paths import FACTORY_PATH
 import runtime_preview as preview
 from rigged_lifecycle import blender_run, candidate
-from test_integrated_lifecycle import LocalGitAPI, SPECS, fixture
+from synthetic_candidates import LocalGitAPI, SPECS, fixture
 from visual_qa import png_parts
 from scene_scale import require_scale
 from scene_render_profile import profile, validate_profile, validate_png_header
