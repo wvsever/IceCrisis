@@ -28,6 +28,9 @@ import { RallySound } from './sound.ts';
 import { middle, Speed } from './speed.ts';
 import type { Shown } from './view/car.ts';
 import { keyWheel } from './keys.ts';
+import { Motion, WORDS } from './motion.ts';
+import { FEEL, TiltWheel } from './tilt.ts';
+import { Touch } from './touch.ts';
 import { LIGHTS, World, type LightName } from './view/world.ts';
 
 const get = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E, query = new URLSearchParams(location.search), debug = query.has('debug');
@@ -61,15 +64,16 @@ function blowing() { const { wind } = stage, { car, s, tick } = run; return wind
 function demo(): Run { const r = newRun(stage); r.tick = 0; return r; }
 function begin() {
   if (film) { film = menuRun = null; get('film').hidden = true; }
-  beside = null; run = newRun(stage); before = pose(run.car); keys = IDLE; wheel.at = 0; tape = new Tape(); passed = new Passed(); haunt(); hud.gap.textContent = ''; phase = 'run'; held.clear(); chase.jump(); calls.reset(); world?.clear(); steps.due = 0; told = 4; behind = 0; get('split').textContent = ''; big('');
+  beside = null; run = newRun(stage); before = pose(run.car); keys = IDLE; wheel.at = 0; touch.clear(); wait = 0; awake(true); tape = new Tape(); passed = new Passed(); haunt(); hud.gap.textContent = ''; phase = 'run'; held.clear(); chase.jump(); calls.reset(); world?.clear(); steps.due = 0; told = 4; behind = 0; get('split').textContent = ''; big('');
   get('menu').hidden = true; get('hud').hidden = false; (document.activeElement as HTMLElement | null)?.blur();
 }
 function menu(to: 'menu' | 'paused' | 'done') {
-  phase = to; showSpeed(); get<HTMLButtonElement>('measure').disabled = to === 'paused' || !device(); get('menu').hidden = false; get('hud').hidden = true; calls.quiet(); get('start').textContent = to === 'paused' ? 'Go on' : to === 'done' ? 'Drive again' : 'Start the stage'; again.hidden = to !== 'paused'; get('result').hidden = to !== 'done'; (to === 'done' ? get('result-title') : get('start')).focus(); get('menu').scrollTop = 0;
+  phase = to; touch.clear(); awake(false); get('turn').hidden = true; showSpeed(); showSteer(); get<HTMLButtonElement>('measure').disabled = to === 'paused' || !device(); get('menu').hidden = false; get('hud').hidden = true; calls.quiet(); get('start').textContent = to === 'paused' ? 'Go on' : to === 'done' ? 'Drive again' : 'Start the stage'; again.hidden = to !== 'paused'; get('result').hidden = to !== 'done'; (to === 'done' ? get('result-title') : get('start')).focus(); get('menu').scrollTop = 0;
 }
-const again = Object.assign(document.createElement('button'), { textContent: 'Start from the beginning', type: 'button', hidden: true }); get('start').after(again); again.addEventListener('click', begin);
-function resume() { phase = 'run'; get('menu').hidden = true; get('hud').hidden = false; held.clear(); (document.activeElement as HTMLElement | null)?.blur(); }
-get('start').addEventListener('click', () => { sound.start(); if (phase === 'paused') resume(); else begin(); });
+const again = Object.assign(document.createElement('button'), { textContent: 'Start from the beginning', type: 'button', hidden: true }); get('start').after(again); again.addEventListener('click', () => { sound.start(); if (!fingers || steering !== 'tilt' || motion.live) begin(); else void tilted().then((on) => { if (on && phase !== 'run') begin(); }); });
+function resume() { phase = 'run'; get('menu').hidden = true; get('hud').hidden = false; held.clear(); if (fingers) { wait = READY; told = 4; } awake(true); (document.activeElement as HTMLElement | null)?.blur(); }
+const go = () => { if (phase === 'paused') resume(); else begin(); };
+get('start').addEventListener('click', () => { sound.start(); if (!fingers || steering !== 'tilt' || motion.live) go(); else void tilted().then((on) => { if (on && phase !== 'run') go(); }); });
 const named = (m: string) => m[0]!.toUpperCase() + m.slice(1), showBest = () => {
   const won = best && medalOf(best.finish, stage.medals); get('best').textContent = best ? `Your best time: ${timeOf(best.finish)}${won ? `, ${won}` : ''}` : '';
   get('medals').innerHTML = MEDALS.map((m, n) => `<li class="${m}${best && best.finish <= stage.medals[n]! ? ' won' : ''}"><b>${named(m)}</b> ${timeOf(stage.medals[n]!).slice(0, -3)}</li>`).join('');
@@ -91,6 +95,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'Escape' && phase === 'paused' && !e.repeat) resume();
 });
 addEventListener('blur', () => { if (phase === 'run' && !debug) menu('paused'); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && phase === 'run') menu('paused'); });
 function nextView() { chase.view = VIEWS[(VIEWS.indexOf(chase.view) + 1) % VIEWS.length]!; chase.jump(); }
 const wheel = keyWheel(); let padView = false, padAgain = false, near = false;
 get('again-film').addEventListener('click', play); get('film').addEventListener('click', stop);
@@ -99,8 +104,41 @@ function readKeys(seconds: number): Keys {
   const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard'), on = (n: number) => pad?.buttons[n]?.value ?? 0, x = pad?.axes[0] ?? 0, stick = Math.abs(x) < 0.08 ? 0 : Math.sign(x) * ((Math.abs(x) - 0.08) / 0.92) ** 1.25;
   const view = on(2) > 0.5; if (view && !padView) nextView(); padView = view; const again2 = on(8) > 0.5; if (again2 && !padAgain) begin(); padAgain = again2;
   const turned = wheel.step(held.either(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']), seconds);
-  byKey = !stick && !on(7) && !on(6);
-  return { gas: Math.max(Number(held.on('KeyW', 'ArrowUp')), on(7)), brake: Math.max(Number(held.on('KeyS', 'ArrowDown')), on(6)), wheel: stick || turned, hand: held.on('Space') || on(0) > 0.5, back: held.on('KeyR') || on(3) > 0.5 };
+  // A stick goes before keys, and keys before the phone, so that two of them never pull at the same wheel.
+  const thumb = touch.step(seconds), phone = !fingers ? 0 : steering === 'tilt' ? tilt.step(seconds) : thumb; byKey = !stick && !on(7) && !on(6);
+  return { gas: Math.max(Number(held.on('KeyW', 'ArrowUp') || touch.on('gas')), on(7)), brake: Math.max(Number(held.on('KeyS', 'ArrowDown') || touch.on('brake')), on(6)), wheel: stick || turned || phone, hand: held.on('Space') || touch.on('hand') || on(0) > 0.5, back: held.on('KeyR') || touch.on('back') || on(3) > 0.5 };
+}
+
+// ---- A phone: thumbs, and turning it like a wheel ----
+/** Seconds of standing still after a pause, to take hold of the phone again. */ const READY = 1.5;
+const touch = new Touch(get('pad'), { gas: get('pad-gas'), brake: get('pad-brake'), hand: get('pad-hand'), back: get('pad-back') }), tilt = new TiltWheel({ lock: clamp(Number(store.read('lock')) || FEEL.lock, 20, 70) }), motion = new Motion(tilt);
+/** Whether fingers drive. A computer with a touchscreen finds out at the first touch. */ let fingers = false, steering: 'tilt' | 'thumb' = store.read('steering') === 'tilt' ? 'tilt' : 'thumb', wait = 0, lamp: WakeLockSentinel | null = null;
+function byFinger() { if (fingers) return; fingers = true; document.documentElement.classList.add('touch'); get('film').textContent = 'Stop the film'; resize(); showSteer(); }
+/** The screen stays on during a run: a thumb that only holds the gas may not count as use. */
+async function awake(on: boolean) { if (!on) { const l = lamp; lamp = null; await l?.release().catch(() => {}); } else if (fingers && !lamp) try { const l = await navigator.wakeLock?.request('screen'); if (phase === 'run') lamp = l ?? null; else await l?.release(); } catch { /* It may go dark then. */ } }
+function showSteer(words = '') {
+  const on = steering === 'tilt'; get('steer').hidden = !fingers; document.documentElement.classList.toggle('tilt', on); get('motion').textContent = on ? 'Steer with your thumb instead' : 'Enable motion steering'; get('lock-row').hidden = !on; get('lock-words').textContent = `${tilt.feel.lock}°`;
+  get('steer-words').textContent = words || (on ? 'You turn the phone like a wheel. As you hold it when the run starts or goes on is straight ahead.' : 'You steer with your left thumb, sliding sideways.');
+}
+function steerBy(how: 'tilt' | 'thumb', words = '') { steering = how; store.write('steering', how); touch.clear(); showSteer(words); }
+/** Starts the sensor, straight from a tap. Without it the thumb steers. */
+async function tilted() { const answer = await motion.ask(); if (answer === 'on') steerBy('tilt'); else steerBy('thumb', WORDS[answer]); return answer === 'on'; }
+get('motion').addEventListener('click', () => { if (steering === 'tilt') { motion.stop(); steerBy('thumb'); } else void tilted(); });
+const lock = get<HTMLInputElement>('lock'); lock.value = String(tilt.feel.lock); lock.addEventListener('input', () => { tilt.feel.lock = Number(lock.value); store.write('lock', lock.value); showSteer(); });
+get('pad-pause').addEventListener('click', () => { if (phase === 'run') menu('paused'); }); get('pad-view').addEventListener('click', nextView); get('turn-menu').addEventListener('click', () => menu('paused'));
+/** The phone was turned over to its other side: what was held is let go, and straight ahead is found again. */
+const turnedOver = () => { touch.clear(); if (fingers && phase === 'run') { wait = READY; told = 4; } }; addEventListener('orientationchange', turnedOver); screen.orientation?.addEventListener?.('change', turnedOver);
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') byFinger(); }, true);
+/** What drives now, in one word. */
+const drivenBy = (): 'gamepad' | 'motion' | 'touch' | 'keys' => (!byKey ? 'gamepad' : !fingers || held.codes.size ? 'keys' : steering === 'tilt' ? 'motion' : 'touch');
+/** Whether the run has to stand still: the phone is upright, or is just being taken hold of. */
+function waits(seconds: number): boolean {
+  if (!fingers || phase !== 'run') return false; const upright = innerHeight > innerWidth; get('turn').hidden = !upright; if (upright) { touch.clear(); wait = READY; told = 4; return true; }
+  const tilts = steering === 'tilt'; if (tilts && !motion.live) { menu('paused'); showSteer('The motion sensor has stopped. Go on to try it again, or steer with your thumb.'); return true; }
+  // Until the car may go, straight ahead is however the phone is held.
+  if (tilts && (wait > 0 || run.tick <= 0)) tilt.centre();
+  if (wait > 0) { wait -= seconds; if (wait > 0) { big(!tilts ? 'Ready?' : tilt.flat ? 'Hold the phone up like a wheel' : 'Hold it straight', Infinity, true); return true; } big(''); }
+  return false;
 }
 
 // ---- Settings ----
@@ -123,19 +161,19 @@ ghosts.checked = store.read('ghost') !== 'off'; ghosts.addEventListener('change'
 
 // ---- What is shown ----
 const hud = { clock: get('clock'), split: get('split'), speed: get('speed'), gear: get('gear'), harm: get('harm'), gap: get('gap'), revs: get('revs'), bar: get('revs').firstElementChild as HTMLElement, way: get('way').firstElementChild as HTMLElement, big: get('big') };
-for (const s of stage.splits) { const u = document.createElement('u'); u.style.bottom = `${(s / stage.finish) * 100}%`; get('way').append(u); }
+for (const s of stage.splits) { const u = document.createElement('u'); u.style.setProperty('--at', `${(s / stage.finish) * 100}%`); get('way').append(u); }
 let told = 4, behind = 0, until = 0;
 function big(text: string, seconds = Infinity, less = false) { hud.big.textContent = text; hud.big.classList.toggle('less', less); until = time + seconds; }
 /** What happened in a step that people have to hear about. */
 function tell(was: { splits: number; resets: number; finish: number | null }) {
   const left = Math.ceil(-run.tick / RATE); if (run.tick <= 0 && left < told) { told = left; sound.count(left === 0); if (left) big(String(left)); else big('Go!', 1); }
   if (run.splits.length > was.splits) { const n = was.splits, t = run.splits[n]!, old = best?.splits[n], ahead = old !== undefined && t <= old; hud.split.textContent = `Split ${n + 1}  ${timeOf(t)}${old === undefined ? '' : `  ${signed(t - old, timeOf)}`}`; hud.split.className = old === undefined ? '' : ahead ? 'ahead' : 'behind'; sound.split(old === undefined || ahead); }
-  if (run.finish === null && run.resets === was.resets && (run.astray === 4 * RATE || run.stuck === 1.5 * RATE)) big('R: back on the road, for 5 seconds', 2.5, true);
+  if (run.finish === null && run.resets === was.resets && (run.astray === 4 * RATE || run.stuck === 1.5 * RATE)) big(`${fingers ? 'Reset' : 'R'}: back on the road, for 5 seconds`, 2.5, true);
   if (run.resets > was.resets) { big('Back on the road: 5 seconds added', 2.5, true); chase.jump(); before = pose(run.car); }
   if (run.finish !== null && was.finish === null) { sound.count(true); big(timeOf(run.finish)); behind = time + 3.5; }
 }
 function show() {
-  const { car } = run, rev = clamp(car.rpm / RALLY_CAR.redline, 0, 1); hud.clock.textContent = timeOf(clockOf(run)); hud.speed.textContent = String(Math.round(speedOf(car) * 3.6)); hud.gear.textContent = car.gear < 0 ? 'R' : String(car.gear); hud.bar.style.transform = `scaleX(${rev})`; hud.revs.classList.toggle('high', rev > 0.93); hud.way.style.bottom = `${clamp(run.s / stage.finish, 0, 1) * 100}%`;
+  const { car } = run, rev = clamp(car.rpm / RALLY_CAR.redline, 0, 1); hud.clock.textContent = timeOf(clockOf(run)); hud.speed.textContent = String(Math.round(speedOf(car) * 3.6)); hud.gear.textContent = car.gear < 0 ? 'R' : String(car.gear); hud.bar.style.transform = `scaleX(${rev})`; hud.revs.classList.toggle('high', rev > 0.93); hud.way.style.setProperty('--at', `${clamp(run.s / stage.finish, 0, 1) * 100}%`);
   const { engine, bent } = car.harm, broken = [engine > 0.02 ? `Engine ${Math.round((1 - engine) * 100)}%` : '', Math.abs(bent) > 0.002 ? `Pulls ${bent > 0 ? 'right' : 'left'}` : ''].filter(Boolean).join(' · '); if (hud.harm.textContent !== broken) hud.harm.textContent = broken;
   if (time > until) big(''); calls.update(run.s, speedOf(car));
 }
@@ -145,8 +183,8 @@ const wish = query.get('backend'), requested: Requested = debug && (wish === 'we
 const { lost, avoid, forget } = recovery({ key: 'bear-left-rally:graphics', requested, backend: () => graphics?.backend ?? null, stopped(why, reload) { if (failure) return; failure = why; console.error(`Drawing has stopped. ${why}`); if (reload && !debug) return void location.reload(); trouble('The graphics stopped.'); } });
 function trouble(text: string) { if (phase === 'run') menu('paused'); note(`${text} Reload the page to try again, or try another browser.`); get<HTMLButtonElement>('start').disabled = true; get('start').textContent = 'No picture'; const b = Object.assign(document.createElement('button'), { textContent: 'Reload', type: 'button' }); b.addEventListener('click', () => { forget(); location.reload(); }); get('note').after(b); }
 const pace = new Pace(), full = debug ? 1 : Math.min(devicePixelRatio, 1.5), ratio = () => full * Math.min(1, 0.6 / full) ** (pace.level / LEVELS);
-function resize() { document.documentElement.style.setProperty('--ui', String(clamp(Math.min(innerWidth / 1280, innerHeight / 720), 0.75, 2))); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio()); graphics.renderer.setSize(innerWidth, innerHeight, false); } }
-addEventListener('resize', resize); resize();
+function resize() { document.documentElement.style.setProperty('--ui', String(clamp(Math.min(innerWidth / 1280, innerHeight / 720), fingers ? 0.875 : 0.75, 2))); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio()); graphics.renderer.setSize(innerWidth, innerHeight, false); } }
+addEventListener('resize', resize); resize(); if (matchMedia('(hover: none) and (pointer: coarse)').matches) byFinger();
 
 const between = (a: Shown, b: Shown, k: number): Shown => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), z: lerp(a.z, b.z, k), yaw: a.yaw + turn(b.yaw - a.yaw) * k, pitch: lerp(a.pitch, b.pitch, k), roll: lerp(a.roll, b.roll, k), steer: lerp(a.steer, b.steer, k), press: a.press.map((p, n) => lerp(p, b.press[n]!, k)) });
 /** One step of the rules, by the player or by the car itself. */
@@ -203,13 +241,13 @@ let last = 0;
 function frame(now: number) {
   requestAnimationFrame(frame); const seconds = Math.min(0.1, (now - last) / 1000); last = now; if (!world || failure || still) return;
   if (document.hasFocus() && !debug && seconds && pace.feed(seconds)) resize();
-  const moves = phase !== 'paused'; if (moves) {
+  const waiting = waits(seconds), moves = phase !== 'paused' && !waiting; if (moves) {
     time += seconds; steps.add(seconds); if (phase === 'run' && !auto) keys = readKeys(seconds);
     while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done' || phase === 'film') keys = IDLE; else if (auto) keys = autopilot(stage, run); if (beside && phase === 'run') { run.stuck = run.astray = 0; keys = { ...IDLE, gas: 1 }; if (beside.held) { run.car.vx *= 0.2; run.car.vz *= 0.2; } } once(phase === 'run' && !auto && !beside && byKey ? braked(run, helps.checked ? helped(stage, run, keys) : keys) : keys); }
     if (film) { film.until ||= film.copy.ended || run.finish !== null ? time + 3 : 0; if (film.until && time > film.until) stop(); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }
-  sound.update(run.car, film ? 0.7 : keys.gas, phase === 'run' || phase === 'film', tyres(run.car), world?.tunnel?.car.roofed, blowing(), stones(run.car)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
+  sound.update(run.car, film ? 0.7 : keys.gas, (phase === 'run' && !waiting) || phase === 'film', tyres(run.car), world?.tunnel?.car.roofed, blowing(), stones(run.car)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
 }
 
 async function open() {
@@ -224,6 +262,7 @@ requestAnimationFrame(frame);
 // For checks and pictures: the page stands still, and goes on by so many steps.
 if (debug) Object.assign(window, { rally: {
   stage, camera, get world() { return world; }, get run() { return run; }, get phase() { return phase; }, get land() { return world?.landscape ?? null; }, get graphics() { return { ...(graphics && describe(graphics)), frames, failure, ready: !!world }; },
+  /** What the player drives with. */ get input() { return { mode: drivenBy(), live: motion.live, keys }; },
   hold(on: boolean) { still = on; }, begin,
   /** The car drives the run itself, on the clock of the page. */ auto(on: boolean) { auto = on; },
   /** Races a ghost that the car drove by itself. */ rival(brave: number) { const r = newRun(stage), t = new Tape(); while (r.finish === null && r.tick < RATE * 400) step(stage, r, t.add(autopilot(stage, r, brave))); record = t; ghosts.checked = true; begin(); },
