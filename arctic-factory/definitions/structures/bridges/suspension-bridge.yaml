@@ -1,0 +1,17 @@
+schemaVersion: 1
+id: suspension-bridge
+extends: great-bridge
+title: Suspension bridge of a fjord
+parameters: {over: suspension, crown: 17, pylon: portal, beams: plate, railing: pickets, rise: 3}
+materials:
+  pylon: {tint: [0.72, 0.71, 0.67]}
+  girders: {tint: [0.16, 0.30, 0.24]}
+  steel: {tint: [0.16, 0.30, 0.24]}
+  railing: {tint: [0.16, 0.30, 0.24]}
+variations:
+  small:
+    title: Old suspension bridge of one lane
+    parameters: {length: 96, span: 32, height: 6, width: 4.2, crown: 9, rise: 1.2, road: planks, beams: slab, railing: timber, pylon: twin, pier: trestle}
+    materials:
+      pylon: {surface: painted-steel, tint: [0.44, 0.16, 0.09], wear: 0.7}
+      steel: {tint: [0.44, 0.16, 0.09], wear: 0.7}

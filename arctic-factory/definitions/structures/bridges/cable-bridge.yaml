@@ -1,0 +1,25 @@
+schemaVersion: 1
+id: cable-bridge
+extends: great-bridge
+title: Cable-stayed bridge with pylons like an A
+parameters: {beams: box, over: cable-stayed, crown: 30, pylon: a-frame, hangers: fan, railing: wires, path: {side: starboard, width: 1.5}, width: 11}
+materials:
+  cables: {tint: white}
+components:
+  - {id: lamps, type: lamps, spacing: 30, height: 7, style: straight, paint: white}
+variations:
+  harp:
+    title: Cable-stayed bridge in red, with parallel cables
+    parameters: {pylon: h-frame, hangers: upright, crown: 26, beams: plate, railing: barrier, path: {side: none}}
+    materials:
+      pylon: {surface: painted-steel, tint: [0.56, 0.11, 0.08], wear: 0.3}
+      girders: {tint: [0.56, 0.11, 0.08]}
+      steel: {tint: [0.56, 0.11, 0.08]}
+      railing: {tint: white}
+  needle:
+    title: Cable-stayed bridge on leaning needles
+    parameters: {length: 120, span: 40, height: 10, crown: 24, pylon: needle, beams: slab, railing: pickets, bend: 8}
+    materials:
+      pylon: {surface: painted-steel, tint: white, wear: 0.2}
+      railing: {tint: teal}
+      path: {tint: teal}
