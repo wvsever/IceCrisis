@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "requestId": "rf-d0dfcb91-97bf-4c87-9007-22fd33d62989",
+  "sessionId": "afr05-glacier-followup-0102",
+  "operation": "landscape.capture",
+  "baseCommit": "3ab6135ce71083660de36b3898d5d70cd651caea",
+  "createdAt": "2027-01-02T11:44:27.588Z",
+  "parameters": {
+    "factory": "arctic-factory",
+    "stage": "DEV",
+    "scene": "AF-LANDSCAPE-001",
+    "camera": "fjord-glacier",
+    "lighting": "neutral-overcast",
+    "backend": "webgpu"
+  }
+}
