@@ -61,6 +61,15 @@ class Plan:
         return worn(finish, profile.wear_for(finish.surface, finish.wear,
                                             k.rand(f"office-ageing:{slot}:{region}")))
 
+    def film_finish(self, k, slot, region):
+        """Optional age-related reflectance change; retain authored wear and geometry."""
+        finish = self.finishes[slot]
+        if self.condition == "reference":
+            return finish
+        profile = _EXPOSURE[self.condition][region]
+        return finish._replace(tint=profile.film_tint(
+            finish.surface, finish.tint, finish.wear, k.rand(f"office-film:{slot}:{region}")))
+
     def on(self, host, *types):
         return [c for c in self.components.values() if c.host == host and (not types or c.type in types)]
 
@@ -146,7 +155,7 @@ def fixture(k, p, c):
         return
     if kind == "panel-joints":
         if d < 2:
-            joints(k, c.offsets, p.terrace, p.eave, f["cladding-joint"])
+            joints(k, c.offsets, p.terrace, p.eave, p.film_finish(k, "cladding-joint", "runoff"))
         return
     u, y = c.position[:2]
     if kind == "round-window":
@@ -155,10 +164,10 @@ def fixture(k, p, c):
         return
     w, h, key = c.width, c.height, c.get("snowKey") or c.id
     if kind == "window":
-        window(k, u, y, w, h, {"frame": f["window-frame"], "sill": f["window-sill"], "shutter": f["window-shutter"], "dark": f["glass-dark"].tint, "lit": f["glass-lit"].tint},
+        window(k, u, y, w, h, {"frame": f["window-frame"], "sill": p.film_finish(k, "window-sill", "runoff"), "shutter": f["window-shutter"], "dark": f["glass-dark"].tint, "lit": f["glass-lit"].tint},
                c.panes, c.lit, c.closedPanes, key, c.recess, c.sill)
     elif kind == "window-band":
-        window_band(k, u, y, w, h, {"reveal": f["window-frame"], "frame": f["band-frame"], "sill": f["window-sill"], "glass": f["band-glass"].tint,
+        window_band(k, u, y, w, h, {"reveal": f["window-frame"], "frame": f["band-frame"], "sill": p.film_finish(k, "window-sill", "runoff"), "glass": f["band-glass"].tint,
                                     "blinds": (f["blind-dark"].tint, f["blind-light"].tint, f["blind-light"].tint)}, c.panes, key, mullion=c.mullion)
     elif kind == "garage-door":
         sectional_door(k, u, y, w, h, {"reveal": worn(f["plaster"], .1), "door": p.exposed_finish(k, "garage-door", "contact"), "joint": p.exposed_finish(k, "garage-joint", "contact"), "casing": f["rain-pipe"]}, c.recess)
@@ -179,9 +188,10 @@ def masonry(k, p, host, name):
     half = p.half if host in ("parking-front", "street-front") else p.back
     rounds = [(*c.position[:2], c.radius + c.trim) for c in p.on(host, "round-window")]
     holes = lambda *types: [(*c.position[:2], c.width, c.height) for c in p.on(host, *types)]
-    masonry_wall(k, name, half, p.low, p.foot, p.terrace, p.finishes["brick"], p.finishes["plaster"], holes("window"),
+    masonry_wall(k, name, half, p.low, p.foot, p.terrace, p.finishes["brick"], p.film_finish(k, "plaster", "contact"), holes("window"),
                  [(u, y - r, 2 * r, 2 * r) for u, y, r in rounds], holes("garage-door"),
-                 plinth_snow_distance=p.drive.plinth_snow_distance if host == "gable-end" and p.drive else None)
+                 plinth_snow_distance=p.drive.plinth_snow_distance if host == "gable-end" and p.drive else None,
+                 exposed_brick=p.film_finish(k, "brick", "runoff"))
 
 
 def garage(k, p):
@@ -189,12 +199,12 @@ def garage(k, p):
         fixture(k, p, p.door)
     f = p.finishes
     draw_sunken_drive(k, p.drive, p.low, p.door["position"][1] + p.door["height"],
-                      {"floor": f["drive"], "wall": f["garage-wall"], "canopy": f["canopy"], "post": p.exposed_finish(k, "flashing", "runoff", .2)})
+                      {"floor": p.film_finish(k, "drive", "contact"), "wall": p.film_finish(k, "garage-wall", "runoff"), "canopy": p.film_finish(k, "canopy", "runoff"), "post": p.exposed_finish(k, "flashing", "runoff", .2)})
 
 
 def terrace(k, p):
     d, f = k.detail, p.finishes; T, HALF, BACK, NEAR = p.terrace, p.half, p.back, p.near
-    k.panel((-HALF, T, NEAR), (HALF, T, NEAR), (-HALF, T, -BACK), *f["terrace-floor"])
+    k.panel((-HALF, T, NEAR), (HALF, T, NEAR), (-HALF, T, -BACK), *p.film_finish(k, "terrace-floor", "contact"))
     for c, s in (((0, T + .06, -BACK), (2 * HALF + .16, .16, .24)), ((HALF, T + .06, (NEAR - BACK) / 2), (.24, .16, NEAR + BACK)), ((-HALF, T + .06, (NEAR - BACK) / 2), (.24, .16, NEAR + BACK))):
         k.box(c, s, *p.exposed_finish(k, "terrace-edge", "runoff"))
     if d < 2:
@@ -219,10 +229,10 @@ def terrace(k, p):
 
 def gable(k, p):
     """The white end with its staggered rectangles, in its own frame."""
-    k.poly(gable_outline(p.run, p.hang, p.eave, p.ridge), *p.finishes["cladding"])
+    k.poly(gable_outline(p.run, p.hang, p.eave, p.ridge), *p.film_finish(k, "cladding", "roof"))
     for c in p.on("gable", "staggered-joints"):
         for polygon in staggered_joints(p.run, p.hang, p.eave, p.ridge, c.upright, c.level, c.widths[k.detail]):
-            k.poly(polygon, *p.finishes["gable-joint"])
+            k.poly(polygon, *p.film_finish(k, "gable-joint", "runoff"))
 
 
 def roof_trim(k, p):
@@ -238,9 +248,9 @@ def upper_floor(k, p):
     f = p.finishes; white = f["cladding"]; HALF, GABLE, T = p.half, p.gable, p.terrace
     wide = GABLE + HALF; centre = (GABLE - HALF) / 2
     with k.at((centre, 0, p.near), yaw=180):                         # u is centre - x
-        clad_wall(k, wide / 2, p.hang, p.eave + .1, white, p.openings("terrace-front")); draw_fixtures(k, p, "terrace-front")
+        clad_wall(k, wide / 2, p.hang, p.eave + .1, p.film_finish(k, "cladding", "roof"), p.openings("terrace-front")); draw_fixtures(k, p, "terrace-front")
     with k.at((centre, 0, p.far)):                                   # u is x - centre
-        clad_wall(k, wide / 2, T, p.eave + .1, white, p.openings("upper-street-front")); draw_fixtures(k, p, "upper-street-front")
+        clad_wall(k, wide / 2, T, p.eave + .1, p.film_finish(k, "cladding", "roof"), p.openings("upper-street-front")); draw_fixtures(k, p, "upper-street-front")
         k.panel((HALF - centre, p.hang, 0), (wide / 2, p.hang, 0), (HALF - centre, T, 0), *white)
     k.panel((-HALF, T, p.back), (HALF, T, p.back), (-HALF, T, p.far), *worn(white, .1))
     with k.at((GABLE, 0, p.middle), yaw=90):
@@ -261,7 +271,7 @@ def entrance_front(k, p):
 
 
 def entrance_paving(k, p):
-    paving(k, p.paving.areas, p.paving.top, p.finishes["paving"], p.finishes["paving-joint"])
+    paving(k, p.paving.areas, p.paving.top, p.film_finish(k, "paving", "contact"), p.film_finish(k, "paving-joint", "contact"))
 
 
 def entrance(k, p):

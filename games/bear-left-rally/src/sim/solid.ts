@@ -9,7 +9,7 @@ import { LEAST, PIECE, THICK as SNOW, type Walls } from './snow-walls.ts';
 import { ARM, BORE, CAVE, HOOD } from './vallavik.ts';
 import type { Note } from '../../../../arctic-engine/sim/pace-notes.ts';
 import type { Road } from '../../../../arctic-engine/sim/road.ts';
-import { Solid as SolidOf, strike as hit, type Blow as Hit, type Body as Standing, type Fall } from '../../../../arctic-engine/sim/solid.ts';
+import { join, Solid as SolidOf, strike as hit, type Blow as Hit, type Body as Standing, type Fall } from '../../../../arctic-engine/sim/solid.ts';
 
 export type Kind = 'pole' | 'arrow' | 'cloth' | 'ice' | 'gate' | 'rock' | 'tree' | 'cabin' | 'cairn' | 'rack' | 'rail' | 'wall' | 'house' | 'guard' | 'snow';
 /** One of them, as the engine lets a car hit it. */
@@ -75,7 +75,7 @@ export function solidOf({ road, ground, notes, edge, every, stones, start, split
   // Guard stones, set by hand: no two are as large, as far apart or as straight in the row.
   if (guards) { const stood: number[][] = []; for (const [from, to, way] of guards) for (let k = Math.ceil(from / GUARD.every); k * GUARD.every < to; k++) { const s = k * GUARD.every + (some(k, 50 + way) - 0.5) * 0.7, p = road.pointAt(s, way * (edge + 0.42 + (some(k, 52 + way) - 0.5) * 0.16)); if (s < 8 || s > road.length - 8 || gates.some((g) => Math.abs(g - s) < 2.5) || stood.some(([a, b]) => Math.hypot(a! - p.x, b! - p.z) < 1.1)) continue; stood.push([p.x, p.z]); all.push({ id: all.length, kind: 'guard', x: p.x, z: p.z, ax: 0, az: 0, r: GUARD.r * (0.85 + 0.35 * some(k, 54 + way)), top: ground.height(p.x, p.z) + GUARD.high * (0.75 + 0.5 * some(k, 56 + way)), s, side: way * (edge + 0.42), n: n++, way: 'left' }); } }
   if (tunnel) walls(road, tunnel, (x, z, ax, az, r, high, s, side) => all.push({ id: all.length, kind: 'wall', x, z, ax, az, r, top: ground.height(x, z) + high, s, side, n: n++, way: 'left' }));
-  return new Solid(all);
+  return new Solid(join(all, (b) => b.kind === 'rail' || b.kind === 'wall'));
 }
 
 /** The walls of a tunnel and of the cavern in it, the pillar, and the barriers before the closed tunnel. */
