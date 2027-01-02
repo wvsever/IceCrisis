@@ -32,6 +32,8 @@ Every link below is an actual source page containing a photograph or official ga
 
 Reproduce red timber rorbuer with believable foundation heights and roofs, pier layout, island proportions, peak outlines and the bridge approach. Reconstruct from multiple angles; do not paste a photo as a backdrop.
 
+**State (2 January 2027):** the stage `hamnoy` follows the real E10, one to one, from north of Hamnøy over Toppøya, Olenilsøya, Sakrisøya and Andøya to the junction at Reine: 5.3 km, 2.7 to 23 m over the sea, four bridges, at most 10% steep. Centreline, heights, shores, bridge lines, places and sizes of about 350 houses, fields of fish racks, trees near the road and the skyline come from Kartverket's 1 m height models through [`survey_hamnoy.py`](../../../arctic-factory/sources/survey_hamnoy.py). Compared by eye with two photographs of the Norwegian Scenic Routes (the harbour of Hamnøy in winter on the [Lofoten page](https://www.nasjonaleturistveger.no/en/routes/lofoten/), and Reine from Reinehalsen; looked at only, none kept): the outline of the peaks and the layout agree. BLR-NO-P01 and P02 could not be opened (Wikimedia refused the downloads). Colours, windows, decks, posts and boats are invented; quays, footbridges and the narrow width of the real bridges are missing. The older, invented stage Lofoten stays.
+
 ### 02 — Atlantic Ocean Road
 
 First version, 1 January 2027: the stage Atlantic Road, 3.2 km on measured ground, with `AF-LANDSCAPE-007` of the Arctic Factory. The sea has been open since the same day, in both builds: swell that breaks on the rocks with spray, calmer water behind the islands, and ferries. Not there yet: side wind.
@@ -101,6 +103,8 @@ Reconstruct the road cut, compacted snow banks, irregular plough faces, meltwate
 - BLR-NO-G06 [Official Geiranger–Trollstigen gallery](https://www.nasjonaleturistveger.no/en/routes/geiranger--trollstigen) — Ørnesvingen, Flydalsjuvet and route context.
 
 Use Ørnevegen's authentic road geometry, fjord vista and visible settlement as the finish sequence. Put the finish gate on a credible road section, not in the protected viewpoint or water. The composite is fictional, not a claim that the Trollstigen and Geiranger sectors are adjacent.
+
+**State (2 January 2027):** the stage `ornevegen` follows the real road downhill, one to one. Centreline, heights, rock, gorge, shoreline, skyline, the lines of the waterfalls and the places of 98 houses in Geiranger come from Kartverket's 1 m height models through [`survey_ornevegen.py`](../../../arctic-factory/sources/survey_ornevegen.py): 6.5 km, from 592 to 4 m over the sea, eleven hairpins, at most 12% steep. It starts above Ørnesvingen and finishes on the road beside the shore south of Grande. BLR-NO-P18 to P20 could not be opened (Wikimedia refused the downloads); three pictures of Ørnesvingen on the site of BLR-NO-G06 were looked at, none kept. What is not real is listed in the [README of the game](../README.md#the-stages).
 
 ### Wanted as well — a tunnel with a roundabout inside it (Hardanger)
 

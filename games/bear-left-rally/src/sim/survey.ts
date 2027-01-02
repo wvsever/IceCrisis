@@ -1,4 +1,7 @@
 /** Measured land as a grid of heights, and how it is read. */
+import { distances } from '../../../../arctic-engine/core/distance.ts';
+import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
+
 export interface Grid { /** The corner, metres between two points, and their number along x and z. */ readonly x: number; readonly z: number; readonly step: number; readonly width: number; readonly height: number; /** Metres, row by row. */ readonly at: Float32Array }
 
 /** Smoothly through four points, from the second to the third. */
@@ -12,4 +15,23 @@ export function smoothly({ x: X, z: Z, step, width: W, height: H, at }: Grid, x:
 export function straight({ x: X, z: Z, step, width: W, height: H, at }: Grid, x: number, z: number): number {
   const u = Math.max(0, Math.min(W - 1.001, (x - X) / step)), v = Math.max(0, Math.min(H - 1.001, (z - Z) / step)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, n = j * W + i;
   return (at[n]! * (1 - a) + at[n + 1]! * a) * (1 - b) + (at[n + W]! * (1 - a) + at[n + W + 1]! * a) * b;
+}
+/** A grid as the files of the Arctic Factory have it: the steps from one point of a row to the next, in units of so many metres. */
+export interface Steps { readonly x: number; readonly z: number; readonly step: number; readonly unit: number; readonly width: number; readonly height: number; readonly rows: readonly (readonly number[])[] }
+/** `planes`: the numbers are how much those steps change from one row to the next. */
+export const gridOf = ({ x, z, step, unit, width, height, rows }: Steps, planes = false): Grid => { const at = new Float32Array(width * height), before = new Array<number>(width).fill(0); rows.forEach((row, j) => { if (row.length !== width) throw new RangeError(`Row ${j} of the survey has another length`); let y = 0; row.forEach((v, i) => { const more = planes ? (before[i]! += v) : v; at[j * width + i] = (y += more) * unit; }); }); return { x, z, step, width, height, at }; };
+/** The same with the ground under open water, which the survey has as 0: nobody measured it here, and it goes down by `falls` for each metre from the shore, at most to `deep`. */
+export function sunk(g: Grid, deep: number, falls: number): Grid { const far = distances(g.width, g.height, (i, j) => g.at[j * g.width + i]! > 0); return { ...g, at: g.at.map((y, n) => (y > 0 ? y : -Math.min(deep, far[n]! * g.step * falls))) }; }
+/** The land of a stage among its mountains. */
+export function wallOf(near: Grid, mountains: Grid) {
+  const LAND = { x: near.x, z: near.z, w: (near.width - 1) * near.step, h: (near.height - 1) * near.step } as const;
+  const steep: Grid = { ...near, at: near.at.map((_, n) => { const W = near.width, H = near.height, i = n % W, j = (n - i) / W, get = (a: number, b: number) => near.at[Math.max(0, Math.min(H - 1, b)) * W + Math.max(0, Math.min(W - 1, a))]!; return Math.hypot(get(i + 1, j) - get(i - 1, j), get(i, j + 1) - get(i, j - 1)) / (2 * near.step); }) };
+  /** How much the land rises for each metre, at the points of the survey. */ const steepAt = (x: number, z: number) => straight(steep, x, z);
+  /** Height of the land. What is finer than the survey is invented: steep rock is broken into ribs and ledges. At the border it lies on the mountains around. */
+  const heightOf = (x: number, z: number): number => {
+    const rim = Math.min(x - LAND.x, LAND.x + LAND.w - x, z - LAND.z, LAND.z + LAND.h - z), own = smooth(1, 45, rim); if (own <= 0) return straight(mountains, x, z);
+    const s = smooth(0.55, 1.3, steepAt(x, z)), rock = s > 0 ? s * ((rolling(x * 0.16, z * 0.16, 91) - 0.5) * 4 + (rolling(x * 0.41, z * 0.41, 92) - 0.5) * 1.7) : 0, high = smoothly(near, x, z) + rock * own;
+    return own < 1 ? high * own + straight(mountains, x, z) * (1 - own) : high;
+  };
+  return { LAND, steepAt, heightOf };
 }
