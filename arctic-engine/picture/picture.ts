@@ -12,7 +12,7 @@
 import { AdditiveBlending, Color, CustomBlending, DepthTexture, FloatType, HalfFloatType, LinearFilter, Matrix4, NearestFilter, NoBlending, type Object3D, OneFactor, PerspectiveCamera, RedFormat, RenderTarget, Scene, UnsignedByteType, Vector2, Vector3 } from 'three';
 import { type ComputeNode, LightsNode, NodeMaterial, QuadMesh, StorageTexture, type Node, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import {
-  abs, acos, clamp, cos, cross, dot, exp, float, Fn, globalId, If, instancedArray, interleavedGradientNoise, ivec2, length, log, max, min, mix, normalize, PI, pow, screenCoordinate, select, sign, sin, smoothstep, storage, texture, textureStore, uniform, vec2, vec3, vec4,
+  abs, acos, clamp, cos, cross, dot, exp, float, Fn, globalId, If, instancedArray, interleavedGradientNoise, ivec2, length, log, max, min, mix, normalize, PI, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, storage, texture, textureStore, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { diffuseBounceVisibility } from '../tsl/indirect.ts';
 import { dropSamples, kernel, lastWord, lightsWith, resize, whenLit } from '../gpu/three-internals.ts';
@@ -202,9 +202,9 @@ export class Picture {
           const turn = float(at.x.add(at.y).bitAnd(3).mul(4).add(at.x.bitAnd(3))).div(16).toVar(), begin = float(at.y.sub(at.x).bitAnd(3)).add(0.5).div(4).toVar(), sum = float(0).toVar();
           for (let s = 0; s < SLICES; s++) {
             const a = turn.add(s).mul(PI.div(SLICES)).toVar(), way = vec2(cos(a), sin(a)).toVar(), dir = vec3(way.x, way.y.negate(), 0).toVar(), flat = dir.sub(eye.mul(dot(dir, eye))).toVar(), axis = normalize(cross(flat, eye)).toVar();
-            const on = n.sub(axis.mul(dot(n, axis))).toVar(), long = max(length(on), 1e-4).toVar(), c = clamp(dot(on, eye).div(long), 0, 1).toVar(), lean = sign(dot(flat, on)).mul(acos(c)).toVar();
-            // From the surface itself on; the lower of two cosines is the lower thing.
-            const low = [cos(lean.add(PI.div(2))).toVar(), cos(lean.sub(PI.div(2))).toVar()] as const, top = low.map((v) => v.toVar());
+            const on = n.sub(axis.mul(dot(n, axis))).toVar(), long = max(length(on), 1e-4).toVar(), c = clamp(dot(on, eye).div(long), 0, 1).toVar(), lean = sign(dot(flat, on)).mul(sqrt(c.mul(c).oneMinus())).toVar();
+            // `c` and `lean` are the cosine and sine of how far the surface leans. From the surface itself on; the lower of two cosines is the lower thing.
+            const low = [lean.negate().toVar(), lean] as const, top = low.map((v) => v.toVar());
             for (let k = 0; k < STEPS; k++) {
               const r = begin.add(k).div(STEPS).toVar(), out = way.mul(max(r.mul(r).mul(wide), k + 1.2)).toVar();
               for (const [e, way] of [[0, 1], [1, -1]] as const) {
@@ -214,8 +214,9 @@ export class Picture {
                 top[e]!.assign(max(top[e]!, mix(low[e]!, dot(d, eye).div(max(far, 1e-4)), smoothstep(radius, radius.mul(0.35), far))));
               }
             }
-            const part = (h: Node) => { const t = (h as Float).mul(2); return c.add(t.mul(sin(lean))).sub(cos(t.sub(lean))).div(4); };
-            sum.addAssign(long.mul(part(acos(clamp(top[1]!, -1, 1)).negate()).add(part(acos(clamp(top[0]!, -1, 1))))));
+            // The part of the sky above an angle h: (c + 2h sin lean - cos(2h - lean)) / 4, with the last cosine worked out from the cosine of h.
+            const part = (top: Node, side: 1 | -1) => { const t = clamp(top as Float, -1, 1).toVar(), twice = t.mul(t).mul(2).sub(1), turned = t.mul(sqrt(t.mul(t).oneMinus())).mul(2 * side); return c.add(acos(t).mul(2 * side).mul(lean)).sub(twice.mul(c).add(turned.mul(lean))).div(4); };
+            sum.addAssign(long.mul(part(top[1]!, -1).add(part(top[0]!, 1))));
           }
           seen.assign(mix(clamp(sum.div(SLICES), 0.03, 1), 1, smoothstep(1 / 60, 1 / LAST, here)));
         });
