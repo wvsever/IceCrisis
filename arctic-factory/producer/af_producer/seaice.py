@@ -154,12 +154,12 @@ class _Floe:
 
     def ridge(self, q):
         """0 to 1 near the crest of a pressure ridge."""
-        best = np.zeros(len(q))
+        far = np.full(len(q), np.inf)
         for path in self.crest:
             for a, b in zip(path[:-1], path[1:]):
                 t = np.clip(((q - a) @ (b - a)) / max((b - a) @ (b - a), 1e-9), 0, 1)
-                best = np.maximum(best, np.exp(-(np.linalg.norm(q - a - t[:, None] * (b - a), axis=1) / (.5 + .045 * self.R)) ** 2))
-        return best * np.clip(.65 + .8 * perlin(q[:, 0] / 3.1 + self.ox[0], q[:, 1] / 3.1, self.seed + 20), .1, 1)
+                x, z = (q - a - t[:, None] * (b - a)).T; np.minimum(far, x * x + z * z, out=far)
+        return np.exp(-(np.sqrt(far) / (.5 + .045 * self.R)) ** 2) * np.clip(.65 + .8 * perlin(q[:, 0] / 3.1 + self.ox[0], q[:, 1] / 3.1, self.seed + 20), .1, 1)
 
     def pond(self, q):
         if not self.ponds:
