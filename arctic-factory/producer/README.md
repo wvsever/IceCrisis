@@ -116,6 +116,18 @@ blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blen
 
 For visual review, capture matched fjord and office scenes with the existing paired review loop under overcast and clear daylight; inspect distant mountains, foreground contact shadows, shaded architecture, reflections and submerged objects. Keep the same package, camera, light, resolution and Cycles quality settings across revisions. The graph regression checks the camera-ray gate, not rendered illumination or photographic quality.
 
+### AFR-23: structural metallic surfaces and snow cover
+
+The CPU Cycles material converter consumes the existing ORM metalness channel for exposed galvanized metal and brushed stainless steel, retaining the runtime's respective 0.8 and 1.0 material factors. Dirt reduces exposed metalness and increases roughness. Painted steel, coated aluminium and other dielectric surfaces remain non-metallic. Settled snow mixes a separate non-metallic, subsurface-scattering material closure with the substrate, rather than interpolating a single metallic BSDF or borrowing its normal map. Snow uses its own height-derived normal on level surfaces and fine granular relief on inclined surfaces.
+
+From `producer/`, run:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blender_metal_snow.py
+```
+
+Compare original paired images of the same office and maritime packages using identical cameras, lighting, quality settings and resolution. Inspect exposed stainless railings, galvanized metal, painted or coated aluminium and partially snow-covered surfaces. The graph regression checks the material separation and ORM wiring; it does not establish photographic acceptance or CPU render performance.
+
 ## Structures
 
 **AFR-17 — fictional station interior proxies (DEV):** `structures/interior_proxy.py` replaces
