@@ -18,7 +18,7 @@ materials: {facade: facade-white, accent: facade-red, belly: {surface: painted-s
 changes:
   set:
     door: {x: 11.0}
-    front-windows: {span: [-1, 1], margin: 1.2, spacing: 2.8, width: 1.5}
+    front-windows: {margin: 1.2, spacing: 2.8, width: 1.5}
     back-windows: {spacing: 2.8, width: 1.5}
     mess: {storeys: [1, 2], margin: 0.6, pane: 1.5, sill: 0.35, height: 1.75}
     air: {position: [-10.0, 0, 1.5], width: 2.2, height: 1.4, length: 3.6, fans: 2}
@@ -26,8 +26,8 @@ changes:
     stack-a: {position: [-4.0, 0, 2.8]}
     stack-b: {position: [1.0, 0, 2.8]}
   add:
-    - {id: stripe-front, type: accent, host: main.front, span: [-0.62, -0.30]}
-    - {id: stripe-back, type: accent, host: main.back, span: [0.30, 0.62]}
+    - {id: stripe-front, type: accent, host: main.front, span: [-0.593, -0.254]}
+    - {id: stripe-back, type: accent, host: main.back, span: [0.254, 0.593]}
     - {id: back-door, type: door, host: main.back, x: -9.0, stair: left}
     - {id: lookout, type: lantern, host: main.roof, position: [10.5, 0, 0], width: 7.0, length: 6.0, lit: 0.7}
     - {id: dome, type: dome, host: main.roof, position: [4.2, 0, -1.6], radius: 1.5}

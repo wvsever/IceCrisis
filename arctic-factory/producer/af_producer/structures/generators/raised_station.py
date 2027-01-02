@@ -171,6 +171,12 @@ def legs(k, h, p, looks):
             k.box((x, y0 - .06, z0 * .7), (.5, .08, .16), "glass", (1, .92, .76), .9, skip="+y")
 
 
+def flight(k, x, z, top, looks, wide, steps):
+    steel_stairs(k, x, z, top, looks, wide, steps)
+    if k.detail:                                                            # most of the treads are gone there; this keeps the flight closed
+        k.beam((x, top - .16, z), (x - steps * .245, -.16, z), wide - .1, .05, *looks["tread"])
+
+
 def stairs(k, o, looks):
     """A grating landing before a door and a steel flight down, in the frame of the wall."""
     y, wide, out, d = o.y, 1.15, 1.45, k.detail; side = o.w / 2 + .45; n = max(3, int(np.ceil(y / STAIR))); finish = {"string": looks["leg"], "tread": w.STEEL}
@@ -183,16 +189,16 @@ def stairs(k, o, looks):
     if way == "out":
         k.rail([(o.u - side, y, .05), (o.u - side, y, out)], 1.05); k.rail([(o.u + side, y, .05), (o.u + side, y, out)], 1.05)
         with k.at((o.u, 0, out), yaw=90):
-            steel_stairs(k, 0, 0, y, finish, wide, n)
+            flight(k, 0, 0, y, finish, wide, n)
         return out + n * .245
     s = -1 if way == "left" else 1
     k.rail([(o.u - s * side, y, .05), (o.u - s * side, y, out), (o.u + s * side, y, out)], 1.05)
     with k.at((o.u, 0, 0)):
         if s < 0:
-            steel_stairs(k, -side, z, y, finish, wide, n)
+            flight(k, -side, z, y, finish, wide, n)
         else:
             with k.mirror("x"):
-                steel_stairs(k, -side, z, y, finish, wide, n)
+                flight(k, -side, z, y, finish, wide, n)
     return out
 
 

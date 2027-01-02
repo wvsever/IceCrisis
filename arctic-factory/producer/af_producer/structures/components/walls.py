@@ -223,7 +223,12 @@ def entrance(k, o, looks):
 def steps(k, u, out, y, wide, looks, steel=False):
     """Steps straight out from a wall down to the ground, with hand rails from four steps up. Returns how far out they end."""
     n = max(1, int(np.ceil((y - .02) / .17))); run = .30; finish = STEEL if steel else looks["foundation"]
-    for i in range(1, n if k.detail < 2 else min(n, 3)):
+    if k.detail == 2:
+        k.beam((u, y - .12, out), (u, -.12, out + run * n), wide, .2, *finish)
+        if not steel:
+            for q in (-1, 1):
+                side = [(u + q * wide / 2, -.8, out), (u + q * wide / 2, -.8, out + run * n), (u + q * wide / 2, 0, out + run * n), (u + q * wide / 2, y - .02, out)]; k.poly(side if q < 0 else side[::-1], *finish)
+    for i in range(1, n) if k.detail < 2 else ():
         top = y * (1 - i / n); z = out + run * i
         if steel:
             k.box((u, top - .02, z - run / 2), (wide, .04, run + .02), *finish)

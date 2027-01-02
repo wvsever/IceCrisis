@@ -46,6 +46,8 @@ def module(k, parameters, components, materials):
                         side = k.rand((i, "side"), .22, .32) * (1 if i % 2 else -1); pillow(k, (side, y0 - .01 - (i + 1) * y0 / (m + 1), 1.33 + i * .27), (.42, .22), k.rand((i, "step"), .03, .08), f"step{i}")
                 for s in (-1, 1):
                     k.beam((s * .56, y0 - .05, 1.2), (s * .56, -.1, 1.35 + m * .27), .05, .16, "metal", GALV, .4); k.rail([(s * .7, 0, .1), (s * .7, 0, 1.15)], 1.05); k.pipe([(s * .58, y0 + 1.0, 1.2), (s * .58, .9, 1.35 + m * .27), (s * .58, -.1, 1.35 + m * .27)], .024, "metal", GALV, .4, _lod(k, 7, 3))
+    elif y0 > .3 and p.stairs:                                            # the outline of the landing and the steps
+        k.beam((0, y0 - .05, -L / 2), (0, y0 - .05, -L / 2 - 1.2), 1.3, .1, "metal", GALV, .4); k.beam((0, y0 - .1, -L / 2 - 1.2), (0, .0, -L / 2 - 1.35 - max(1, int(y0 / .24)) * .27), 1.15, .16, "metal", GALV, .4)
     if legs > .3:
         for z in np.linspace(-L / 2 + 1, L / 2 - 1, max(2, int(L / 4) + 1)):
             for s in (-1, 1):

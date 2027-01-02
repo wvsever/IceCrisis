@@ -9,9 +9,10 @@ The orchestrator determines workstreams, dependencies, agent count, sequencing a
 | Reading, schema, checks, inheritance, styles, variants, collections, components, finishes | Works |
 | Cache by content, provenance, scene layouts, preview of a collection | Works |
 | All families of `items.json` as generators (`family-NAME`) | Works; `items.json` still makes its items |
-| AF-STATION-002, modules of a research station | Made from YAML alone |
+| Research stations: the modules of AF-STATION-001 (migrated without a changed pixel at the two review views), and modules, raised halls, linked stations and an outpost in AF-STATION-002 | Made from YAML alone |
+| Offices, AF-OFFICE-001 | Four designs, two named variations and ten sampled offices |
 | Aguilonius headquarters; Norwegian and Greenlandic houses; bridges and harbour | In progress, each in its own pull request |
-| Offices, industrial structures, ships, environmental objects | Not started, except through `family-NAME` |
+| Industrial structures, ships, environmental objects | Not started, except through `family-NAME` |
 
 ## Work
 

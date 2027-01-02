@@ -1704,7 +1704,7 @@
       "maker": "arctic-factory",
       "kind": "model",
       "category": "AF-10",
-      "title": "Modules of a research station generated from YAML definitions",
+      "title": "Research stations generated from YAML definitions: modules, raised halls, linked stations, outposts",
       "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
@@ -1725,7 +1725,7 @@
       "kind": "model",
       "category": "AF-10",
       "title": "Office buildings made from structure definitions",
-      "state": "planned",
+      "state": "producer",
       "source": "arctic-factory/contracts/catalogue.json",
       "revisions": []
     },

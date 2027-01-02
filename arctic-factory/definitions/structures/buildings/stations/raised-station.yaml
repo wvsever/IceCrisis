@@ -16,7 +16,7 @@ parameters:
 materials: {facade: facade-red, crown: facade-white}
 components:
   - {id: door, type: door, host: main.front, x: 7.5, stair: right}
-  - {id: front-windows, type: windows, host: main.front, span: [-0.95, 0.5], margin: 0.4, spacing: 2.4, width: 1.2, height: 1.05, sill: 1.0, panes: 1, ledge: false, lit: 0.5}
+  - {id: front-windows, type: windows, host: main.front, margin: 0.4, spacing: 2.4, width: 1.2, height: 1.05, sill: 1.0, panes: 1, ledge: false, lit: 0.5}
   - {id: back-windows, type: windows, host: main.back, margin: 0.6, spacing: 2.4, width: 1.2, height: 1.05, sill: 1.0, panes: 1, ledge: false}
   - {id: mess, type: glazing, host: main.right, margin: 0.35, pane: 1.4, sill: 0.55, height: 1.6, rows: 1, lit: 1, blinds: 0, ledge: false}
   - {id: air, type: air-handler, host: main.roof, position: [-6.0, 0, 0.6], width: 1.6, height: 1.0, length: 2.2, fans: 1, duct: false}
