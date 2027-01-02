@@ -82,6 +82,18 @@ const VIEWS = {
   falls: () => { const [from, to] = rally.stage.bridges[0]; rally.put((from + to) / 2, 10); rally.drive(20); const c = rally.run.car; rally.from([c.x + 130, c.y - 60, c.z - 330], [c.x + 20, c.y - 50, c.z - 40], 0, 55); },
   wall: () => { rally.put(900, 14); rally.drive(20); const c = rally.run.car; rally.from([c.x, c.y + 45, c.z], [-10, 270, 480], 0, 62); },
   down: () => { rally.put(4800, 14); rally.drive(20); const c = rally.run.car; rally.from([c.x, c.y + 25, c.z], [150, 130, -500], 0, 66); },
+  // Ørnevegen: the viewpoint from the car; from above it up the fjord to the Seven Sisters and to Geiranger at its head; the wall with its bends from the water; the gorge, the bends from above, the shore and the village from the finish; only there.
+  eagle: () => { rally.put(815, 14); rally.drive(40); },
+  sisters: () => { rally.put(872, 6); rally.drive(10); const c = rally.run.car; rally.from([c.x - 4, c.y + 4, c.z + 2], [-4450, 250, 1480], 0, 62); },
+  head: () => { rally.put(900, 6); rally.drive(10); const c = rally.run.car; rally.from([c.x - 9, c.y + 7, c.z + 9], [1000, 130, 2100], 0, 62); },
+  bends: () => { rally.put(3000, 14); rally.drive(20); rally.from([-500, 160, 1050], [120, 250, 0], 0, 62); },
+  below: () => { rally.put(3590, 12); rally.drive(20); const c = rally.run.car; rally.from([c.x, c.y + 14, c.z], [180, 60, 420], 0, 66); },
+  gorge: () => { rally.put(3930, 14); rally.drive(40); },
+  shore: () => { rally.put(6150, 20); rally.drive(60); },
+  quay: () => { rally.put(6300, 20); rally.drive(40); const c = rally.run.car; rally.from([c.x, c.y + 6, c.z], [1250, 30, 2100], 0, 50); },
+  village: () => { rally.put(930, 6); rally.drive(10); const c = rally.run.car; rally.from([c.x, c.y + 9, c.z], [1450, 30, 2600], 0, 18); },
+  sister: () => { rally.put(872, 6); rally.drive(10); const c = rally.run.car; rally.from([c.x - 4, c.y + 4, c.z + 2], [-4450, 190, 1480], 0, 16); },
+  platform: () => { rally.put(880, 8); rally.drive(10); rally.from([-567, 524, -566], [-596, 513, -594], 0, 56); },
   // Trees: where most of them stand, from behind the car; one from close by; and a wood from above the road.
   wood: () => { rally.put(thick(), 18); rally.drive(40); },
   tree: () => { const s = thick(), b = rally.stage.solid.all.filter((o) => o.kind === 'tree' && Math.abs(o.s - s) < 150 && Math.abs(o.side) < 26 && o.r > 0.19).reduce((a, c) => (Math.abs(c.s - s) < Math.abs(a.s - s) ? c : a)), p = rally.stage.road.pointAt(b.s), l = Math.hypot(p.x - b.x, p.z - b.z), y = b.top - (b.r - 0.1) / 0.014; rally.put(b.s - 40, 10); rally.drive(10); rally.from([b.x + ((p.x - b.x) / l) * 9, y + 2.2, b.z + ((p.z - b.z) / l) * 9], [b.x, y + 3.6, b.z], 0, 62); },
@@ -99,14 +111,14 @@ let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); };
 await page.addInitScript(() => { window.thick = () => { const many = new Map(); for (const b of rally.stage.solid.all) if (b.kind === 'tree' && b.s > 200 && b.s < rally.stage.finish - 200 && Math.abs(b.side) < 45) { const k = Math.round(b.s / 60); many.set(k, (many.get(k) ?? 0) + 1); } let best = 5, most = 0; for (const [k, n] of many) if (n > most) { most = n; best = k; } return best * 60; }; });
 try {
   await witness(page); listen(page, (p) => errors.push(p)); const first = o.stage ?? COURSES[0].id, opened = await open(first); console.log(`${first}: ${opened.backend} on ${opened.gpu}`);
-  const bridged = await page.evaluate(() => rally.stage.bridges.length > 0), tunnelled = await page.evaluate(() => !!rally.stage.tunnel), hung = await page.evaluate(() => rally.stage.hung), stone = await page.evaluate(() => rally.stage.stone), windy = await page.evaluate(() => !!rally.stage.wind), receipt = { opened, land: await page.evaluate(() => rally.land), views: {} };
+  const bridged = await page.evaluate(() => rally.stage.bridges.length > 0), tunnelled = await page.evaluate(() => !!rally.stage.tunnel), hung = await page.evaluate(() => rally.stage.hung), stone = await page.evaluate(() => rally.stage.stone), windy = await page.evaluate(() => !!rally.stage.wind), eagle = await page.evaluate(() => rally.stage.id === 'ornevegen'), receipt = { opened, land: await page.evaluate(() => rally.land), views: {} };
   if (!o.only) await picture('menu');
   // From the menu. In software the numbers mean nothing; that there are some does.
   if (!o.only || o.only.split(',').includes('speed')) {
     await page.setViewportSize({ width: 160, height: 90 }); receipt.speed = await page.evaluate(async () => { await rally.measure(4); return document.getElementById('speed-words').textContent; }); console.log(receipt.speed); if (backend === 'webgpu' && !/the snow takes/.test(receipt.speed)) fail('the speed was not measured'); await page.setViewportSize({ width, height }); await page.waitForFunction((w) => innerWidth === w && document.getElementById('view').width === w, width);
   }
   for (const [name, run] of Object.entries(VIEWS)) {
-    if ((o.only && !o.only.split(',').includes(name)) || (['approach', 'crest', 'bridge', 'low', 'ferry', 'surf'].includes(name) && (!bridged || hung || stone)) || (['hairpin', 'leg', 'tostone', 'onstone', 'stone', 'falls', 'wall', 'down'].includes(name) && !stone) || (['gust', 'blown', 'squall', 'calm', 'drift'].includes(name) && !windy) || (['onto', 'gate', 'tower', 'hanging', 'under'].includes(name) && !hung) || (['portal', 'tunnel', 'giveway', 'roundabout', 'pillar', 'out'].includes(name) && !tunnelled)) continue; const t = Date.now();
+    if ((o.only && !o.only.split(',').includes(name)) || (['approach', 'crest', 'bridge', 'low', 'ferry', 'surf'].includes(name) && (!bridged || hung || stone)) || (['hairpin', 'leg', 'tostone', 'onstone', 'stone', 'falls', 'wall', 'down'].includes(name) && !(stone && bridged)) || (['eagle', 'sisters', 'head', 'bends', 'below', 'gorge', 'shore', 'quay', 'village', 'sister', 'platform'].includes(name) && !eagle) || (['gust', 'blown', 'squall', 'calm', 'drift'].includes(name) && !windy) || (['onto', 'gate', 'tower', 'hanging', 'under'].includes(name) && !hung) || (['portal', 'tunnel', 'giveway', 'roundabout', 'pillar', 'out'].includes(name) && !tunnelled)) continue; const t = Date.now();
     if (name !== 'start') await page.evaluate(() => { if (rally.phase !== 'run') rally.begin(); }); await page.evaluate(run); await picture(name); receipt.views[name] = await page.evaluate(() => ({ s: rally.run.s, tick: rally.run.tick, x: rally.run.car.x, z: rally.run.car.z, resets: rally.run.resets })); console.log(name, JSON.stringify(receipt.views[name]), `${((Date.now() - t) / 1000).toFixed(1)} s`);
   }
   // With real keys and the clock of the page, in a small window and without the ground, which software draws too slowly to drive on.

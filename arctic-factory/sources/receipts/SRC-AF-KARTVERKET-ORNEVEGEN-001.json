@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "kind": "source-receipt",
+  "receiptId": "SRC-AF-KARTVERKET-ORNEVEGEN-001",
+  "title": "Road, ground and shore of Ørnevegen (Fv63), the mountains around the Geirangerfjord, its waterfalls and the houses of Geiranger from Kartverket's height models",
+  "sourceType": "external-dataset",
+  "provider": "Kartverket",
+  "product": "National height models with a grid of 1 m, read as rasters: NHM_DTM_25832 (ground) and NHM_DOM_25832 (surface, with houses and trees)",
+  "edition": "As served on 2 January 2027",
+  "itemId": "NHM_DTM_25832, NHM_DOM_25832",
+  "url": "https://hoydedata.no/arcgis/rest/services/NHM_DTM_25832/ImageServer",
+  "retrievedOn": "2027-01-02",
+  "artisticSource": false,
+  "geographicClaim": true,
+  "spatial": {
+    "crs": "EPSG:25832",
+    "extent": [
+      398500,
+      6880495,
+      410535,
+      6892000
+    ],
+    "verticalReference": "NN2000",
+    "resolutionMetres": 1,
+    "nodata": "none used: the fjord is stored as 0"
+  },
+  "bytes": 473651,
+  "sha256": "b87aff4705a5da22ac97f588ccb40869f9bb4a5eb505bd51176aa186cf256305",
+  "licence": {
+    "name": "CC BY",
+    "version": "4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/",
+    "attribution": "Height data: © Kartverket, CC BY 4.0. Changed: reduced and smoothed.",
+    "modification": "permitted",
+    "redistribution": "permitted",
+    "obligations": [
+      "Name Kartverket and the licence, and say that the data was changed."
+    ]
+  },
+  "accessRequirements": "None. Open service without an account. The game reads a copy of sources/measured/ornevegen.json, which bytes and sha256 describe, and needs no network.",
+  "transformations": [
+    {
+      "tool": "sources/survey_ornevegen.py",
+      "version": "1",
+      "description": "The middle of the road sought as the flattest way in the ground model through the eleven bends and points between them that were read from a shaded picture of the slopes; in each bend led around at 9.5 m from its middle; its height from the ground model, and from the surface model at the short bridge Grandebrua; smoothed, one station every 5 m. The river Grandeelva sought as the hollow through points read in the same way. The ground averaged to a grid of 5 m, the mountains to one of 45 m in steps of 2 m. Four waterfalls follow the way that water takes down a ground of 5 m; the seven threads of the Seven Sisters go straight down between the two outermost places where water comes over the edge. Houses are patches where the surface stands above the ground, smooth as a roof is, each as one rectangle. Not turned, one to one."
+    },
+    {
+      "tool": "Kartverket's register of place names, ws.geonorge.no/stedsnavn",
+      "version": "as served on 2 January 2027",
+      "description": "The names of the eleven bends, and about where they lie."
+    }
+  ],
+  "decision": {
+    "status": "approved",
+    "scope": "isolated",
+    "decidedBy": "Norwegian roads workstream agent, not an owner decision",
+    "decidedOn": "2027-01-02",
+    "rationale": "The national register data.norge.no lists the 1 m height data of Kartverket as CC BY 4.0. Covers isolated DEV and TST work only. Check the licence of both models at Kartverket again before a release."
+  },
+  "limitations": [
+    "The middle of the road is good to about a metre on the legs, its height to a few decimetres. In the hairpins it lies further out than people drive.",
+    "The models say nothing of the depth of the fjord.",
+    "Which of the threads of the Seven Sisters falls where between the two outermost is not measured.",
+    "The houses were told from trees by their smooth roofs: some are missing, a few may be something else, and their shape is a rectangle with one height."
+  ]
+}

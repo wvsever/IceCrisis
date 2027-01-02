@@ -18,7 +18,7 @@ import { waveTexture } from '../../../../arctic-engine/water/water-waves.ts';
 import { cellAt, crests, disc, trainsAt } from '../../../../arctic-engine/water/wave-trains.ts';
 import type { Stage } from '../sim/stage.ts';
 import { CARRY, gustAt, RISES, TRAINS, type Wind } from '../sim/wind.ts';
-import { FERRIES, Ferries, FJORD, HALF, type Ship } from './ferry.ts';
+import { FERRIES, Ferries, FJORD, GEIRANGER, HALF, type Ship } from './ferry.ts';
 import { FLATTENS, LEFT, OFFING, Shore } from './shore.ts';
 
 type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Float = Node<'float'>;
@@ -43,7 +43,7 @@ export class Sea {
   /** Wind that pushes the car, and how long the run has gone on, which says where its gusts are. */ private readonly wind: Wind | null; private readonly run = uniform(0); private readonly place: Stage; private drift = 0;
   private readonly time = uniform(0); private readonly water: Mesh; private readonly picture = waveTexture(); private readonly spray: Spray; private readonly ships = Array.from({ length: FERRIES }, () => new Vector4(0, 1e6, 0, 1)); private readonly was: Float32Array; private readonly seed: Float32Array; private clock = NaN;
   constructor(renderer: WebGPURenderer, stage: Stage, whole: boolean, dark: number) {
-    this.wind = stage.wind; this.place = stage; const shore = this.shore = new Shore(stage, whole); this.ferries = new Ferries(dark, stage.hills?.fjord ? FJORD : undefined); this.was = new Float32Array(shore.rocks.length).fill(NaN); this.seed = Float32Array.from(shore.rocks, (_, n) => Math.abs(Math.sin(n * 127.1) * 43758.5) % 1);
+    this.wind = stage.wind; this.place = stage; const shore = this.shore = new Shore(stage, whole); this.ferries = new Ferries(dark, stage.hills?.around ? GEIRANGER : stage.hills?.fjord ? FJORD : undefined); this.was = new Float32Array(shore.rocks.length).fill(NaN); this.seed = Float32Array.from(shore.rocks, (_, n) => Math.abs(Math.sin(n * 127.1) * 43758.5) % 1);
     const water = this.water = new Mesh(disc(REACH), this.material()); water.rotation.x = -Math.PI / 2; water.frustumCulled = false; water.receiveShadow = true; water.renderOrder = 5; water.name = 'open sea';
     const { time } = this; this.spray = new Spray({ wind: [5.5, 0.8], time, torn: slopeOf(NOISE), lit: litDrop, shade: SHADE, shown: (light) => shownOf(light).mul(NOW.air) as Vec3 });
     this.spray.level = (x, z) => this.high(x, z); this.spray.open = (x, z) => shore.much(x, z); this.spray.under(renderer, (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true, null, SWELL);
@@ -62,7 +62,9 @@ export class Sea {
     m.positionNode = Fn(() => { const p = modelWorldMatrix.mul(vec4(positionGeometry, 1)).xz.toVar(), l = land(p).toVar(); return positionGeometry.add(vec3(0, 0, trains(p, cellAt(length(positionGeometry.xy))).x.mul(open(l)))); })();
     m.colorNode = Fn(() => {
       const p = positionWorld.xz.toVar(), l = land(p).toVar(), much = open(l).toVar(), eye = cameraPosition.sub(positionWorld).toVar();
-      const c0 = Math.cos(WAY), s0 = Math.sin(WAY), gust = float(texture(NOISE, vec2(p.x.mul(c0).add(p.y.mul(s0)), p.y.mul(c0).sub(p.x.mul(s0))).mul(vec2(0.0075, 0.0125)).sub(time.mul(vec2(0.008, 0)))).r).toVar();
+      const c0 = Math.cos(WAY), s0 = Math.sin(WAY), puffs = float(texture(NOISE, vec2(p.x.mul(c0).add(p.y.mul(s0)), p.y.mul(c0).sub(p.x.mul(s0))).mul(vec2(0.0075, 0.0125)).sub(time.mul(vec2(0.008, 0)))).r);
+      // Seen from a height the picture of the gusts would repeat like a weave: far off a larger one, turned another way, takes its place.
+      const gust = (this.place.hills?.around ? mix(puffs, texture(NOISE, vec2(p.x.mul(0.8).sub(p.y.mul(0.6)), p.x.mul(0.6).add(p.y.mul(0.8))).mul(vec2(0.00047, 0.00081)).sub(time.mul(vec2(0.0005, 0)))).r, smoothstep(200, 750, length(eye))) as unknown as typeof puffs : puffs).toVar();
       // The gusts that reach the road darken the water on their way there and make it break.
       const squall = push ? squalls(push, p, run).toVar() : null, blown = squall ? (gust.mul(0.78).add(squall.mul(0.4)).toVar() as unknown as typeof gust) : gust, wind = smoothstep(0.34, 0.62, blown).mul(l.y.mul(0.6).add(0.4)).toVar();
       const { froth, old, young, covered } = laceOf(picture, p, time, 0.41);
