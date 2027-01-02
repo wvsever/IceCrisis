@@ -90,6 +90,45 @@ class Office(unittest.TestCase):
         self.assertGreater(cameras["office-garage"]["position"][0], x + HQ.half)
         self.assertAlmostEqual(cameras["office-garage"]["target"][2], z + HQ.drive.z)
 
+    def test_vegetation_inspection_cameras(self):
+        cameras = {c["id"]: c for c in LAYOUT["cameras"]}
+        expected = {
+            "office-vegetation-spruce-detail": ("spruce-6", 3.5, 6.5),
+            "office-vegetation-spruce-crown": ("spruce-6", 6., 10.),
+            "office-vegetation-young": ("young-spruce-3", 5., 10.),
+            "office-vegetation-hedge": ("hedge-4", 2.5, 5.),
+            # The beech uses a distant, narrow-FOV viewpoint for clearance.
+            "office-vegetation-beech": ("beech", 25., 30.),
+        }
+        for camera, (part, minimum, maximum) in expected.items():
+            with self.subTest(camera=camera):
+                c, p = cameras[camera], self.parts[part]
+                centre = np.array([p["x"], p["y"], p["z"]])
+                position, target = np.array(c["position"]), np.array(c["target"])
+                self.assertTrue(np.isfinite(position).all() and np.isfinite(target).all())
+                distance = np.linalg.norm((position - centre)[[0, 2]])
+                self.assertGreaterEqual(distance, minimum)
+                self.assertLessEqual(distance, maximum)
+                self.assertLess(np.linalg.norm((target - centre)[[0, 2]]), 2.)
+                self.assertGreater(position[1], centre[1])
+                self.assertGreater(target[1], centre[1])
+                self.assertGreater(np.linalg.norm(position - target), 1.)
+                if camera == "office-vegetation-beech":
+                    self.assertTrue(16 <= c["verticalFovDegrees"] <= 20)
+                    # Bound the target-plane framing as well as the camera distance.
+                    frame_height = (2 * np.linalg.norm(position - target)
+                                    * np.tan(np.deg2rad(c["verticalFovDegrees"]) / 2))
+                    self.assertTrue(7. <= frame_height <= 11.)
+                else:
+                    self.assertTrue(30 <= c["verticalFovDegrees"] <= 55)
+                self.assertTrue(0 < c["near"] < c["far"])
+        self.assertGreater(cameras["office-vegetation-spruce-crown"]["target"][1],
+                           self.parts["spruce-6"]["y"] + 10.)
+        # Keep the existing architectural/yard cameras and use existing light profiles.
+        self.assertIn("office-yard", cameras)
+        self.assertTrue({"neutral-overcast", "clear-daylight"} <=
+                        {p["id"] for p in LAYOUT["lighting"]["profiles"]})
+
     def test_spruce_variants_are_registered_and_reused(self):
         trees = [p for p in self.parts.values()
                  if p["id"].startswith(("spruce-", "young-spruce-"))]
