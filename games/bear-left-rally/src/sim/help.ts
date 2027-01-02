@@ -10,7 +10,7 @@ export function braked(run: Run, keys: Keys): Keys {
   const turns = Math.min(run.car.wheels[0].spin, run.car.wheels[1].spin) * RALLY_CAR.wheel.radius; return turns < v * 0.82 ? { ...keys, brake: keys.brake * 0.15 } : keys;
 }
 /** Share of the grip up to which the gas is left alone, and how much of the missing wheel is added. */
-const DARES = 0.78, ADDS = 0.45;
+const DARES = 0.68, ADDS = 0.45;
 /** It takes the gas off and brakes when a bend comes too fast, and adds wheel that is missing. It never turns against the player, never touches the handbrake, and lets go beside the road and in reverse. */
 export function helped(stage: Stage, run: Run, keys: Keys): Keys {
   if (run.tick <= 0 || run.finish !== null || keys.hand || Math.abs(run.side) > EDGE + 2 || aheadOf(run.car) < 5) return keys;
