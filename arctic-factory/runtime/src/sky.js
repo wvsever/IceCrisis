@@ -4,12 +4,13 @@ import { Fn, cameraPosition, exp, float, max, mix, normalWorldGeometry, normaliz
 import { HAZE_SUNWARD, HORIZON_DECAY, exposureFromEv100, skyIlluminance, sunDirection } from './lighting.js';
 
 import { reflectedGroundRadiance } from './ground-light.js';
+import { cloudCoverageEdges } from './cloud-coverage.js';
 
 export function createAtmosphere(noiseTexture) {
   const u = {
     sun: uniform(new Vector3(0, 1, 0)), sunLight: uniform(new Color()),
     zenith: uniform(new Color()), horizon: uniform(new Color()), sunward: uniform(new Color()),
-    cloud: uniform(new Color()), cloudCover: uniform(0), glow: uniform(0),
+    cloud: uniform(new Color()), cloudCover: uniform(0), cloudEdgeLow: uniform(1), cloudEdgeHigh: uniform(1.18), glow: uniform(0),
     extinction: uniform(0), scaleHeight: uniform(900), ambient: uniform(new Color()), ground: uniform(new Color()), hazeTint: uniform(new Color(1, 1, 1)),
   };
 
@@ -32,8 +33,8 @@ export function createAtmosphere(noiseTexture) {
     const p = dir.xz.div(max(dir.y, 0).add(0.16));
     const a = texture(noiseTexture, p.mul(0.085)).r, b = texture(noiseTexture, p.mul(vec2(0.21, 0.13)).add(0.37)).g;
     const density = a.mul(0.65).add(b.mul(0.35));
-    const edge = float(1).sub(u.cloudCover);
-    const cover = smoothstep(edge.mul(0.72), edge.mul(0.72).add(0.42), density).mul(smoothstep(0.015, 0.22, dir.y)).mul(0.8);
+    // Coverage endpoints are exact away from the intentional horizon transition.
+    const cover = smoothstep(u.cloudEdgeLow, u.cloudEdgeHigh, density).mul(smoothstep(0.015, 0.22, dir.y));
     const lit = vec3(u.cloud).mul(mix(0.78, 1.08, b)).add(glow(dir).mul(0.6));
     return mix(base, lit, cover);
   });
@@ -81,6 +82,8 @@ export function createAtmosphere(noiseTexture) {
       set(u.cloud, p.sky.horizon.map((h, i) => (h * 0.4 + p.sky.sunward[i] * 0.6) * p.sky.cloudLuminance / Math.max(1, (p.sky.horizon[1] * 0.4 + p.sky.sunward[1] * 0.6))));
       set(u.hazeTint, p.haze.tint, 1);
       u.cloudCover.value = p.sky.cloudCover; u.glow.value = p.sky.glow;
+      const [edgeLow, edgeHigh] = cloudCoverageEdges(p.sky.cloudCover);
+      u.cloudEdgeLow.value = edgeLow; u.cloudEdgeHigh.value = edgeHigh;
       u.extinction.value = p.haze.extinctionPerMetre; u.scaleHeight.value = p.haze.scaleHeightMetres;
       const sky = skyIlluminance(p);
       set(u.ambient, sky);

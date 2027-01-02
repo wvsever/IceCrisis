@@ -82,6 +82,27 @@ Cycles on the CPU draws the same package as [the viewer](../runtime/README.md), 
 
 ## Structures
 
+**AFR-17 — fictional station interior proxies (DEV):** `structures/interior_proxy.py` replaces
+a uniform side-window pane with a seeded vertex-tint and emission field using the existing glass
+surface. It suggests a shadowed reveal, ceiling illumination and low furnishings without adding
+room geometry, transparent glass, light sources, collision or claims about a real building's
+interior. LOD0 uses 72 triangles per pane; LOD1 uses two; LOD2 remains unchanged. The pane outline
+and plane do not change. This is a fixed-view colour approximation, not real parallax or a
+substitute for accessible furnished rooms. The existing entrance door pane remains unchanged.
+
+For matched visual review, use `preview_structures.py` on `module_red` and `module_ground`
+at the baseline and candidate revisions, with identical views, light, resolution and backend;
+also use the existing CPU Cycles part renderer. Inspect originals at close range and at the
+LOD transition. Compare the day/unlit and lit windows against licensed photographs of fictional
+design analogues (not evidence of an actual station's interior). Keep this separate from
+glazing transmission work (AFR-01) and lighting (AFR-03).
+
+Regression: `python -m unittest af_producer.tests.test_items.InteriorProxyTest` from
+`producer/`. At submission, the connector-only session could not execute Blender,
+software WebGPU, the full checkout or the new tests. No baseline/candidate PNGs or
+photographic improvement have been verified; the change is an unqualified DEV experiment.
+
+
 ```
 python -m af_producer.structures --profile fixture|full --out DIR [--asset AF-SHIP-001] [--part trawler]
 python -m af_producer.structures.textures --profile fixture|full --out DIR
