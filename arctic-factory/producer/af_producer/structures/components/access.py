@@ -54,6 +54,27 @@ def continuous_steel_stairs(k, x, z, top, looks, wide=1.15, steps=24, going=.245
                    .024, *rail, sides, caps=False)
 
 
+def continuous_railing(k, points, height, spacing, finish, bars=2, radius=.024):
+    """Open architectural railing retaining its top silhouette at every LOD.
+
+    Reuse the established Kit railing at LOD0/1 unchanged. At LOD2 keep a
+    continuous triangular-section handrail and posts at corners, ends and
+    sparse intervals. Do not change global Kit.rail behaviour for other assets.
+    """
+    if k.detail < 2:
+        k.rail(points, height, spacing, *finish, bars, radius)
+        return
+    p = np.asarray(points, dtype=float)
+    up = np.array((0., height, 0.))
+    k.pipe(p + up, radius, *finish, 3, caps=False)
+    for a, b in zip(p[:-1], p[1:]):
+        m = max(1, int(np.ceil(np.linalg.norm(b - a) / (spacing * 4))))
+        for i in range(m):
+            q = a + (b - a) * (i / m)
+            k.pipe([q, q + up], radius, *finish, 3, caps=False)
+    k.pipe([p[-1], p[-1] + up], radius, *finish, 3, caps=False)
+
+
 def paving(k, rects, top, slab, joint, pitch=.6):
     """Low landings (x0, z0, x1, z1) of slabs, swept; the joints show at LOD0 only."""
     with k.using(snow=0.0):
