@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
+import { nativeWebGPU } from './native-webgpu';
+
+test.use(nativeWebGPU);
 
 test('PRG-13 raster motion and reactive coverage execute on native WebGPU',async({page},info)=>{
   const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true}});

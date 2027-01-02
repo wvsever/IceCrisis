@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
+import { nativeWebGPU } from './native-webgpu';
+
+test.use(nativeWebGPU);
 
 test('AR-09 rigid motion reprojects actual native depth attachment',async({page},info)=>{
   const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true}});

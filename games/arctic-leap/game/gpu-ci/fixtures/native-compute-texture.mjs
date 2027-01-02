@@ -12,9 +12,9 @@ export async function storageTextureWitness(c, device) {
     const read=own('texture-read',()=>c.allocate('texture-read',16,GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ));
     const view=field.createView();
     const writer=await c.compile('texture-writer',`
-      @group(0) @binding(0) var target: texture_storage_2d<r32uint, write>;
+      @group(0) @binding(0) var field: texture_storage_2d<r32uint, write>;
       @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
-        textureStore(target,vec2i(id.xy),vec4u(10u+id.x+2u*id.y,0u,0u,0u));
+        textureStore(field,vec2i(id.xy),vec4u(10u+id.x+2u*id.y,0u,0u,0u));
       }`);
     const reader=await c.compile('texture-reader',`
       @group(0) @binding(0) var source: texture_2d<u32>;

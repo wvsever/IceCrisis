@@ -89,7 +89,7 @@ try {
   // With real keys and the clock of the page, in a small window and without the ground, which software draws too slowly to drive on.
   if (!o.only || o.only.split(',').includes('keys')) {
     await page.setViewportSize({ width: 160, height: 90 }); await page.evaluate(() => { rally.world.ground.root.visible = false; document.getElementById('menu').hidden = false; document.getElementById('start').focus(); }); await page.keyboard.press('Enter'); await page.evaluate(() => rally.hold(false)); await page.keyboard.down('KeyW');
-    await page.waitForFunction(() => rally.run.tick > 90, null, { timeout: 90_000, polling: 300 }).catch(() => {}); const going = await page.evaluate(() => ({ phase: rally.phase, speed: Math.hypot(rally.run.car.vx, rally.run.car.vz), tick: rally.run.tick })); await page.keyboard.up('KeyW');
+    await page.waitForFunction(() => rally.run.tick > 90, null, { timeout: 360_000, polling: 300 }).catch(() => {}); const going = await page.evaluate(() => ({ phase: rally.phase, speed: Math.hypot(rally.run.car.vx, rally.run.car.vz), tick: rally.run.tick })); await page.keyboard.up('KeyW');
     await page.keyboard.press('Escape'); const paused = await page.evaluate(() => rally.phase); receipt.keys = { ...going, paused }; console.log('keys', JSON.stringify(receipt.keys)); if (going.phase !== 'run' || going.speed < 5 || paused !== 'paused') fail('the keys do not drive the car'); await page.evaluate(() => { rally.hold(true); rally.world.ground.root.visible = true; });
   }
   if (o.whole) receipt.whole = await whole();

@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'vite';
 import { Matrix4 } from 'three';
+import { nativeWebGPU } from './native-webgpu';
+
+test.use(nativeWebGPU);
 
 test('AR-09 static reprojection executes on actual native WebGPU', async ({page},info) => {
   const server=await createServer({server:{host:'127.0.0.1',port:0,strictPort:true}});
