@@ -69,9 +69,9 @@ class RoomLights extends GameLights {
     const c = uRoom.sample(W.add(r.mul(t)).sub(uMid)).level(roughness.mul(roughness.negate().add(2)).mul(ROUGHEST)).rgb.mul(uRoomPower).toVar();
     if (this._mirror) {
       reflectedLight.directSpecular.mulAssign(smoothstep(0.1, 0.32, roughness));
-      If(uMirrorOn.greaterThan(0.5).and(N.y.greaterThan(0.5)).and(abs(W.y.sub(uMirrorY)).lessThan(0.05)), () => {
+      If(uMirrorOn.greaterThan(0).and(N.y.greaterThan(0.5)).and(abs(W.y.sub(uMirrorY)).lessThan(0.05)), () => {
         const q = uMirrorM.mul(vec4(W, 1)).toVar(), at = q.xy.div(q.w).add(cameraViewMatrix.mul(vec4(N.x, 0, N.z, 0)).xy.mul(vec2(-0.22, -0.3)));
-        c.assign(mix(uMirror.sample(clamp(at, 0.002, 0.998)).level(roughness.mul(7)).rgb, c, smoothstep(0.5, 0.8, roughness)));
+        c.assign(mix(uMirror.sample(clamp(at, 0.002, 0.998)).level(roughness.mul(7)).rgb, c, smoothstep(0.5, 0.8, roughness).oneMinus().mul(uMirrorOn).oneMinus()));
       });
     }
     radiance.addAssign(c);
@@ -136,7 +136,7 @@ export class RoomLight {
       if (this.mirror.busy || (scene as Scene).overrideMaterial || !(camera as PerspectiveCamera).isPerspectiveCamera) return;
       const drawn = { renderer: renderer as unknown as WebGPURenderer, scene: scene as Scene };
       if (this.taken < 2) this.asked = { ...drawn, group };
-      if (floor !== undefined && this.mirror.near(mesh, camera.position)) this.mirror.asked ??= { ...drawn, camera: camera as PerspectiveCamera, y: floor };
+      if (floor !== undefined && this.mirror.near(mesh, floor, camera.position)) this.mirror.asked ??= { ...drawn, camera: camera as PerspectiveCamera, y: floor };
     };
   }
   /** Takes the picture if it is time for it; the second one also has the light that the walls threw back in the first. */
@@ -173,6 +173,8 @@ export function wearTexture(like: Texture): DataTexture {
   grain = new DataTexture(data, size, size, RGBAFormat); grain.wrapS = grain.wrapT = RepeatWrapping; grain.magFilter = LinearFilter; grain.minFilter = LinearMipmapLinearFilter; grain.generateMipmaps = true; grain.anisotropy = 8; grain.needsUpdate = true; return grain;
 }
 
+/** Metres above a wet floor from where it has a mirror of its own; the mirror comes in over the last 2.5. */
+const HIGH = 9;
 /** The picture that a calm wet floor shows: the room seen from below. One height at a time. */
 export class Mirror {
   readonly floors: { mesh: Mesh; y: number }[] = [];
@@ -184,10 +186,10 @@ export class Mirror {
   asked?: { renderer: WebGPURenderer; scene: Scene; camera: PerspectiveCamera; y: number };
   private readonly reach = new Map<Mesh, Box3>(); private readonly held = new Held();
   private readonly camera = new PerspectiveCamera(); private target?: RenderTarget; private readonly size = new Vector2();
-  /** From far away a floor may be drawn, behind the walls of the ship, but nobody sees what it mirrors. */
-  near(floor: Mesh, eye: Vector3): boolean {
+  /** From far away a floor may be drawn, behind the walls of the ship, but nobody sees what it mirrors. From high above, one looks down on it so steeply that the picture of the room will do. */
+  near(floor: Mesh, y: number, eye: Vector3): boolean {
     let box = this.reach.get(floor); if (!box) this.reach.set(floor, box = new Box3().setFromObject(floor).expandByVector(new Vector3(8, 60, 8)));
-    return box.containsPoint(eye);
+    return eye.y < y + HIGH && box.containsPoint(eye);
   }
   dispose() { this.target?.dispose(); this.target = undefined; }
   /** Draws what the last picture asked for. Call it once before every picture, when everything has its place. */
@@ -217,7 +219,7 @@ export class Mirror {
     const q = new Vector4((Math.sign(clip.x) + e[8]!) / e[0]!, (Math.sign(clip.y) + e[9]!) / e[5]!, -1, (1 + e[10]!) / e[14]!); clip.multiplyScalar((near ? 1 : 2) / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + (near ? 0 : 1); e[14] = clip.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     const was = this.floors.map((f) => f.mesh.visible); for (const f of this.floors) if (f.y === y) f.mesh.visible = false;
     this.aside(renderer, scene, () => { renderer.setRenderTarget(t); inFront(renderer, scene, c, 0.002, () => without(renderer, 0.012, () => renderer.render(scene, c), undefined, camera, 0.002), camera); });
-    this.floors.forEach((f, n) => { f.mesh.visible = was[n]!; }); u.uMirror.value = t.texture; u.uMirrorOn.value = 1; u.uMirrorY.value = y; this.held.keep(of);
+    this.floors.forEach((f, n) => { f.mesh.visible = was[n]!; }); u.uMirror.value = t.texture; u.uMirrorOn.value = Math.min(1, Math.max(0, (HIGH - from.y + y) / 2.5)); u.uMirrorY.value = y; this.held.keep(of);
   }
 }
 

@@ -91,7 +91,7 @@ export class Nature {
       ground(surface(build([add(-300, -62, -8, 19, -12, 60), add(-300, -170, -8, 15, -60, -12), add(72, 320, -8, 20, -13, 60), add(200, 320, -8, 16, -70, -13)]), { part: coast, x: [-120, 130], y: [-8, 22], z: [-60, 0], fine: 2.2, deep: () => 5, skyline: 14, drowned: ([, y]) => y < 0 }));
     } else {
       laid(surface(level.mass, { x: [-31, 31], y: [-8, 14], z: [-60, 86], fine: 0.5, wear: 0.3, lips, skyline: 9, feet, leave: RIDGES, deep: ([x, , z]) => (Math.abs(x) > 29.5 || z > 85.5 || z < -59.5 ? 3 : 0), drowned: ([, y, z]) => y < -0.3 && z > -37 && z < -24 }));
-      this.pressed = iceMaterial(noise, { deep: 0x3d7389, light: 0xc9d8df, glow: 0.02, dust: 0.25, clear: 0.9 }, photos); this.pressed.name = 'pressed ice';
+      this.pressed = iceMaterial(noise, { deep: 0x3d7389, light: 0xc9d8df, glow: 0.02, dust: 0.25, clear: 0.9, dry: true }, photos); this.pressed.name = 'pressed ice';
       for (const [n, b] of RIDGES.entries()) { const m = new Mesh(pile(b.max.map((v, a) => v - b.min[a]!) as V3, n * 3.7 + 1), this.pressed); m.position.set(...(b.min.map((v, a) => (v + b.max[a]!) / 2) as V3)); stage.add(m); }
       // Pack ice all the way to the horizon.
       for (const [w, d, x, z] of [[800, 325, 0, -237], [800, 325, 0, 262], [340, 180, -230, 12], [340, 180, 230, 12]] as const) { const p = new Mesh(new PlaneGeometry(w, d), this.ground); p.rotation.x = -Math.PI / 2; p.position.set(x, 0, z); scene.add(p); }

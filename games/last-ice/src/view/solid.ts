@@ -1,6 +1,6 @@
 import { DoubleSide, Material, type MeshStandardMaterial, type Object3D } from 'three';
 import { MeshStandardNodeMaterial, PhysicalLightingModel } from 'three/webgpu';
-import { printSun, SHARE, shadeAround, LIGHTS } from './light-shade';
+import { looksUp, printSun, SHARE, shadeAround, LIGHTS } from './light-shade';
 import { abs, cameraViewMatrix, clamp, diffuseColor, diffuseContribution, dot, exp2, faceDirection, Fn, If, length, materialMetalness, materialReference, materialRoughness, max, metalness, min, mix, modelNormalMatrix, normalize, normalWorldGeometry, pow, positionWorld, property, roughness, smoothstep, vec2, vec3, vec4, type N } from './tsl';
 
 /** What a skin may read and change, before any light falls on it. All are variables of the shader: change them with `assign`, `mulAssign` and so on. */
@@ -74,7 +74,7 @@ export class Solid extends MeshStandardNodeMaterial {
   constructor(settings: ConstructorParameters<typeof MeshStandardNodeMaterial>[0] = {}) { super(settings); this.lightsNode = LIGHTS as N; }
   /** Adds a layer on top. */
   wear(skin: Skin, values: Record<string, N> = {}): this { this.skins = [...this.skins, skin]; Object.assign(this.own, values); this.needsUpdate = true; return this; }
-  override customProgramCacheKey() { return `solid ${this.skins.map(idOf).join()} ${this.fur} ${this.fixed} ${this.indoors} ${idOf(this.lightsNode as object)} ${super.customProgramCacheKey()}`; }
+  override customProgramCacheKey() { return `solid ${this.skins.map(idOf).join()} ${this.fur} ${this.fixed} ${this.indoors} ${looksUp(this)} ${idOf(this.lightsNode as object)} ${super.customProgramCacheKey()}`; }
   override copy(from: Material): this {
     super.copy(from as MeshStandardNodeMaterial); if (!(from instanceof Solid)) return this;
     this.own = Object.fromEntries(Object.entries(from.own).map(([k, v]) => [k, v && !v.isTexture && typeof v.clone === 'function' ? v.clone() : v])); return this;
