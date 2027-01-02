@@ -1,6 +1,6 @@
 # Bear Left Rally
 
-Alone against the clock over snow, ice and bare asphalt, on a frozen fjord and on twelve stages in Norway, with a co-driver who reads the notes. The sixth 3D game, in development; no release is planned. The owner chose the name on 1 January 2027 from the [screening](docs/naming.md). The trademark registers and the stores themselves still have to be searched before any public use.
+Alone against the clock over snow, ice, bare asphalt and loose gravel, on a frozen fjord and on thirteen stages in Norway, with a co-driver who reads the notes. The sixth 3D game, in development; no release is planned. The owner chose the name on 1 January 2027 from the [screening](docs/naming.md). The trademark registers and the stores themselves still have to be searched before any public use.
 
 ```
 npm ci
@@ -21,6 +21,10 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with land of the Arc
 | Start again at once | Backspace | Back |
 | Pause | Esc | |
 
+## Smartphone playtesting (planned)
+
+See the [smartphone and private Cloudflare DEV plan](docs/mobile-development.md) for motion steering, touch controls, mobile WebGPU, a protected HTTPS deployment and real-device validation. The first target is a single-player Safari playtest on the owner's iPhone; the website and mobile controls are not yet verified. Desktop controls remain supported. No public release is planned.
+
 ## The stages
 
 | Stage | Road | What it is | Gold, silver, bronze |
@@ -38,8 +42,9 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with land of the Arc
 | Hamnøy | 5.3 km | The real E10 in Lofoten: bare asphalt from island to island over calm water, over four bridges, past red cabins on posts and racks of cod, under the peaks of Reine | 3:33, 3:44, 4:03 |
 | Ørnevegen | 6.5 km | The real Eagle Road: past the viewpoint at Ørnesvingen and down eleven hairpins of bare asphalt, 588 m lower, to the shore of the Geirangerfjord | 5:32, 5:50, 6:18 |
 | Sognefjellet | 6.7 km | The real Fv55 over the top of the pass: bare, here and there wet asphalt between walls of ploughed snow up to 3.8 m high, past a frozen lake, with Smørstabbtindane ahead | 3:23, 3:32, 3:48 |
+| Gamle Strynefjellsvegen | 4.8 km | The real old road over the mountain in early summer, 1,117 to 1,139 m over the sea: narrow, of loose gravel, between rows of guard stones and along lakes | 3:51, 4:02, 4:20 |
 
-Atlantic Road, Trollstigen Rv63, Hamnøy, Ørnevegen and Sognefjellet are the only real ones. The others after the first have the character of the places in Norway whose names they carry. Their roads are invented and much shorter and lower than the land there; no map was used.
+Atlantic Road, Trollstigen Rv63, Hamnøy, Ørnevegen, Sognefjellet and Gamle Strynefjellsvegen are the only real ones. The others after the first have the character of the places in Norway whose names they carry. Their roads are invented and much shorter and lower than the land there; no map was used.
 
 Atlantic Road is real. Its line, its heights, the islands and the places of its bridges come from height data of Kartverket (© Kartverket, CC BY 4.0, changed), which the [Arctic Factory](../../arctic-factory/docs/norwegian-roads.md) measured out. It is the second sector of the planned [Norwegian Grand Stage](docs/norwegian-grand-stage-references.md). No snow lies on its asphalt (owner, 1 January 2027). Invented are the frozen sea, the snow beside the road, the cabins, the rocks and the shapes of the bridges; the real houses and car parks are left out. A bridge has railings that stop a car, and who comes nearer than 6 m to one from the ice is put back on the road.
 
@@ -72,6 +77,12 @@ Sognefjellet is real, one to one: the line of Fv55 and its heights from west of 
 - where the asphalt is wet. A wheel has about an eighth less hold there;
 - how the lodge looks in detail, the loose rocks, the poles, and all relief finer than 8 m. Smaller buildings, lay-bys and side roads are left out.
 
+Gamle Strynefjellsvegen is real, one to one, from east to west: the line of Fv258 along the lakes Vassvendtjønnin and that it is gravel, from the road register of Statens vegvesen (NLOD, changed), and its heights, the land, the lakes with their shores, 689 boulders and 11 km of mountains around from height data of Kartverket (© Kartverket, CC BY 4.0, changed). It is sector 05 of the [plan](docs/norwegian-grand-stage-references.md#05--gamle-strynefjellsvegen). Not real are:
+- the width: 5.8 m of gravel, where the register has 4.3 m on average;
+- about two thirds of the guard stones. The register has five rows here, 434 m in all. More stand where the land falls more than 2 m beside the road, because photographs show rows that the register does not have. Where each stone stands, and its shape, is made up, as are the walls of loose stone under them;
+- how the gravel holds, and where it lies loose: firm in two lines of wheels, loose between them, at the edges and here and there all over. Nobody measured it;
+- where the last snow lies, which colours the heath has, and where each bush and small stone is; how deep the lakes are, and all relief finer than 6 m.
+
 The best run and its ghost are kept for each stage. `?stage=trollstigen` in the address opens one.
 
 A new stage is one entry in `src/sim/courses.ts`: the points of its road, its rises, its ice, its medals and, on land, its hills. `tests/courses.test.ts` then checks it by itself. A real road also has `tar.credit`, its measured heights and its bridges.
@@ -99,6 +110,8 @@ A new stage is one entry in `src/sim/courses.ts`: the points of its road, its ri
 | The real Trollstigen: road, land, river, mountains | `src/sim/trollstigen.ts`, `src/sim/trollstigen.json`, read by `src/sim/survey.ts`; drawn by `src/view/stone.ts` (arch and walls), `waterfall.ts` and `peaks.ts` |
 | The real E10 at Hamnøy: road, land, sea, houses, racks, trees, peaks | `src/sim/hamnoy.ts`, `src/sim/hamnoy.json`; `src/view/village.ts` draws the houses, those close to the road with `built/houses.ts` of the engine |
 | The real Ørnevegen: road, land, shore, river, mountains, waterfalls, houses | `src/sim/ornevegen.ts`, `src/sim/ornevegen.json`, read by `src/sim/survey.ts`; drawn by the same files, and `src/view/geiranger.ts` (waterfalls far off, the village, the viewpoint) |
+| The real Gamle Strynefjellsvegen: road, land, lakes, guard stones, boulders, mountains | `src/sim/strynefjellsvegen.ts`, `src/sim/strynefjellsvegen.json`; `src/view/strynefjell.ts` draws the gravel, the stones and walls, the bushes and the lakes |
+| Gravel: what it holds and where it lies loose, for the tyres, the picture, the dust and the sound | `src/sim/gravel.ts` |
 | The land of a stage and what a wheel stands on | `src/sim/stage.ts` |
 | Where trees, cabins, cairns and racks stand, and how the last three look | `src/sim/scenery.ts`, `src/view/norway.ts` |
 | How the trees look: which kind stands where, their branches, and their pictures from afar | `src/view/trees.ts`, `tree-shapes.ts`, `tree-pictures.ts` |
@@ -135,6 +148,7 @@ The rules are pure and run at 60 steps a second; the picture goes between two st
 - On Hamnøy a house within about 40 m of the road stops a car at its walls or at the edge of its deck; farther off nobody gets. The water mirrors the sky but not the houses and the peaks. Shadows of houses are drawn only near the car. What the stage costs on a real graphics card is not measured.
 - On Ørnevegen the same holds for shadows and cost. Trees stand up to 260 m from the road; the woods on the slopes across the fjord are only painted on. The waterfalls far off are flat bands on the rock. The map ends about 6 km down the fjord, and between the mountains there one sees open water where more mountains should be.
 - On Sognefjellet a wall of snow stops a car as hard as ice; nothing breaks out of it, and a car leaves no mark in it. Its face is drawn with up to some 15 cm of relief that the rules do not know. The mountains are white with rock where they are steep; brown heath is drawn only within the land of the stage, up to about 480 m from the road. What the stage costs on a real graphics card is not measured.
+- On Gamle Strynefjellsvegen the wheels leave no ruts in the gravel, and the loose stones stay where they lie however many cars pass. The bushes do not move. A car drives through bushes and over the small stones beside the road; the measured boulders and the guard stones stop it. The bushes and small stones are left out of the reflection in the lakes, and the small lakes mirror only the sky. What the stage costs on a real graphics card is not measured.
 - The other stages in Norway use nothing of the Arctic Factory: its spruces, houses and rocks may only be used in development builds, so these are made in code.
 - The trees are spruce, pine and bare birch, in ten shapes, each with its own height, width, lean, tone and load of snow. Within about 40 m all branches are drawn, to about 115 m a lighter shape, and beyond that a picture of the same tree. They sway a little, and more in a gust. Their places and trunks are those of the rules, so a thin birch stops a car as hard as a spruce. That birch makes the tree line in Norway is known; how many of each kind stand on a stage was chosen, not counted, also on Trollstigen Rv63 (almost all birch, a few spruces and pines low in the valley). From far off a tree shows one of three sides, or the mirror image of one, by where it is seen from. Farther than about 42 m from the car the shadow of a tree is its picture laid on the snow, at most 34 m long; it lies on the ground of the rules and is flat, and at dusk there is none. Atlantic Road has the only wind with gusts and no trees, so in the game the trees move only in a light breeze; they were tried in a full gust by hand.
 - The land of the Arctic Factory has no bodies. Nobody gets there: the nearest, the icebreaker, lies 80 m from the road, and a car is put back at 30.

@@ -12,7 +12,7 @@ import {
 } from 'three/tsl';
 
 import { absorptionExpression } from '../../../arctic-engine/tsl/absorption.mjs';
-import { WATER_PROFILES, validateWaterOpticalProfile, waterOpticalPathNode } from './water-optics.js';
+import { WATER_IOR, WATER_PROFILES, validateWaterOpticalProfile, waterOpticalPathNode, submergedIceRadianceNode } from './water-optics.js';
 
 // Red carries metres: where nothing was drawn the sea is deep and open.
 const SEABED_CLEAR = new Color(-200, 0, 0);
@@ -109,7 +109,7 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
   // The foot of floes and bergs glows through the water. The refracted sight line is followed down in short steps over
   // the baked depth of ice. Light crosses the water twice and scatters on the way, so deep ice fades into the sea.
   const sight = view.xz.negate().div(float(1.77).sub(view.xz.dot(view.xz)).sqrt()).add(slope.mul(1.2)).toVar();
-  const sunken = Fn(() => {
+  const legacySunken = Fn(() => {
     const lit = vec4(0).toVar();
     for (const [d, blur] of [[1.5, 3.4], [1.1, 3], [0.78, 2.7], [0.5, 2.3], [0.28, 1.7], [0.1, 0.8]]) { // the shallowest hit covers those below; murk blurs deep ones, which also hides the steps
       const at = texture(fine.target.texture, nearUv.add(sight.mul(d).div(fine.window.z))).level(blur).b.toVar();
@@ -118,7 +118,26 @@ export function createWater(atmosphere, noise, waves, { reflectionScale = 0.5, e
     }
     return lit.mul(useNear);
   })().toVar();
-  const body = mix(bed, sunken.rgb, sunken.a).toVar();
+  // The experimental profiles use the same six baked ice sections and the same refraction
+  // convention as the bed optics. Composite each hit over water in linear light.
+  // Unlike the legacy RGBA accumulator, this fades to the undisturbed body at map edges.
+  const body = (opticalProfile === 'legacy' ? mix(bed, legacySunken.rgb, legacySunken.a) : Fn(() => {
+    const refractedSight = view.xz.negate().div(float(WATER_IOR ** 2).sub(view.xz.dot(view.xz).min(1)).sqrt()).toVar();
+    const pathPerMetre = waterOpticalPathNode(float(1), view.y).toVar();
+    const extinction = vec3(...WATER_PROFILES[opticalProfile]);
+    // Representative diffuse ice contribution, not a measured ice BRDF.
+    const ice = vec3(0.12, 0.16, 0.18);
+    const lit = vec3(bed).toVar();
+    for (const [d, blur] of [[1.5, 3.4], [1.1, 3], [0.78, 2.7], [0.5, 2.3], [0.28, 1.7], [0.1, 0.8]]) {
+      const uv = nearUv.add(refractedSight.mul(d).div(fine.window.z)).toVar();
+      const at = texture(fine.target.texture, uv.clamp(0, 1)).level(blur).b;
+      // Preserve the baked ice mask; reject displaced samples outside its valid extent.
+      const hit = smoothstep(-0.36, 0.12, at.sub(1 - d / 3)).mul(inside(uv)).mul(0.85);
+      const transmission = absorptionExpression(extinction, pathPerMetre.mul(d), vec3(0, 0, 0));
+      lit.assign(mix(lit, submergedIceRadianceNode(bed, ice, transmission), hit));
+    }
+    return mix(bed, lit, useNear);
+  })()).toVar();
   // Broken slush next to ice and rock: contact only sets how likely it is, two noises decide where.
   const froth = texture(noise, positionWorld.xz.div(17).add(slope.mul(0.4))).b.mul(0.55).add(texture(noise, positionWorld.xz.div(3.1).add(slope)).g.mul(0.45));
   const seam = texture(fine.target.texture, nearUv).level(1.3).toVar();

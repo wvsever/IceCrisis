@@ -3,6 +3,7 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter, Rep
 import { MeshStandardNodeMaterial, PhysicalLightingModel, type Node } from 'three/webgpu';
 import { abs, cameraPosition, cameraViewMatrix, dFdx, dFdy, Discard, dot, exp, float, floor, Fn, fract, If, int, ivec2, length, log2, max, mix, normalize, normalView, positionWorld, property, select, smoothstep, sqrt, texture, textureLoad, vec2, vec3, vec4 } from 'three/tsl';
 import { clouds } from '../tsl/clouds.ts';
+import { gravel } from '../tsl/gravel.ts';
 import type { SnowLand, SnowSun } from './snow-land.ts';
 import type { Lay } from './snow-lay.ts';
 import { DEEPEST, type Tracks } from './tracks.ts';
@@ -64,7 +65,7 @@ export const onLay = (p: Vec2, { area, cell }: SnowLand['ground']) => p.sub(vec2
 export const risen = (t: Vec4) => t.y.mul(smoothstep(0.03, 0.22, t.x).oneMinus()).sub(t.x).mul(DEEPEST) as unknown as Float;
 
 /** `shape`: the normal of the ground without its finest relief. `thick`: metres of snow on something hard, below zero where the wind has left none. */
-export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed, crags, driven, heath }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
+export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed, crags, driven, thawed, heath = 1e5, cleared }: SnowLand, { still: SUN, now }: SnowSun, lay: Lay, tracks: Tracks, shape: Vec3, name: string, thick: Float | null = null) {
   const { area: LAND } = ground, FAR_POINT = tracks.farPoint;
   const m = new SnowSurface({ metalness: 0 }); m.name = name;
   const size = vec2(lay.width, lay.height), map = clouds(), wide = vec2(LAND.w, LAND.h), sunny = vec2(SUN.x, SUN.z).div(Math.hypot(SUN.x, SUN.z)), climbs = SUN.y / Math.hypot(SUN.x, SUN.z);
@@ -213,17 +214,33 @@ export function snowSurface({ lane: LANE, pass: PASS, wind: WIND, ground, washed
       const grain = crumbs.z.mul(0.6).add(fine.z.mul(0.5)).add(0.45).toVar(), rock = mix(vec3(0.2, 0.19, 0.18), vec3(0.1, 0.092, 0.085), lumps.z).mul(grain).toVar(); rock.assign(mix(rock, vec3(0.032, 0.026, 0.014).mul(grain.add(0.3)), smoothstep(0.1, 0.75, world.y.add(ripples.z.sub(0.5))).oneMinus().mul(0.85)));
       colour.assign(mix(colour, rock.mul(mix(float(1), float(0.5), soaked)), bare)); rough.assign(mix(rough, mix(float(0.85), float(0.32), soaked), bare)); tilt.assign(mix(tilt, slope(lumps).mul(0.32).add(slope(crumbs).mul(0.3)).add(slope(fine).mul(0.14)), bare)); spark.mulAssign(bare.oneMinus()); snow.mulAssign(bare.oneMinus()); glow.mulAssign(bare.oneMinus());
     }
+    if (thawed) {
+      // Heath: brown heather, rusty dwarf birch in low cushions, straw of last year and pale lichen, each where the clouds say, and grey stones of all sizes between them. Old snow ends on it in a torn grey rim.
+      const torn = facts.z.add(lumps.z.sub(0.5).mul(0.34)).add(crumbs.z.sub(0.5).mul(0.26)).add(fine.z.sub(0.5).mul(0.12)).toVar(), lies = smoothstep(0.42, 0.5, torn).toVar(), bare = lies.oneMinus().toVar();
+      const even = (t: Vec4, from: number) => mix(t, vec4(0.502, 0.502, 0.5, 0), smoothstep(from, from * 4, span)) as unknown as Vec4, turned = vec2(p.x.mul(0.8).add(p.y.mul(0.6)), p.y.mul(0.8).sub(p.x.mul(0.6))).toVar(), wide2 = texture(map, turned.mul(0.0047).add(0.3)).toVar();
+      const tufts = even(mix(texture(map, turned.mul(0.47).add(big.xy)), texture(map, p.mul(0.29).add(wide2.xy)), 0.5) as unknown as Vec4, 0.04).toVar(), twigs = even(texture(map, turned.mul(1.9)) as unknown as Vec4, 0.07).toVar(), blades = even(texture(map, turned.mul(6.1)) as unknown as Vec4, 0.02).toVar();
+      const plants = mix(vec3(0.075, 0.066, 0.03), vec3(0.155, 0.125, 0.052), smoothstep(0.4, 0.62, lumps.z.mul(0.45).add(tufts.z.mul(0.35)).add(big.z.mul(0.2)))).toVar();
+      plants.assign(mix(plants, vec3(0.135, 0.056, 0.026), smoothstep(0.5, 0.62, tufts.z.mul(0.4).add(crumbs.z.mul(0.25)).add(wide2.z.mul(0.35))).mul(0.72)));
+      plants.assign(mix(plants, vec3(0.062, 0.085, 0.027), smoothstep(0.52, 0.64, big.z.mul(0.5).add(tufts.z.mul(0.3)).add(facts.y.mul(0.2))).mul(0.65)));
+      plants.mulAssign(twigs.z.mul(1.15).add(blades.z.mul(0.9)).add(0.02)); plants.mulAssign(tufts.z.mul(0.9).add(0.55));
+      const pale = texture(gravel(), turned.mul(0.31)).toVar(), small = texture(gravel(), p.mul(1.3)).toVar(), stony = smoothstep(0.56, 0.68, wide2.z.mul(0.3).add(big.z.mul(0.35)).add(crumbs.z.mul(0.35)).add(smoothstep(6, 0.5, beyond).mul(0.07)).add(smoothstep(heath - 130, heath + 60, world.y).mul(0.3))).toVar(), stone = smoothstep(0.1, 0.24, pale.w.mul(stony).add(small.w.mul(0.16).mul(stony))).toVar();
+      const grit = vec3(0.235, 0.232, 0.222).mul(mix(small.z, pale.z, smoothstep(0.2, 0.3, pale.w)).mul(0.85).add(0.45)).mul(crumbs.z.mul(0.6).add(0.7)), ground2 = mix(plants, grit, max(stone, stony.mul(0.35))).toVar();
+      // Around the snow the ground is still soaked with its water, and the snow itself is old: grey with dust, and a little melted into cups.
+      ground2.mulAssign(smoothstep(0.1, 0.42, torn).mul(0.38).oneMinus());
+      colour.assign(mix(colour.mul(vec3(0.93, 0.915, 0.885)).mul(smoothstep(0.42, 0.66, torn).mul(0.22).add(0.78)), ground2, bare)); rough.assign(mix(float(0.72), float(0.95), bare));
+      tilt.assign(mix(tilt.add(slope(crumbs).mul(0.16)), slope(tufts as unknown as Vec4).mul(0.55).add(slope(twigs as unknown as Vec4).mul(0.5)).add(slope(blades as unknown as Vec4).mul(0.28)).add(vec2(pale.x.sub(0.5), pale.y.sub(0.5)).mul(stone).mul(smoothstep(0.02, 0.12, span).oneMinus()).mul(0.9)), bare)); spark.mulAssign(bare.oneMinus().mul(0.4)); snow.mulAssign(bare.oneMinus()); glow.mulAssign(bare.oneMinus());
+    }
     if (crags !== undefined) {
       // Dark gneiss in beds, with streaks where water runs down. Snow lies on every ledge, and is caught in the breaks.
       const faces = smoothstep(0.35, 0.65, abs(N.x).div(abs(N.x).add(abs(N.z)).add(1e-4))).toVar(), up = world.y.add(big.z.mul(3.5)).toVar(), wall = (along: number, high: number) => mix(texture(map, vec2(p.x.mul(along), up.mul(high))), texture(map, vec2(p.y.mul(along).add(0.37), up.mul(high))), faces) as unknown as Vec4;
       // A picture that repeats every few metres shows as a weave from afar; before that it goes over into its mean.
       const even = (t: Vec4, from: number) => mix(t, vec4(0.502, 0.502, 0.5, 0), smoothstep(from, from * 3.5, span)) as unknown as Vec4, mass = wall(0.0031, 0.0073).toVar();
       const beds = even(wall(0.017, 0.06), 1.3).toVar(), breaks = even(wall(0.16, 0.23), 0.2).toVar(), chips = even(wall(0.9, 1.3), 0.045).toVar(), runs = wall(0.19, 0.012).toVar();
-      const steep = sqrt(max(N.y.mul(N.y).oneMinus(), 0)).div(max(N.y, 0.05)).add(breaks.z.sub(0.5).mul(1.5)).add(beds.z.sub(0.5).mul(0.9)).add(chips.z.sub(0.5).mul(0.5)), bare = smoothstep(crags, crags * 1.22, steep).mul(heath ? smoothstep(9, 14, beyond) : smoothstep(-0.9, -0.4, beyond)).toVar(); // where snow lies metres deep beside the road, no rock shows in its banks
+      const steep = sqrt(max(N.y.mul(N.y).oneMinus(), 0)).div(max(N.y, 0.05)).add(breaks.z.sub(0.5).mul(1.5)).add(beds.z.sub(0.5).mul(0.9)).add(chips.z.sub(0.5).mul(0.5)), bare = smoothstep(crags, crags * 1.22, steep).mul(cleared ? smoothstep(9, 14, beyond) : smoothstep(-0.9, -0.4, beyond)).toVar(); // where snow lies metres deep beside the road, no rock shows in its banks
       const rock = mix(vec3(0.045, 0.048, 0.053), vec3(0.15, 0.147, 0.142), smoothstep(0.3, 0.72, beds.z.mul(0.4).add(breaks.z.mul(0.35)).add(mass.z.mul(0.25)))).mul(chips.z.mul(0.8).add(0.6)).mul(smoothstep(0.5, 0.75, runs.z).mul(smoothstep(0.35, 0.65, big.z)).mul(0.5).oneMinus()).mul(breaks.w.mul(0.4).oneMinus()).toVar(), lean = slope(breaks).mul(0.5).add(slope(chips).mul(0.3)).add(slope(beds).mul(0.3)).toVar();
       colour.assign(mix(colour, rock, bare)); rough.assign(mix(rough, float(0.82), bare)); tilt.assign(mix(tilt, lean, bare)); spark.mulAssign(bare.oneMinus()); snow.mulAssign(bare.oneMinus()); glow.mulAssign(bare.oneMinus());
     }
-    if (heath) {
+    if (cleared) {
       // Last year's grass and heather, flat and brown, with lichen on the stones that stand out of it. The snow around it ends in a torn, thin rim.
       // What repeats every few metres goes over into its mean before it shows as a weave.
       const soft2 = (t: Vec4, from: number) => mix(t, vec4(0.502, 0.502, 0.5, 0), smoothstep(from, from * 3.5, span)) as unknown as Vec4, l = soft2(lumps as unknown as Vec4, 0.12).toVar(), c = soft2(crumbs as unknown as Vec4, 0.05).toVar(), f = soft2(fine as unknown as Vec4, 0.015).toVar(), tone = texture(map, p.mul(0.0057)).z.mul(0.5).add(big.z.mul(0.5)).toVar();

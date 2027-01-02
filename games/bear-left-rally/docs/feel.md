@@ -57,3 +57,9 @@ Wouter: "I'm driving with a keyboard. It's very difficult and sound is strange t
 - `src/sim/help.ts` takes the gas off and brakes when a bend comes too fast, and adds wheel that is missing. It never turns against the player and can be switched off in the menu. It does not touch a gamepad.
 - The engine loses less of its power by blows.
 - The simulated person shows that a stage can be driven with such hands. It cannot tell whether that is fun.
+
+### The gearbox and the time beside the road
+
+The same driver showed two more things. The automatic gearbox changed up and down all the time when the wheels spun: 68 times a minute on Trollstigen, often twice within a second. That was heard as a nervous engine. Its limits no longer overlap, and now it changes about ten times a minute. And a car that had left the road spent up to 40 seconds in the deep snow, while being put back costs five. After four seconds beside the road the game says that R helps, and after twelve it puts the car back.
+
+`node e2e/person.mjs <folder> --gpu` drives the built game in the same way with real key presses, for a computer with a graphics card.

@@ -52,7 +52,9 @@ function play() { if (phase !== 'done' || !tape.length) return; menuRun = run; f
 function stop() { if (!film || !menuRun) return; run = menuRun; before = pose(run.car); film = menuRun = null; get('film').hidden = true; world?.clear(); chase.jump(); menu('done'); get('again-film').focus(); }
 
 /** How little the tyres crunch: not on ice, and hardly on asphalt. */
-const tyres = ({ x, z }: Car) => (stage.paved && stage.road.locate(x, z).far < TAR ? 0.85 : stage.ice(x, z));
+/** How loose the gravel under the car is, or -1. */
+const stones = ({ x, z }: Car) => (stage.gravel && stage.road.locate(x, z).far < stage.half + 0.3 ? stage.gravel(x, z) : -1);
+const tyres = ({ x, z }: Car) => (stage.gravel ? 0.75 : stage.paved && stage.road.locate(x, z).far < TAR ? 0.85 : stage.ice(x, z));
 /** How hard the wind blows around the car, 0 to 1. A gust is heard a little before it is there. */
 function blowing() { const { wind } = stage, { car, s, tick } = run; return wind ? Math.max(...[0, 0.8].map((d) => windAt(wind, car.x + car.vx * d, car.z + car.vz * d, s + speedOf(car) * d, tick * DT + d))) / wind.gust : 0; }
 /** Behind the menu the car drives by itself. */
@@ -128,6 +130,7 @@ function big(text: string, seconds = Infinity, less = false) { hud.big.textConte
 function tell(was: { splits: number; resets: number; finish: number | null }) {
   const left = Math.ceil(-run.tick / RATE); if (run.tick <= 0 && left < told) { told = left; sound.count(left === 0); if (left) big(String(left)); else big('Go!', 1); }
   if (run.splits.length > was.splits) { const n = was.splits, t = run.splits[n]!, old = best?.splits[n], ahead = old !== undefined && t <= old; hud.split.textContent = `Split ${n + 1}  ${timeOf(t)}${old === undefined ? '' : `  ${signed(t - old, timeOf)}`}`; hud.split.className = old === undefined ? '' : ahead ? 'ahead' : 'behind'; sound.split(old === undefined || ahead); }
+  if (run.finish === null && run.resets === was.resets && (run.astray === 4 * RATE || run.stuck === 1.2 * RATE)) big('R: back on the road, for 5 seconds', 2.5, true);
   if (run.resets > was.resets) { big('Back on the road: 5 seconds added', 2.5, true); chase.jump(); before = pose(run.car); }
   if (run.finish !== null && was.finish === null) { sound.count(true); big(timeOf(run.finish)); behind = time + 3.5; }
 }
@@ -202,11 +205,11 @@ function frame(now: number) {
   if (document.hasFocus() && !debug && seconds && pace.feed(seconds)) resize();
   const moves = phase !== 'paused'; if (moves) {
     time += seconds; steps.add(seconds); if (phase === 'run' && !auto) keys = readKeys(seconds);
-    while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done' || phase === 'film') keys = IDLE; else if (auto) keys = autopilot(stage, run); if (beside && phase === 'run') { keys = { ...IDLE, gas: 1 }; if (beside.held) { run.car.vx *= 0.2; run.car.vz *= 0.2; } } once(phase === 'run' && !auto && !beside && byKey && helps.checked ? helped(stage, run, keys) : keys); }
+    while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done' || phase === 'film') keys = IDLE; else if (auto) keys = autopilot(stage, run); if (beside && phase === 'run') { run.stuck = run.astray = 0; keys = { ...IDLE, gas: 1 }; if (beside.held) { run.car.vx *= 0.2; run.car.vz *= 0.2; } } once(phase === 'run' && !auto && !beside && byKey && helps.checked ? helped(stage, run, keys) : keys); }
     if (film) { film.until ||= film.copy.ended || run.finish !== null ? time + 3 : 0; if (film.until && time > film.until) stop(); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }
-  sound.update(run.car, film ? 0.7 : keys.gas, phase === 'run' || phase === 'film', tyres(run.car), world?.tunnel?.car.roofed, blowing()); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
+  sound.update(run.car, film ? 0.7 : keys.gas, phase === 'run' || phase === 'film', tyres(run.car), world?.tunnel?.car.roofed, blowing(), stones(run.car)); try { draw(moves ? seconds : 0, clamp(steps.due / DT, 0, 1)); speed.picture(now, phase === 'run' && document.hasFocus(), device() && through); } catch (e) { lost(String(e), true); }
 }
 
 async function open() {

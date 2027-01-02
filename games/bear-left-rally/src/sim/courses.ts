@@ -1,6 +1,6 @@
 /**
  * The stages as data: where each road goes, where it rises, and where the wind has swept it bare. `stage.ts` makes the land from it.
- * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road, Trollstigen Rv63, Hamnøy, Ørnevegen and Sognefjellet are the real ones, as Kartverket measured them: see `atlantic.ts`, `trollstigen.ts`, `hamnoy.ts`, `ornevegen.ts` and `sognefjellet.ts`. `vallavik.ts` has the road through the mountain.
+ * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road, Trollstigen Rv63, Hamnøy, Ørnevegen, Sognefjellet and Gamle Strynefjellsvegen are the real ones, as Kartverket measured them: see `atlantic.ts`, `trollstigen.ts`, `hamnoy.ts`, `ornevegen.ts`, `sognefjellet.ts` and `strynefjellsvegen.ts`. `vallavik.ts` has the road through the mountain.
  * A new stage is one more entry here; `tests/courses.test.ts` says whether it can be driven.
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
@@ -10,6 +10,7 @@ import * as hamnoy from './hamnoy.ts';
 import type { House } from './hamnoy.ts';
 import * as ornevegen from './ornevegen.ts';
 import * as sognefjellet from './sognefjellet.ts';
+import * as strynefjellsvegen from './strynefjellsvegen.ts';
 import type { Grid } from './survey.ts';
 import * as trollstigen from './trollstigen.ts';
 import * as vallavik from './vallavik.ts';
@@ -36,6 +37,9 @@ export interface Hills {
   /** Mountains among those around that are seen in finer detail. */ readonly finer?: Grid;
   /** Where the snow has gone from the land, 0 to 1. */ readonly heath?: (x: number, z: number) => number;
   /** A lodge beside the road, as it was measured. */ readonly lodge?: typeof sognefjellet.LODGE;
+  /** Lakes among the hills, each with its own height, and the height of the water at a place, far below everything where there is none. A car that gets into one sinks. */ readonly lakes?: { readonly all: readonly strynefjellsvegen.Lake[]; readonly square: number; at(x: number, z: number): number };
+  /** The land is bare heath in early summer. So much of a place, 0 to 1, is under the last old snow. */ readonly thawed?: (x: number, z: number) => number;
+  /** Stones that were measured, each at its place: x, z and half their width. */ readonly boulders?: readonly (readonly [x: number, z: number, r: number])[];
   /** Where the sun stands, from x to z, where it is not as over the other stages. */ readonly sun?: readonly [x: number, z: number];
   /** How high the mountains around it are, as a share of those around the fjord. */ readonly peaks: number;
 }
@@ -54,6 +58,7 @@ export interface Course {
   /** A road of bare asphalt, without snow or ice: its height in metres at places equally far apart from its start to its end, and its bridges and its tunnel, from and to on the stage. */ readonly tar?: {
     /** Who measured it. The licence wants it said wherever it is used. Then road and land are the real ones, and the road follows them exactly; left out where they are invented. */ readonly credit?: string;
     readonly heights: readonly number[]; readonly bridges?: readonly (readonly [from: number, to: number])[]; readonly tunnel?: { readonly from: number; readonly to: number }; /** The bridges hang on cables. */ readonly hung?: boolean; /** The bridges are arches of stone, and a low wall of stone stands beside the road wherever it drops away. */ readonly stone?: boolean;
+    /** The road is a narrow one of gravel and not of asphalt, with rows of guard stones: from and to in metres along the road, and the side, -1 left or 1 right. More of them stand where the land drops away. */ readonly gravel?: { readonly guards: readonly (readonly [from: number, to: number, way: number])[] };
   };
 }
 
@@ -84,7 +89,7 @@ export const COURSES = [
     ],
     rises: [[0.046, 44, 2.4], [0.095, 19, 1.75], [0.143, 48, 3], [0.192, 19, 1.75], [0.243, 46, 2.8], [0.325, 75, 4.6], [0.4, 50, 2.8], [0.453, 19, 1.75], [0.503, 48, 3], [0.554, 20, 1.8], [0.625, 75, 4.2], [0.742, 46, 2.8], [0.788, 19, 1.75], [0.84, 48, 3], [0.89, 19, 1.75], [0.94, 46, 2.6]],
     swept: [[0.195, 0.215], [0.44, 0.46], [0.69, 0.705], [0.885, 0.9]],
-    medals: [163, 170, 183], land: NORWAY, ridges: 0, clear: 2,
+    medals: [165, 172, 184], land: NORWAY, ridges: 0, clear: 2,
     hills: { height: (x, z) => shore(x, z, 180) * (34 + 20 * rolling(x * 0.0052 + 3, z * 0.0052, 61) + 9 * rolling(x * 0.014, z * 0.014, 62)), woods: 0, line: 0, cabins: 4, cairns: 130, peaks: 1 }, heaps: 74,
   },
   {
@@ -181,6 +186,12 @@ export const COURSES = [
     points: sognefjellet.POINTS, rises: [], swept: [],
     medals: [203, 212, 228], land: sognefjellet.LAND, ridges: 0, clear: 2, cut: true, tar: { credit: sognefjellet.ATTRIBUTION, heights: sognefjellet.HEIGHTS },
     hills: { height: sognefjellet.heightOf, around: sognefjellet.MOUNTAINS, finer: sognefjellet.PEAKS, steep: sognefjellet.steepAt, heath: sognefjellet.heathAt, lodge: sognefjellet.LODGE, sun: [0.8, 0.6], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 38,
+  },
+  {
+    id: 'strynefjellsvegen', name: 'Gamle Strynefjellsvegen', about: 'Norway, the real old road over the mountain, measured from the air: narrow and of loose gravel, between rows of guard stones and along lakes in which the last snow lies mirrored.',
+    points: strynefjellsvegen.POINTS, rises: [], swept: [],
+    medals: [231, 242, 260], land: strynefjellsvegen.LAND, ridges: 0, clear: 2, tar: { credit: strynefjellsvegen.ATTRIBUTION, heights: strynefjellsvegen.HEIGHTS, gravel: { guards: strynefjellsvegen.GUARDS } },
+    hills: { height: strynefjellsvegen.heightOf, around: strynefjellsvegen.MOUNTAINS, steep: strynefjellsvegen.steepAt, lakes: { all: strynefjellsvegen.LAKES, square: strynefjellsvegen.SQUARE, at: strynefjellsvegen.waterAt }, thawed: strynefjellsvegen.snowAt, boulders: strynefjellsvegen.BOULDERS, sun: [-0.5, 0.87], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 55,
   },
 ] as const satisfies readonly Course[];
 export type CourseId = (typeof COURSES)[number]['id'];

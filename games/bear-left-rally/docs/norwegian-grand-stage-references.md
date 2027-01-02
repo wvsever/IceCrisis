@@ -86,6 +86,8 @@ The eleven-hairpin plan, Stigfossen watercourse and bridge are non-negotiable id
 
 Preserve the traditional narrow gravel road, dry-stone features, irregular stone bollards, glacial-lake profiles and rocky terrain. Avoid modern motorway widths or generic alpine scenery.
 
+**State (2 January 2027):** the stage `strynefjellsvegen` follows the real Fv258, one to one, along the lakes Vassvendtjønnin: 4.8 km, 1,117 to 1,139 m over the sea, at most 4% steep. The line, the gravel and five rows of guard stones come from the road register of Statens vegvesen; heights, lakes, boulders and skyline from Kartverket's 1 m height models, through [`survey_strynefjellsvegen.py`](../../../arctic-factory/sources/survey_strynefjellsvegen.py). Loose gravel is a surface of its own in the rules. Compared by eye with five photographs of BLR-NO-G04 and with BLR-NO-P14 (none kept); Wikimedia refused P12 and P13. It shows early summer with the last snow, not the snow walls of P14. Videfossen, Øvstefoss and the descent to the west lie outside the stage. What is not real is listed in the [README of the game](../README.md#the-stages).
+
 ### 06 — Sognefjellet / Aurlandsfjellet
 
 - BLR-NO-P15 [Fv55 at Sognefjellet, June 2013](https://commons.wikimedia.org/wiki/File:Fv55_road_at_Sognefjellet,_2013_June.jpg) — source describes a snow wall slightly under four metres; use as a snow-cut scale reference, not a constant wall height.
