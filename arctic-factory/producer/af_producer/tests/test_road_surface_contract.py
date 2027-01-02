@@ -71,6 +71,25 @@ class RoadSurfaceContract(unittest.TestCase):
                     self.assertAlmostEqual(float(c[0][-1, 0] - c[0][0, 0]), 9)
                 np.testing.assert_allclose(np.diff([c[0][0, 0] for c in yellow]), 12)
 
+    def test_paint_follows_actual_cross_section(self):
+        for detail in (0, 1):
+            with self.subTest(detail=detail):
+                _, calls = self.generate(detail)
+                pavement = next(c[1] for c in calls if c[2] == "asphalt")
+                for call in calls:
+                    if call[2] == "moulded":
+                        x, y = call[1].T
+                        np.testing.assert_allclose(y - np.interp(x, pavement[:, 0], pavement[:, 1]), .004)
+
+    def test_dashes_keep_intervening_curve_and_grade_stations(self):
+        line = np.array([[0., 0., 0.], [4., 1., 0.], [7., 1., 2.], [12., 3., 4.], [30., 4., 8.]])
+        dashes = list(roads._dash_lines(line))
+        self.assertGreaterEqual(len(dashes), 2)
+        np.testing.assert_array_equal(dashes[0][1], line[1])
+        np.testing.assert_array_equal(dashes[0][2], line[2])
+        for dash in dashes:
+            self.assertAlmostEqual(float(np.linalg.norm(np.diff(dash, axis=0), axis=1).sum()), 9.)
+
     def test_optional_edge_and_centre_markings_are_independent(self):
         for yellow, edges in ((False, False), (False, True), (True, False)):
             with self.subTest(yellow=yellow, edges=edges):

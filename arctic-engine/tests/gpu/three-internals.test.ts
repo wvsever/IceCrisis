@@ -1,7 +1,7 @@
 import { BasicShadowMap, BufferAttribute, DynamicDrawUsage, PCFShadowMap } from 'three';
 import { Lighting, NodeMaterial, RendererUtils, RenderTarget, ShadowNode, StorageTexture, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import { expect, it, vi } from 'vitest';
-import { dropSamples, isNative, kernel, lastWord, lightsWith, rendererAttributeBuffer, resize, shadowFilter, skipEmpty, whenLit } from '../../gpu/three-internals.ts';
+import { dropSamples, isNative, kernel, lastWord, letGo, lightsWith, rendererAttributeBuffer, resize, shadowFilter, skipEmpty, whenLit } from '../../gpu/three-internals.ts';
 
 it('finds in this version of three.js what it relies on', () => {
   const step = kernel(() => {}, [8, 8, 1]); step.dispatchSize = [2, 2]; expect(step.workgroupSize).toEqual([8, 8, 1]);
@@ -53,4 +53,10 @@ it('borrows only initialized static native attribute buffers on the admitted dev
 it('changes the soft edge of shadows, and no other kind', () => {
   const p = ShadowNode.prototype as unknown as { getShadowFilterFn(type: number): unknown }, usual = p.getShadowFilterFn, mine = () => 1;
   try { shadowFilter(mine); expect(p.getShadowFilterFn(PCFShadowMap)).toBe(mine); expect(p.getShadowFilterFn(BasicShadowMap)).toBe(usual.call(p, BasicShadowMap)); } finally { p.getShadowFilterFn = usual; }
+});
+it('lets go of numbers only when the card has them, and keeps their kind', () => {
+  const a = new BufferAttribute(new Uint32Array([1, 2, 3]), 1), kept = new Map<object, object>(), renderer = { backend: { has: (o: object) => kept.has(o), get: (o: object) => kept.get(o) } } as unknown as WebGPURenderer;
+  expect(letGo(renderer, a)).toBe(false); kept.set(a, {}); expect(letGo(renderer, a)).toBe(false); expect(a.array).toHaveLength(3);
+  kept.set(a, { buffer: {} }); expect(letGo(renderer, a)).toBe(true); expect(a.array).toBeInstanceOf(Uint32Array); expect(a.array).toHaveLength(0); expect(a.count).toBe(3); expect(letGo(renderer, a)).toBe(true);
+  const moving = new BufferAttribute(new Float32Array(3), 3).setUsage(DynamicDrawUsage); expect(() => letGo(renderer, moving)).toThrow(/never change/); expect(() => letGo({ backend: {} } as never, new BufferAttribute(new Float32Array(3), 3))).toThrow(/no Backend.has/);
 });
