@@ -15,6 +15,7 @@ import bpy
 import numpy as np
 
 from .scene_light import ABSORPTION_WATER, describe
+from .air_column import ray_air_between
 from .structures.surfaces import SURFACES
 from .structures.kit import PANE
 
@@ -604,10 +605,11 @@ def set_air(light, sun):
     n = Nodes(tree)
     source, out = tree.nodes.new("NodeGroupInput"), tree.nodes.new("NodeGroupOutput")
     length = n.new("ShaderNodeLightPath", output="Ray Length")
-    # Air thins out with height. Approximate its density halfway up to the
-    # surface, but never extrapolate exponentially below sea level.
-    altitude = n.math("MAXIMUM", n.height(), 0.0)
-    density = n.math("EXPONENT", n.mul(altitude, -0.5 / light.haze_height))
+    # Integrate the actual camera segment in the engine's exponential air model.
+    # Geometry.Incoming points towards the ray origin; Blender is Z-up.
+    incoming = n.new("ShaderNodeNewGeometry", output="Incoming")
+    incoming_up = n.new("ShaderNodeSeparateXYZ", (incoming,), output=2)
+    density = ray_air_between(n.math, n.height(), incoming_up, length, light.haze_height)
     distance_share = n.math("SUBTRACT", 1.0, n.math("EXPONENT", n.mul(n.mul(length, density), -light.haze_per_metre)), clamp=True)
     # This is a camera tint, not a volume. Let all non-camera rays evaluate
     # the original BSDF, including shadow rays through water and glass.
@@ -615,7 +617,7 @@ def set_air(light, sun):
     # emission, and the same haze can be counted repeatedly along a path.
     camera = length.node.outputs["Is Camera Ray"]
     share = n.mul(camera, distance_share)
-    view = n.new("ShaderNodeVectorMath", {0: n.new("ShaderNodeNewGeometry", output="Incoming"), "Scale": -1.0}, operation="SCALE")
+    view = n.new("ShaderNodeVectorMath", {0: incoming, "Scale": -1.0}, operation="SCALE")
     colour = n.mix(facing_sun(n, view, sun), rgba(light.haze), rgba(light.haze_sunward))
     glow = n.new("ShaderNodeEmission", (colour, 1.0))
     tree.links.new(n.new("ShaderNodeMixShader", (share, source.outputs[0], glow)), out.inputs[0])

@@ -24,4 +24,5 @@ describe('a wall of many pieces', () => {
     const c = newCar(RALLY_CAR, level as never, 0, from, 0), solid = new Solid(wall(side)), down: number[] = []; c.yaw = Math.atan2(side * Math.sin(angle), Math.cos(angle)); c.vx = Math.sin(c.yaw) * 20; c.vz = Math.cos(c.yaw) * 20; for (const w of c.wheels) w.spin = 20 / RALLY_CAR.wheel.radius;
     for (let n = 0; n < 120; n++) { drive(RALLY_CAR, c, { ...COAST, gas: 0.5 }, level as never, () => PACKED, 1 / 60); strike(solid, RALLY_CAR, c, down); expect(c.x * side).toBeLessThan(3); } expect(speedOf(c)).toBeGreaterThan(12); expect(c.z).toBeGreaterThan(from + 20);
   } });
+  it('holds a car that drives straight into it, wherever two pieces meet', () => { for (let from = 20; from < 28; from += 0.25) { const c = newCar(RALLY_CAR, level as never, -4, from, Math.PI / 2), solid = new Solid(wall(1)); c.vx = 30; for (const w of c.wheels) w.spin = 30 / RALLY_CAR.wheel.radius; for (let n = 0; n < 60; n++) { drive(RALLY_CAR, c, { ...COAST, gas: 1 }, level as never, () => PACKED, 1 / 60); strike(solid, RALLY_CAR, c, []); expect(c.x).toBeLessThan(2.4); } } });
 });

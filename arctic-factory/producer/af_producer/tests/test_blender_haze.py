@@ -42,13 +42,40 @@ class CameraHaze(unittest.TestCase):
             distance_share = gate.inputs[1].links[0].from_node
             self.assertEqual(distance_share.operation, "SUBTRACT")
             self.assertTrue(distance_share.use_clamp)
-            self.assertTrue(any(node.type == "MATH" and node.operation == "MAXIMUM"
-                                and node.inputs[1].default_value == 0
-                                and node.inputs[0].is_linked
-                                and node.inputs[0].links[0].from_node.type == "SEPXYZ"
-                                for node in tree.nodes))
-            # The light-path node supplies both the distance and camera flag.
-            self.assertTrue(camera.node.outputs["Ray Length"].is_linked)
+            # The distance-share branch, not merely an unused node, must use
+            # Geometry.Position, Incoming Z, and Ray Length to integrate the ray.
+            def upstream(node, seen):
+                key = node.as_pointer()
+                if key in seen:
+                    return []
+                seen.add(key)
+                links = [link for socket in node.inputs for link in socket.links]
+                return links + [parent for link in links for parent in upstream(link.from_node, seen)]
+
+            links = upstream(distance_share, set())
+            geometry = {link.from_socket.name for link in links if link.from_node.type == "NEW_GEOMETRY"}
+            self.assertEqual(geometry, {"Position", "Incoming"})
+            self.assertTrue(any(link.from_node == camera.node and link.from_socket.name == "Ray Length" for link in links))
+            # Reconstruct the origin height with Incoming.Z * Ray Length.
+            def from_incoming_z(socket):
+                if not socket.is_linked:
+                    return False
+                link = socket.links[0]
+                split = link.from_node
+                return (split.type == "SEPXYZ" and link.from_socket.name == "Z"
+                        and split.inputs[0].is_linked
+                        and split.inputs[0].links[0].from_socket.name == "Incoming")
+
+            def from_ray_length(socket):
+                return (socket.is_linked and socket.links[0].from_node == camera.node
+                        and socket.links[0].from_socket.name == "Ray Length")
+
+            self.assertTrue(any(link.from_node.type == "MATH" and link.from_node.operation == "MULTIPLY"
+                                and from_incoming_z(link.from_node.inputs[0])
+                                and from_ray_length(link.from_node.inputs[1])
+                                for link in links))
+            self.assertTrue(any(link.from_node.type == "MATH" and link.from_node.operation == "LESS_THAN"
+                                for link in links))
         finally:
             bpy.data.node_groups.remove(bpy.data.node_groups[AIR])
             bpy.data.node_groups.remove(bpy.data.node_groups[LAMPS])

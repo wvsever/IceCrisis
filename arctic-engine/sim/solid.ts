@@ -45,8 +45,10 @@ export function strike<B extends Body>(solid: Solid<B>, spec: CarSpec, c: Car, d
     const mid = long ? -(mr * er + mf * ef) / long : 0; let pr = 0, pf = 0, nr = 0, nf = 0, deep = 0;
     if (b.joined && (b.joined[0] || mid >= -1) && (b.joined[1] || mid <= 1)) {
       // A wall pushes straight away from itself, at the corner of the car that is farthest in it.
-      const l = Math.sqrt(long), side = mr * -ef + mf * er > 0 ? 1 : -1; nr = (ef / l) * side; nf = (-er / l) * side; pr = nr > 0 ? -HALF : HALF; pf = nf > 0 ? TAIL : NOSE;
-      deep = b.r - ((pr - mr) * nr + (pf - mf) * nf); if (deep <= 0 || Math.abs(((pr - mr) * er + (pf - mf) * ef) / long) > 1) continue;
+      const l = Math.sqrt(long), side = mr * -ef + mf * er > 0 ? 1 : -1; nr = (ef / l) * side; nf = (-er / l) * side;
+      // Only what lies before this piece counts, with a hand's breadth more, or a car could slip between two of them. The next piece has the rest.
+      for (const a of [-HALF, HALF]) for (const f of [TAIL, NOSE]) { const d = b.r - ((a - mr) * nr + (f - mf) * nf); if (d > deep && Math.abs((a - mr) * er + (f - mf) * ef) <= long + 0.15 * l) { deep = d; pr = a; pf = f; } }
+      if (deep <= 0) continue;
     } else {
       let t = clamp(mid, -1, 1), br = 0, bf = 0;
       for (let n = 0; n < (long ? 4 : 1); n++) { br = mr + er * t; bf = mf + ef * t; pr = clamp(br, -HALF, HALF); pf = clamp(bf, TAIL, NOSE); if (long) t = clamp(((pr - mr) * er + (pf - mf) * ef) / long, -1, 1); }

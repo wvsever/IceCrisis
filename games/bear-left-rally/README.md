@@ -30,7 +30,7 @@ Held on its side, with Gas, Brake, Hand (handbrake), Reset (back on the road), V
 
 The run stands still while the phone is upright, and for 1.5 s after a pause. It pauses when the page is hidden or the sensor falls silent, and then no pedal stays down. Steering by phone is in `src/tilt.ts` (pure), `src/motion.ts` and `src/touch.ts`.
 
-This was tried in an emulated phone in Chromium only. On a real iPhone or Android phone nothing has been tried yet: not the permission, how the steering feels, nor the speed. The [plan](docs/mobile-development.md) has what is next, with the private website.
+This was tried in an emulated phone in Chromium only. On a real iPhone or Android phone nothing has been tried yet: not the permission, how the steering feels, nor the speed. The [plan](docs/mobile-development.md) has what is next. [The private test site](docs/deployment.md) says how `main` gets to a phone and what the owner sets up once.
 
 ## The stages
 

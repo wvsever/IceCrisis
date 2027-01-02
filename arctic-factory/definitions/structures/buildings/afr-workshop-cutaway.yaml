@@ -1,0 +1,19 @@
+schemaVersion: 1
+id: afr-workshop-cutaway
+title: Fictional Arctic maintenance workshop interior cutaway
+generator: interior-cutaway
+part: {asset: AF-INDUSTRY-001}
+parameters: {width: 7.6, depth: 6.8, height: 2.7, ceiling_depth: 1.8}
+materials:
+  floor: {surface: concrete, tint: [0.54, 0.53, 0.50], wear: 0.12}
+  wood: {tint: [0.57, 0.46, 0.34], wear: 0.12}
+  frame: {surface: painted-steel, tint: [0.23, 0.31, 0.36], wear: 0.10}
+components:
+  - {id: repair, type: interior-workbench, position: [-2.0, 0, 1.8]}
+  - {id: diagnostics, type: interior-equipment-rack, position: [1.7, 0, 2.0], active: false}
+  - {id: lockers, type: interior-lockers, position: [-2.1, 0, -1.6]}
+  - {id: materials, type: interior-shelf, position: [1.7, 0, -0.4]}
+  - {id: light, type: interior-ceiling-light, position: [-1.6, 2.7, 2.65]}
+provenance:
+  source: original-design
+  notes: [Original fictional maintenance workshop for inspection, not a reconstruction.]
