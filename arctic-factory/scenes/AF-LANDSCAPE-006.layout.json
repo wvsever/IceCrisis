@@ -154,6 +154,10 @@
     ]
   },
   "cameras": [
+    {"id":"office-parking-pedestrian","purpose":"Parking surface and bays at pedestrian height","position":[23,4.25,-3756],"target":[38,2.7,-3748],"verticalFovDegrees":53,"near":0.2,"far":14000},
+    {"id":"office-parking-driver","purpose":"Parking access from the gate at driver eye height","position":[61,3.8,-3745.5],"target":[35,2.7,-3745.5],"verticalFovDegrees":50,"near":0.2,"far":14000},
+    {"id":"office-parking-detail","purpose":"Close oblique asphalt, bay paint and snow detail","position":[29.5,3.15,-3752],"target":[29,2.62,-3753.8],"verticalFovDegrees":50,"near":0.2,"far":14000},
+    {"id":"office-parking-overhead","purpose":"Near-nadir parking layout, edge and snow distribution","position":[35,68,-3744],"target":[35,2.6,-3743],"verticalFovDegrees":48,"near":0.2,"far":14000},
     {"id": "office-overview", "purpose": "Car park and office from above the fence", "position": [60, 14.6, -3776], "target": [35, 4.6, -3728], "verticalFovDegrees": 50, "near": 0.2, "far": 14000},
     {"id": "office-front", "purpose": "Close parking-side architectural review of the four windows and terrace", "position": [46, 5.0, -3739], "target": [35, 7.3, -3716], "verticalFovDegrees": 43, "near": 0.2, "far": 14000},
     {"id": "office-gable", "purpose": "White gable, overhang and pipes from inside the foreground spruce line", "position": [57, 5.8, -3707], "target": [44, 7.0, -3708.5], "verticalFovDegrees": 52, "near": 0.2, "far": 14000},

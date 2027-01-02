@@ -1,0 +1,25 @@
+# AFR-18 — Settlement composition: review-only variation
+
+The existing AF-LANDSCAPE-002 is an original Greenland-inspired fictional fjord settlement. It already has four small-house variants, a church, community house, farmhouse, harbour and utilities. The existing composer samples the ground below the rotated footprint, rejects excessive elevation range and applies explicit foundation fills. Keep that mechanism and the game-owned collision and simulation. The YAML structure architecture work (PR #1324 at the time of this change) is separate.
+
+This increment adds an opt-in layout authoring tool using the existing part IDs as building descriptions. It redistributes the same inventory across explicitly selected compatible house sites, reducing the proximity-weighted repetition of identical parts. It never moves sites, changes rotations, adds dependencies, changes an active layout or selects a regional style automatically. A different house variant can still have a different footprint, so the normal full composer and visual review must run before adopting any result. The bounded objective is not a measure of photorealism.
+
+## Reproduce the comparison
+
+From arctic-factory/scenes, with the canonical CPU environment set up per README:
+
+```sh
+$AF_BLENDER_PYTHON review_landscape.py --scene AF-LANDSCAPE-002 --out /tmp/afr18-before --cases settlement-overview:neutral-overcast,settlement-harbour:neutral-overcast,settlement-village:neutral-overcast,settlement-church:neutral-overcast
+$AF_BLENDER_PYTHON -m af_scenes.settlement_variation --layout AF-LANDSCAPE-002.layout.json --out /tmp/afr18-candidate.json --radius 60 --slots house-red-1 house-blue-1 house-yellow-1 house-green-1 house-blue-2 house-red-2 house-yellow-2 house-green-2 house-red-3 house-yellow-3
+# Inspect the candidate diff and score; in an isolated DEV worktree only:
+cp /tmp/afr18-candidate.json AF-LANDSCAPE-002.layout.json
+$AF_BLENDER_PYTHON review_landscape.py --scene AF-LANDSCAPE-002 --out /tmp/afr18-after --before /tmp/afr18-before --allow-dirty --cases settlement-overview:neutral-overcast,settlement-harbour:neutral-overcast,settlement-village:neutral-overcast,settlement-church:neutral-overcast
+```
+
+Use a new output directory for each run. Inspect full-size original Cycles CPU and software WebGPU images separately, with matched camera, light, resolution and render settings. Compare visible roof forms, facade variation, terrain contact, utility placement, pedestrian space and coastal settlement silhouette with properly attributed regional reference photographs. Preserve original evidence and renderer receipts outside Git according to the large-file policy. Do not equate a better repetition score with a better image.
+
+## Current evidence and limitations
+
+The focused three regression tests passed locally in an isolated CPU-only Python directory; both implementation and test files were checked against their exact Git blob SHA-1 values. This was not a full repository build or CLI integration test. A diagnostic using the ten existing small-house site coordinates and part IDs reproduced the following: at 35 m the baseline score is already zero; at 60 m it falls from 0.072741 to 0.017497 (two swaps, four changed sites). The 60 m radius is an exploratory composition choice, not a measured photographic criterion. No baseline or candidate original was rendered or inspected in the authoring session. The connector's remote landscape capture allowlist currently excludes AF-LANDSCAPE-002; local Blender and a complete checkout were unavailable. Do not label the candidate visually qualified or promote it to TST/PRD. The existing active scene is unchanged. Regional Icelandic and Svalbard style families, streets, terrain-aware layout generation and distant silhouettes remain subsequent work; coordinate with AFR-04, AFR-06, AFR-07 and AFR-16. No new renderer, catalogue, paid service or gameplay contract is introduced.
+
+Focused regression command: `python -m unittest tests.test_settlement_variation` from scenes/. Full scene validation and photographic comparison remain necessary before using a candidate.
