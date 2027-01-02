@@ -30,3 +30,10 @@ export function seaIceOpticalFactors(clarity, exposure, interpolate = (a, b, t) 
     scatterScale: interpolate(1, interpolate(1.05, 0.72, clarity), exposure),
   };
 }
+
+/** Artistic frozen-runoff coverage from existing local frost and eligible edge runoff.
+ * Both inputs are normalized; no frost cue means no new glaze.
+ */
+export function frozenRunoffCoverage(frost, runoff, interpolate = (a, b, t) => a + (b - a) * t) {
+  return interpolate(0, interpolate(0, 0.45, frost), runoff);
+}
