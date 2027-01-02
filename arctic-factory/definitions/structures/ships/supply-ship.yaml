@@ -1,0 +1,215 @@
+# Offshore supply ship: accommodation and bridge forward, a long timber-sheathed cargo deck aft.
+schemaVersion: 1
+id: supply-ship
+title: Offshore supply ship, 70 m
+generator: ship
+part: {asset: AF-SHIP-001, name: supply_ship}
+parameters:
+  lines:
+    length: 70
+    beam: 16
+    stem: [[-5.7, 11], [-5.2, 7.6], [-2.6, 5], [0, 4.4], [5, 2.9], [10.4, 0]]
+    stern: [[-5.7, 58], [-1.8, 68], [0, 69.4], [4.6, 70]]
+    keel: [[0, -5.2], [14, -5.6], [46, -5.6], [58, -4], [70, -1]]
+    deck: [[0, 5.6], [14, 3.5], [28, 2.75], [58, 2.7], [70, 2.95]]
+    sheer: [[0, 10.4], [8, 9.1], [18, 8.45], [21.5, 8.35], [26.5, 4.35], [64.5, 4.25], [67, 3.1], [70, 3.05]]
+    foredeck: [[0, 9.2], [8, 7.9], [18, 7.3], [70, 7.25]]
+    reference: [[0, 9.4], [14, 7.6], [28, 4], [70, 2.95]]
+    bow: [0.36, 2.6, 2.2]
+    entry: [0.42, 1.9, 1.35]
+    sternDeck: [0.8, 0.93, 3]
+    sternWater: [0.6, 0.84, 2.2]
+    bilge: [3.4, 4.2]
+    thickness: 0.16
+  bootTop: [0.3, 1]
+  columns: 104
+  rows: [6, 8, 6]
+  plates: [0.65, 11, 0.045]
+  fine: [[20, 28.5, 0.5], [63.6, 68.5, 0.5]]
+  transomWear: 0.12
+  ports: {at: [27.5, 31.7, 35.9, 40.1, 44.3, 48.5, 52.7, 56.9, 61.1], width: 1.3, rust: 0.35, rustMore: 0.3, rustWidth: 0.45, rustLength: 1, runs: 0.7}
+  rust: [[6.3, 6.1, 0.8, 0.6, 2], [17, 1.9, 0.5, 0.3, 0.8], [31, 1.8, 0.5, 0.3, 0.8]]
+  rustRuns: {colour: [0.44, 0.21, 0.09], size: 1.7}
+  name: {text: QS 706, size: 1.1, at: 12.2, height: 6.35, stern: [0, 1.62], sternSize: 0.5}
+  draughtMarks: {at: [11.4, 66.5], depth: 5.6, above: 2.4}
+  loadLine: [35, 2.05]
+materials:
+  hull: {finish: ship-navy, wear: 0.08}
+  boottop: ship-boot-black
+  trim: {finish: ship-trim, tint: [0.78, 0.79, 0.77], wear: 0.25}
+  house: ship-white
+  gear: ship-yellow
+  door: {finish: ship-red, tint: [0.48, 0.24, 0.14]}
+  fender: {finish: ship-black, tint: [0.1, 0.11, 0.12], wear: 0.5}
+components:
+  # hull and decks
+  - {id: fore-bulwark, type: bulwark, line: foredeck, end: 21.8, cap: hull, stays: 1.8}
+  - {id: bulwark, type: bulwark, start: 21.8, paint: {finish: trim, tint: [0.45, 0.22, 0.14]}, cap: hull, capSize: [0.05, 0.06], stays: 1.4}
+  - {id: foredeck-plating, type: deck, line: foredeck, end: 21.8, camber: 0.12}
+  - {id: cargo-deck, type: deck, start: 21.8, camber: 0, paint: ship-rust-red}
+  - {id: deck-strake, type: strake, offset: -0.12, radius: 0.17, start: 12}
+  - {id: side-strake, type: strake, follow: 0, offset: 1.45, radius: 0.14, start: 20, end: 69.5}
+  - {id: side-bar, type: bar, host: deck, both: true, position: [7.98, -0.2, 29], to: [0, -1.05, 1.2], radius: 0.12, paint: fender, detail: 0, repeat: {count: 9, step: [0, 0, 4.2]}}
+  - {id: new-plate, type: plate, position: [0, 1.72, 41], size: [3.6, 0.68], out: 0.014, shade: 1.25, paint: {finish: hull, wear: 0.4}}
+  - {id: dark-plate, type: plate, position: [0, 2.5, 14.5], size: [3.1, 1], out: 0.014, shade: 0.85, paint: {finish: hull, wear: 0.28}}
+  - {id: fore-drains, type: drains, line: foredeck, position: [0, -0.15, 0], radius: 0.07, at: [9.4, 13.6, 17.3, 20.4]}
+  - {id: side-drains, type: drains, position: [0, 2.2, 0], radius: 0.07, at: [24.2, 33.5, 41.9, 46.3, 54.6, 58.7, 62.9]}
+  - {id: discharges, type: drains, large: true, position: [0, 1.88, 0], at: [17, 17.7, 31, 52]}
+  - {id: scuttles, type: scuttles, position: [0, 5.7, 0], at: [16.6, 18, 19.4, 20.8], radius: 0.2}
+  # stern
+  - {id: stern-strake, type: bar, position: [-7.33, 1.45, 69.67], to: [14.66, 0, 0], radius: 0.14, paint: fender}
+  - {id: stern-pads, type: beam, both: true, position: [6.8, 0.5, 69.53], to: [0, 2.1, 0.27], width: 0.32, height: 0.2, paint: fender, upright: true, detail: 1}
+  - {id: stern-pads-inner, type: beam, both: true, position: [4.9, 0.5, 69.53], to: [0, 2.1, 0.27], width: 0.32, height: 0.2, paint: fender, upright: true, detail: 1}
+  - {id: stern-roller, type: bar, position: [-3.6, 2.45, 69.55], to: [7.2, 0, 0], radius: 0.72, sides: 24, paint: {surface: painted-steel, tint: [0.42, 0.4, 0.38], wear: 0.5}}
+  - {id: roller-cheeks, type: block, both: true, position: [3.95, 1.75, 69.4], size: [0.6, 1.7, 1.7], paint: {finish: hull, wear: 0.35}}
+  # under water
+  - {id: screws, type: propeller, both: true, position: [3.3, -3.95, 60.6], radius: 1.12, nozzle: true, shaft: 9}
+  - {id: rudders, type: rudder, both: true, position: [3.3, -2.3, 62.6], height: 2.9, chord: 1.7}
+  - {id: bilge-keels, type: bilge-keels, position: [0, -3.9, 0], start: 24, end: 46, depth: 0.4}
+  # houses
+  - id: break
+    type: bulkhead
+    chance: bh
+    position: [0, 0, 21.8]
+    above: 0.15
+    inset: 0.08
+    paint: {finish: trim, wear: 0.13}
+    openings:
+      - {wall: across, kind: door, at: [1.6, 13.62]}
+      - {wall: across, kind: door, width: 1.4, height: 2.1, glazed: false, at: [7.61]}
+      - {wall: across, count: 3, width: 0.5, height: 0.5, sill: 3.1, start: 2.8, end: 9.2}
+      - {wall: across, count: 3, width: 0.5, height: 0.5, sill: 3.1, start: 9.2, end: 2.8}
+  - id: lower-house
+    type: house
+    chance: a
+    host: foredeck
+    position: [0, -0.1, 20]
+    outline: {half: 6.5, start: 8, end: 21, nose: 4.6, chamfer: 3.2}
+    height: 2.85
+    ice: {front: 0.8, portCorner: 0.5, starboardCorner: 0.66, starboard: 0.22}
+    openings:
+      - {wall: front, count: 4, width: 0.62, sill: 1.15, start: 0.9}
+      - {wall: corners, count: 3, width: 0.62, sill: 1.15, start: 0.9}
+      - {wall: sides, count: 4, width: 0.62, sill: 1.15, start: 1, end: 2.5}
+      - {wall: sides, kind: door, at: [7.5]}
+      - {wall: back, count: 3, width: 0.62, sill: 1.15, start: 3.5}
+      - {wall: back, kind: door, at: [1.6, 11.4]}
+  - {id: boat-deck, type: deck-plate, host: lower-house, position: [0, 0.02, 0], outline: {half: 7.05, start: 7.6, end: 21.4, nose: 5.2, chamfer: 3.5}, thickness: 0.18, rails: 3, brackets: 2.4, icicles: 0.5, iceCover: 0.75, frost: 0.045, frostAft: [7, 0]}
+  - id: middle-house
+    type: house
+    chance: b
+    host: boat-deck
+    position: [0, -0.02, 0]
+    outline: {half: 5, start: 9.2, end: 19.6, nose: 3, chamfer: 2.2}
+    height: 2.7
+    ice: {front: 0.55, portCorner: 0.3, starboardCorner: 0.42}
+    openings:
+      - {wall: front, count: 4, width: 0.62, sill: 1.15}
+      - {wall: corners, count: 3, width: 0.62, sill: 1.15}
+      - {wall: sides, count: 4, width: 0.62, sill: 1.15, start: 0.9, end: 2}
+      - {wall: sides, kind: door, at: [6.6]}
+      - {wall: back, count: 4, width: 0.62, sill: 1.15, start: 2.2}
+      - {wall: back, kind: door, at: [1.1]}
+  - {id: officers-deck, type: deck-plate, host: middle-house, position: [0, 0.02, 0], outline: {half: 5.9, start: 8.6, end: 20.4, nose: 3.2, chamfer: 2.5}, thickness: 0.18, rails: 3, brackets: 2.4, icicles: 0.42, iceCover: 0.65, frost: 0.039, frostAft: [3.5, 0]}
+  - id: upper-house
+    type: house
+    chance: c
+    host: officers-deck
+    position: [0, -0.02, 0]
+    outline: {half: 5, start: 9.7, end: 18.6, nose: 2.8, chamfer: 2.2}
+    height: 2.7
+    ice: {front: 0.4, starboardCorner: 0.3}
+    openings:
+      - {wall: front, count: 4, width: 0.62, sill: 1.15}
+      - {wall: corners, count: 3, width: 0.62, sill: 1.15}
+      - {wall: sides, count: 4, width: 0.62, sill: 1.15, start: 0.6, end: 2.05}
+      - {wall: sides, kind: door, at: [5.4]}
+      - {wall: back, count: 3, width: 0.62, sill: 1.15, start: 2.5}
+      - {wall: back, kind: door, at: [1.1]}
+  - {id: bridge-deck, type: deck-plate, host: upper-house, position: [0, 0.02, 0], outline: {half: 6.9, start: 9, end: 19.4, nose: 3, chamfer: 2.6}, thickness: 0.18, rails: 3, brackets: 2.4, icicles: 0.34, iceCover: 0.55, frost: 0.033, frostAft: [2, 0]}
+  - id: bridge
+    type: house
+    host: bridge-deck
+    position: [0, -0.02, 0]
+    outline: {half: 6, start: 10, end: 18, nose: 2.4, chamfer: 2.2}
+    height: 2.85
+    flare: 0.42
+    bridge: true
+    lit: 0
+    frames: {surface: painted-steel, tint: [0.22, 0.25, 0.27]}
+    ice: {front: 0.42, starboardCorner: 0.34}
+    openings:
+      - {wall: front, count: 6, height: 1.35, start: 0.16}
+      - {wall: corners, count: 3, height: 1.35, start: 0.16}
+      - {wall: sides, count: 3, height: 1.35, start: 0.16, end: 1.36}
+      - {wall: sides, kind: door, at: [5]}
+      - {wall: back, count: 9, height: 1.35, start: 0.16}
+  - {id: monkey-island, type: deck-plate, host: bridge, position: [0, 0.17, 0], margin: 0.75, thickness: 0.22, paint: {finish: deck, tint: [0.6, 0.62, 0.6]}, rails: 2, icicles: 0.26, iceCover: 0.45, frost: 0.027, frostAft: [1.5, 0]}
+  # on the roof
+  - {id: mast, type: mast, host: monkey-island, position: [0, 0, 14.2], height: 8.6, radius: 0.27, legs: 2, yards: [[0.6, 2.4], [0.84, 1.4]], radars: [[0.24, 2.9, -1], [0.43, 2, -1], [0.72, 1.2, -1]], domes: [[0.35, 1.5, 0.4], [0.35, -1.5, 0.4]], stays: [[-6, 1, 3.6], [6, 1, 3.6]]}
+  - {id: satellite-dome, type: radome, host: monkey-island, position: [-3.9, 0, 16], radius: 0.85, stand: 0.76}
+  - {id: telephone-dome, type: radome, host: monkey-island, position: [3.9, 0, 16], radius: 0.62, stand: 0.7}
+  - {id: aft-lights, type: flood-light, host: monkey-island, position: [-4.8, 0.5, 18.4], rotation: {yaw: 180}, repeat: {count: 4, step: [3.2, 0, 0]}}
+  - {id: fore-lights, type: flood-light, host: monkey-island, position: [-3.84, 0.5, 9.6], repeat: {count: 4, step: [2.56, 0, 0]}}
+  - {id: side-lights, type: nav-light, kind: side, host: monkey-island, both: true, position: [6.86, -0.02, 12.4], size: 1.5}
+  - {id: stern-light, type: nav-light, kind: stern, host: monkey-island, position: [0, 0.02, 18.55], size: 1.3}
+  # on the decks of the house
+  - {id: funnels, type: funnel, host: boat-deck, both: true, position: [5.1, -0.02, 20.9], height: 6.6, length: 1.9, width: 1.35, rake: 0, band: {finish: ship-orange, tint: [0.62, 0.3, 0.1]}}
+  - {id: life-rafts, type: life-raft, host: boat-deck, both: true, position: [6.3, 0.03, 13.2], rotation: {yaw: 90}, repeat: {count: 2, step: [0, 0, 1.8]}}
+  - {id: house-stairs, type: stairs, host: boat-deck, both: true, position: [5.55, 0, 18], to: [5.55, 0, 15.4], toHost: officers-deck, width: 0.65}
+  - {id: deck-stairs, type: stairs, host: deck, both: true, position: [7, 0, 25.2], to: [7, 0.1, 21.9], toHost: foredeck, width: 0.8}
+  - {id: life-rings, type: life-ring, host: lower-house, both: true, position: [6.51, -1.25, 19.1]}
+  - {id: upper-rings, type: life-ring, host: officers-deck, both: true, position: [5.01, 1.58, 16.95]}
+  - {id: house-vents, type: ventilator, host: officers-deck, both: true, position: [5.7, 0, 13.2], height: 0.95}
+  - {id: house-lockers, type: locker, host: officers-deck, both: true, position: [5.7, 0, 14.5]}
+  - {id: break-rail, type: rail, host: foredeck, position: [0, 0.1, 21.72], line: [[-7.4, 0, 0], [7.4, 0, 0]]}
+  - {id: rescue-boat, type: lifeboat, host: boat-deck, position: [-7.35, -0.02, 17.4], rotation: {yaw: 180}, length: 5.4, open: true, davits: 3.7}
+  - {id: lifeboat, type: lifeboat, host: boat-deck, position: [7.35, -0.02, 17.4], length: 6.2, davits: 3.7}
+  # foredeck
+  - {id: fore-leads, type: fairleads, line: foredeck, at: [3.2, 7.2]}
+  - {id: aft-leads, type: fairleads, at: [26.3, 62.9]}
+  - {id: windlass, type: windlass, position: [0, 0, 5.6], spread: 1.5, hawse: 3.9}
+  - {id: anchors, type: bow-anchor, position: [0, 6.6, 6.3], size: 1.15}
+  - {id: fore-vents, type: ventilator, host: foredeck, both: true, position: [1.6, 0, 7.2], radius: 0.18}
+  - {id: foremast, type: pole, host: foredeck, position: [0, 0, 2], height: 4.6, radius: 0.11, light: true}
+  - {id: fore-bollards, type: bollards, host: foredeck, both: true, position: [2.6, 0, 3.7], rotation: {yaw: 30}}
+  - {id: mid-bollards, type: bollards, host: deck, both: true, position: [7.35, 0, 27.6]}
+  - {id: aft-bollards, type: bollards, host: deck, both: true, position: [7.3, 0, 65.5]}
+  # cargo deck
+  - {id: sheathing, type: planking, host: deck, position: [0, 0.09, 26.6], end: 66.2, half: 6.1, crashRail: 6.75}
+  - {id: tugger-winches, type: winch, host: deck, both: true, position: [2.2, 0, 24.2], width: 2.6, radius: 0.75}
+  - {id: crane, type: crane, host: deck, position: [5.85, 0, 27.4], rotation: {yaw: 183}, height: 6.4, reach: 15.5, up: 4, radius: 0.62}
+  - {id: blue-rope, type: coil, host: deck, position: [5.6, 0.1, 61.5], radius: 0.6, turns: 5, colour: [0.2, 0.38, 0.4], thick: 0.05}
+  - {id: rope, type: coil, host: deck, position: [-6, 0.1, 60], radius: 0.6, turns: 5, thick: 0.05}
+  - {id: box-a, type: container, host: deck, position: [-4.3, 0.1, 31], colours: [[0.45, 0.16, 0.12], [0.22, 0.36, 0.3]]}
+  - {id: box-b, type: container, host: deck, position: [-1.7, 0.1, 31], colours: [[0.16, 0.3, 0.42], [0.58, 0.58, 0.54]]}
+  - {id: box-c, type: container, host: deck, position: [0.9, 0.1, 31.1], colours: [[0.66, 0.45, 0.16]]}
+  - {id: box-d, type: container, host: deck, position: [-4.3, 0.1, 37.6], colours: [[0.58, 0.58, 0.54]]}
+  - {id: box-e, type: container, host: deck, position: [-1.7, 0.1, 37.7], colours: [[0.47, 0.22, 0.13]]}
+  - {id: tank-a, type: tank, host: deck, position: [2.6, 0.1, 37.9]}
+  - {id: tank-b, type: tank, host: deck, position: [5, 0.1, 37.9], colour: [0.7, 0.72, 0.7]}
+  - {id: tank-c, type: tank, host: deck, position: [-4.4, 0.1, 45.2], colour: [0.7, 0.5, 0.16]}
+  - {id: silo, type: tank, host: deck, position: [-1.6, 0.1, 44.6], length: 4.17, radius: 1.15, upright: true, repeat: {count: 2, step: [2.5, 0, 0]}}
+  - {id: drill-pipe, type: pipes, host: deck, position: [4, 0.1, 49]}
+  - {id: basket-a, type: basket, host: deck, position: [-4.6, 0.1, 51.2], rotation: {yaw: 2}}
+  - {id: basket-b, type: basket, host: deck, position: [-1.8, 0.1, 51.6], rotation: {yaw: -2}, colour: [0.22, 0.34, 0.42]}
+  # frozen spray, heaviest at the bow and to starboard
+  - {id: bow-ice, type: rail-ice, side: starboard, chance: bow, start: 0.05, end: 22, drop: 1.1, thick: 0.14, strength: 0.95, icicles: 0.7, lid: hull}
+  - {id: bow-ice-port, type: rail-ice, side: port, chance: bowp, start: 0.05, end: 18, drop: 1.1, thick: 0.12, strength: 0.75, icicles: 0.55, lid: hull}
+  - {id: windlass-ice, type: frozen-spray, host: foredeck, position: [0, 0, 5.6], size: [3, 0.4, 1.3]}
+  - {id: chain-ice, type: frozen-spray, host: foredeck, both: true, position: [1.58, 0, 5.6], size: [1.1, 0.52, 1.1]}
+  - {id: stem-ice, type: frozen-spray, host: foredeck, position: [0, 0, 1.9], size: [1, 0.35, 1.3]}
+  - {id: bollard-ice, type: frozen-spray, host: foredeck, both: true, position: [2.6, 0, 3.7], size: [0.95, 0.24, 1.45]}
+  - {id: corner-ice, type: frozen-spray, host: foredeck, both: true, position: [4.5, 0, 7.5], size: [1.5, 0.28, 1]}
+  - {id: wall-ice, type: frozen-spray, host: foredeck, position: [6.9, 0, 14], size: [0.9, 0.3, 3], repeat: {count: 2, step: [0, 0, 4]}}
+  - {id: roof-snow, type: snow-patch, host: monkey-island, position: [2, 0, 11.8], size: [5, 0.15, 2.4]}
+  - {id: roof-snow-port, type: snow-patch, host: monkey-island, position: [-2.6, 0, 15.2], size: [4, 0.15, 3.2]}
+  - {id: side-snow, type: snow-patch, host: boat-deck, position: [6.6, 0, 12], size: [0.9, 0.15, 5]}
+  - {id: side-snow-port, type: snow-patch, host: boat-deck, position: [-6.5, 0, 15], size: [0.9, 0.15, 4]}
+  - {id: front-snow, type: snow-patch, host: bridge-deck, position: [0, 0, 9.5], size: [7, 0.15, 0.7]}
+  - {id: deck-snow, type: snow-patch, host: deck, position: [2.4, 0.12, 62.6], size: [4.4, 0.15, 2.8]}
+  - {id: deck-snow-port, type: snow-patch, host: deck, position: [-3.4, 0.12, 57], size: [4.8, 0.15, 2.4]}
+  - {id: deck-snow-fore, type: snow-patch, host: deck, position: [0.4, 0.12, 34.4], size: [9, 0.15, 0.9]}
+provenance:
+  source: original-design
+  notes: [Taken over from the Python function that drew this part. Places and sizes are the same; heaps of ice and rust runs fall a little differently.]
