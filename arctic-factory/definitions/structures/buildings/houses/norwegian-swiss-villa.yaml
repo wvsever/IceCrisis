@@ -1,0 +1,46 @@
+# Villa in the Swiss style of the 1880s: standing boards above lying ones, carved gables, crowned windows and a balcony.
+schemaVersion: 1
+id: norwegian-swiss-villa
+title: Norwegian villa in the Swiss style
+generator: house
+part: {asset: AF-HOUSE-002}
+parameters:
+  ridge: front-back
+  width: 8.2
+  depth: 9.6
+  floors: 2
+  floorHeight: 2.9
+  foundation: 0.8
+  band: 2.9
+  wear: 0.15
+  wind: [0.45, -1]
+  cladding: horizontal
+  gableCladding: vertical
+  casing: crowned
+  gableOrnament: carved
+  roof: {pitch: 40, eaves: 0.7, verge: 0.8, thickness: 0.15, cover: tiles}
+materials:
+  facade: cream
+  upper: butter
+  gable: ochre
+  trim: madder-red
+  windows: chalk
+  roof: tile-red
+  foundation: dark-rubble
+  door: pine-door
+components:
+  - {id: balcony-door, type: door, host: main.front, x: 0, sill: 2.93, width: 1, height: 2.1, glazing: 0.6}
+  - {id: front-door, type: door, host: main.front, x: 0, width: 1.3, height: 2.3, leaves: 2, glazing: 0.45}
+  - {id: front-windows, type: windows, host: main.front, spacing: 2.6, sill: 0.8, width: 1, height: 1.5, rows: 3}
+  - {id: back-windows, type: windows, host: main.back, spacing: 2.8, sill: 0.8, width: 1, height: 1.5, rows: 3}
+  - {id: left-windows, type: windows, host: main.left, spacing: 2.8, sill: 0.8, width: 1, height: 1.5, rows: 3}
+  - {id: right-windows, type: windows, host: main.right, spacing: 2.8, sill: 0.8, width: 1, height: 1.5, rows: 3}
+  - {id: gable-windows, type: gable-windows, width: 0.9, height: 1.3, rows: 3, arch: 0.35}
+  - {id: balcony, type: balcony, host: main.front, x: 0, width: 3.4, depth: 1.3}
+  - {id: steps, type: broad-steps, host: main.front, width: 2.4}
+  - {id: chimney, type: chimney, host: main, across: 0.4, along: 1.4, above: 0.9, size: [0.62, 0.9]}
+  - {id: meter, type: meter, host: main.right, at: 0.9}
+  - {id: shovel, type: shovel, host: main.front, at: -0.95}
+  - {id: drifts, type: drifts, height: 0.65, reach: 1.5}
+provenance:
+  source: original-design

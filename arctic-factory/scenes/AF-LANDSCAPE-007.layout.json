@@ -50,15 +50,18 @@
     "maxGroundRangeMetres": 3.6,
     "onlyPlaced": ["AF-HOUSE-002", "AF-PROP-001"],
     "collections": [
-      {"id": "village", "collection": "norwegian-village", "seed": 8, "y": "ground", "fill": "ground_house",
+      {"id": "rorbu", "collection": "norwegian-rorbuer", "seed": 1, "y": "ground", "fill": "ground_house",
         "sites": [
           {"x": -27, "z": 590, "yawDegrees": 0},
           {"x": -44, "z": 580, "yawDegrees": 0},
-          {"x": -4, "z": 548, "yawDegrees": 0},
-          {"x": -10, "z": 576, "yawDegrees": 30},
-          {"x": -28, "z": 530, "yawDegrees": 0},
+          {"x": -28, "z": 530, "yawDegrees": 0}
+        ]},
+      {"id": "village", "collection": "norwegian-village", "seed": 169, "y": "ground", "fill": "ground_house",
+        "sites": [
           {"x": -10, "z": 496, "yawDegrees": 330},
-          {"x": 4, "z": 518, "yawDegrees": 0}
+          {"x": 4, "z": 518, "yawDegrees": 0},
+          {"x": -10, "z": 576, "yawDegrees": 30},
+          {"x": -4, "z": 548, "yawDegrees": 0}
         ]}
     ],
     "placements": [

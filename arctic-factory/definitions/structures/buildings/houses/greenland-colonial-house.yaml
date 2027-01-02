@@ -1,0 +1,41 @@
+# House of the colonial time: tarred standing boards, a steep roof, bright casings and shutters.
+schemaVersion: 1
+id: greenland-colonial-house
+title: Greenlandic house of the colonial time
+generator: house
+part: {asset: AF-HOUSE-002}
+parameters:
+  ridge: left-right
+  width: 11.4
+  depth: 6.8
+  floors: 1
+  floorHeight: 2.6
+  foundation: 0.8
+  wind: [-1, 0.35]
+  cladding: vertical
+  roof: {pitch: 50, eaves: 0.25, verge: 0.25}
+materials:
+  facade: black-tar
+  gable: barn-red
+  trim: butter
+  windows: chalk
+  shutters: bottle-green
+  roof: red-sheet
+  foundation: light-rubble
+  door: green-door
+components:
+  - {id: front-door, type: door, host: main.front, at: 0, width: 1.1, height: 2.05, leaves: 2, glazing: 0.3}
+  - {id: front-windows, type: windows, host: main.front, spacing: 2.6, sill: 0.8, width: 0.95, height: 1.2, rows: 3, shutters: true}
+  - {id: back-windows, type: windows, host: main.back, spacing: 3, sill: 0.8, width: 0.95, height: 1.2, rows: 3}
+  - {id: left-windows, type: windows, host: main.left, spacing: 2.8, sill: 0.8, width: 0.95, height: 1.2, rows: 3}
+  - {id: right-windows, type: windows, host: main.right, spacing: 2.8, sill: 0.8, width: 0.95, height: 1.2, rows: 3}
+  - {id: gable-windows, type: gable-windows, width: 0.9, height: 1.1, rows: 3}
+  - {id: chimney, type: chimney, host: main, across: 0, along: 2, size: [0.7, 0.9]}
+  - {id: entrance, type: entrance, door: front-door, stair: out, width: 1.8, depth: 1.1, railing: trim}
+  - {id: roof-ladder, type: roof-ladder, host: main, slope: 1, along: 1.2}
+  - {id: sign, type: sign, door: front-door, offset: 1}
+  - {id: meter, type: meter, host: main.left, at: 0.9}
+  - {id: shovel, type: shovel, host: main.front, at: -0.95}
+  - {id: drifts, type: drifts, height: 0.75}
+provenance:
+  source: original-design

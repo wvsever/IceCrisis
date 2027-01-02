@@ -1,0 +1,23 @@
+# Four settlement houses with a gambrel roof, drawn by chance.
+schemaVersion: 1
+id: greenland-gambrel-houses
+title: Settlement house with a gambrel roof
+extends: greenland-gambrel-house
+variants:
+  count: 4
+  seed: 2107
+  fields:
+    parameters.width: {min: 7.8, max: 10.4, step: 0.2}
+    parameters.depth: {min: 6.4, max: 7.8, step: 0.2}
+    parameters.foundation: {min: 0.9, max: 1.5, step: 0.05}
+    parameters.roof.pitch: {min: 20, max: 34, step: 1}
+    parameters.roof.lowerPitch: {min: 58, max: 70, step: 1}
+    parameters.roof.breakAt: {min: 0.54, max: 0.72, step: 0.01}
+    parameters.cladding: {choices: [horizontal, vertical], weights: [3, 1]}
+    materials.roof: {choices: [green-sheet, dark-sheet, blue-sheet, red-sheet, light-sheet]}
+    components.front-door.at: {min: -0.5, max: 0.5, step: 0.05}
+    components.entrance.stair: {choices: [left, right, out]}
+    components.dish.present: {choices: [true, false]}
+    materials: {palette: settlement-schemes}
+    look.hue: {min: -6, max: 6, step: 1}
+    look: {palette: weathered-looks}
