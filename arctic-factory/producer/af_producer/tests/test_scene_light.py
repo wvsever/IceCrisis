@@ -14,7 +14,7 @@ SCRIPT = """
 const l = await import(process.argv[1]);
 console.log(JSON.stringify(JSON.parse(process.argv[2]).map(raw => {
   const p = l.normalizeLighting(raw), e = l.exposureFromEv100(p.exposureEv100);
-  return { model: p.sky.model, sun: l.sunDirection(p.sun.azimuthDegrees, p.sun.elevationDegrees), exposure: e, zenith: p.sky.zenith.map(v => v * e),
+  return { model: p.sky.model, sun: l.sunDirection(p.sun.azimuthDegrees, p.sun.elevationDegrees), exposure: e, lampExposure: l.exposureFromEv100(p.lampExposureEv100), zenith: p.sky.zenith.map(v => v * e),
     horizon: p.sky.horizon.map(v => v * e), sunward: p.sky.sunward.map(v => v * e), sky: l.skyIlluminance(p)[1] * e, cloud: l.cloudRadiance(p).map(v => v * e), sunLux: l.directSunLux(p), cover: p.sky.cloudCover, decay: [l.HORIZON_DECAY, l.HAZE_SUNWARD] };
 })));
 """
@@ -29,6 +29,7 @@ class SceneLight(unittest.TestCase):
                 ours = describe(profile)
                 self.assertEqual((ours.model, ours.cloud_cover, [HORIZON_DECAY, HAZE_SUNWARD]), (theirs["model"], theirs["cover"], theirs["decay"]))
                 self.assertAlmostEqual(ours.exposure, theirs["exposure"], 12)
+                self.assertAlmostEqual(ours.lamp_exposure, theirs["lampExposure"], 12)
                 self.assertAlmostEqual(ours.sky_illuminance, theirs["sky"], 9)
                 self.assertEqual(ours.sun_lux, theirs["sunLux"])
                 for name in ("sun", "zenith", "horizon", "sunward", "cloud"):
@@ -47,6 +48,21 @@ class SceneLight(unittest.TestCase):
             self.assertTrue(all(v > 0 for v in light.zenith))
         raw = next(p for p in PROFILES if p["id"] == "blue-hour")
         self.assertEqual(describe({**raw, "sunIlluminanceLux": 100000}).sun_lux, 0)
+
+    def test_lamp_exposure_bracket_only_changes_proxy_emission(self):
+        for profile in PROFILES:
+            raw = {k: v for k, v in profile.items() if k != "lampExposureEv100"}
+            old, new = describe(raw), describe(profile)
+            self.assertEqual(old.lamp_exposure, old.exposure)
+            self.assertEqual(old.sky_illuminance, new.sky_illuminance)
+            self.assertEqual(old.sun_strength, new.sun_strength)
+            self.assertEqual(old.exposure, new.exposure)
+            if profile.get("lampExposureEv100") is not None:
+                self.assertLess(new.lamp_exposure, old.lamp_exposure)
+                self.assertAlmostEqual(new.lamp_exposure, 1 / (1.2 * 2 ** profile["lampExposureEv100"]))
+        for bad in (-11, 25, float("inf"), float("nan"), "6", True):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                describe({**PROFILES[0], "lampExposureEv100": bad})
 
     def test_unknown_sky_is_refused(self):
         with self.assertRaises(ValueError):

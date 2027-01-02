@@ -263,7 +263,8 @@
           "heightFalloffMetres": 900
         },
         "weather": "clear",
-        "exposureEv100": 3.5
+        "exposureEv100": 3.5,
+        "lampExposureEv100": 6
       },
       {
         "id": "polar-night",
@@ -291,7 +292,8 @@
           "heightFalloffMetres": 900
         },
         "weather": "clear",
-        "exposureEv100": -3
+        "exposureEv100": -3,
+        "lampExposureEv100": 6.5
       }
     ]
   },

@@ -543,7 +543,7 @@ def set_air(light, sun):
     tree = bpy.data.node_groups[LAMPS]
     n = Nodes(tree)
     tree.links.new(n.new("ShaderNodeValue"), tree.nodes.new("NodeGroupOutput").inputs[0])
-    next(x for x in tree.nodes if x.type == "VALUE").outputs[0].default_value = 420 * light.exposure
+    next(x for x in tree.nodes if x.type == "VALUE").outputs[0].default_value = 420 * light.lamp_exposure
 
 
 def sky_illuminance(scene):
@@ -615,4 +615,4 @@ def set_light(profile):
     clouded = n.mix(cover, base, shade)
     n.tree.links.new(clouded, emission.node.inputs[0])
     set_air(light, sun)
-    return {"profile": profile["id"], "model": light.model, "sunLux": light.sun_lux, "exposure": light.exposure, "skyGain": round(gain.outputs[0].default_value, 6)}
+    return {"profile": profile["id"], "model": light.model, "sunLux": light.sun_lux, "exposure": light.exposure, "lampExposure": light.lamp_exposure, "skyGain": round(gain.outputs[0].default_value, 6)}

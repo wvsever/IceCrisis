@@ -322,6 +322,12 @@
           },
           "exposureEv100": {
             "type": "number"
+          },
+          "lampExposureEv100": {
+            "type": "number",
+            "minimum": -10,
+            "maximum": 24,
+            "description": "Optional photographic bracket for emissive glazing proxies; defaults to exposureEv100."
           }
         }
       },

@@ -31,6 +31,7 @@ class Light:
     sun_colour: tuple
     sun_degrees: float          # apparent width; cloud spreads it
     exposure: float
+    lamp_exposure: float         # optional separate photographic bracket for emissive glazing proxies
     zenith: tuple
     horizon: tuple
     sunward: tuple
@@ -60,6 +61,10 @@ def describe(profile) -> Light:
     if model is None:
         raise ValueError(f"unknown sky recipe {slug!r}")
     recipe, exposure = RECIPES[model], 1 / (1.2 * 2 ** profile["exposureEv100"])
+    lamp_ev = profile.get("lampExposureEv100", profile["exposureEv100"])
+    if isinstance(lamp_ev, bool) or not isinstance(lamp_ev, (int, float)) or not math.isfinite(lamp_ev) or not -10 <= lamp_ev <= 24:
+        raise ValueError("lampExposureEv100 is out of range")
+    lamp_exposure = 1 / (1.2 * 2 ** lamp_ev)
     scaled = {k: tuple(v * given.get("luminanceScale", 1) * given.get(f"{k}Scale", 1) * exposure for v in recipe[k]) for k in ("zenith", "horizon", "sunward")}
     sun = sun_direction(profile["sunAzimuthDegrees"], profile["sunElevationDegrees"])
     flat = math.hypot(sun[0], sun[2]) or 1e-6
@@ -79,7 +84,7 @@ def describe(profile) -> Light:
     lux = profile["sunIlluminanceLux"] if profile["sunElevationDegrees"] > 0 else 0.0
     return Light(
         model=model, sun=sun, azimuth=profile["sunAzimuthDegrees"], elevation=profile["sunElevationDegrees"], sun_lux=lux, sun_strength=lux * exposure,
-        sun_colour=tuple(profile["sunColour"]), sun_degrees=18.0 if model == "overcast" else 0.53, exposure=exposure, **scaled, sky_illuminance=total,
+        sun_colour=tuple(profile["sunColour"]), sun_degrees=18.0 if model == "overcast" else 0.53, exposure=exposure, lamp_exposure=lamp_exposure, **scaled, sky_illuminance=total,
         cloud=tuple(v / body[1] * bright for v in body) if body[1] > 0 else (0.0, 0.0, 0.0), cloud_cover=given.get("cloudCover", recipe["cloudCover"]),
         haze=tuple(v * t for v, t in zip(mix(scaled["zenith"], scaled["horizon"], low), tint)),
         haze_sunward=tuple(v * t for v, t in zip(mix(scaled["zenith"], mix(scaled["horizon"], scaled["sunward"], HAZE_SUNWARD), low), tint)),
