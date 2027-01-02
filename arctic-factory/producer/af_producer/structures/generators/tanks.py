@@ -107,10 +107,10 @@ def storage_tank(k, p, components, materials):
     if p.bund:
         _steps(k, B * 3.6 / 6.9, B, p.bund.wall)
     if d == 0 and p.label:
-        wide = .17 * len(p.label); z = -B - .035 if p.bund else -R - .1; y = .55 if p.bund else 2.1; x = -B * 4.4 / 6.9 if p.bund else 0
-        k.box((x, y, z), (max(.9, wide), .6, .03 if p.bund else .2), "painted-steel", SIGN, .2)
+        long = .1885 * (len(p.label) - 1) + .13; z = -B - .035 if p.bund else -R - .1; y = .55 if p.bund else 2.1; x = -B * 4.4 / 6.9 if p.bund else 0
+        k.box((x, y, z), (long + .2, .6, .03 if p.bund else .2), "painted-steel", SIGN, .2)
         with k.at((x, y - .55, z - (.015 if p.bund else .1)), yaw=180):
-            _letters(k, p.label, -.072 * len(p.label), .42, .26, BLACK)
+            _letters(k, p.label, -long / 2, .42, .26, BLACK)
 
 
 def _stair(k, R, H, a0, a1, on, steel, tint):

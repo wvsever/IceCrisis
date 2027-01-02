@@ -15,7 +15,7 @@ components:                                 # `key` keeps the chance that the pl
   - {id: header-1, type: pipe-run, host: cellar, key: wh0, radius: 0.2, flanges: 3, points: [[6.6, 0.6, -6], [6.6, 0.6, 6.4], [6.6, 4.6, 6.4], [-4, 4.6, 6.4]]}
   - {id: header-2, type: pipe-run, host: cellar, key: wh1, radius: 0.17, flanges: 3, points: [[7.15, 0.6, -6], [7.15, 0.9, 6.4], [7.15, 4.6, 6.4], [-4, 4.9, 6.4]]}
   - {id: header-3, type: pipe-run, host: cellar, key: wh2, radius: 0.14, flanges: 3, points: [[7.7, 0.6, -6], [7.7, 1.2, 6.4], [7.7, 4.6, 6.4], [-4, 5.2, 6.4]]}
-  - {id: separator, type: process-vessel, host: cellar, key: wv, position: [-7.4, 0.23, 1.2], rotation: {yaw: 90}, length: 6, radius: 0.8, finish: steel-light}
+  - {id: separator, type: process-vessel, host: cellar, key: wv, position: [-7.4, 0, 1.2], rotation: {yaw: 90}, length: 6, radius: 0.8, finish: steel-light}
   - {id: controls, type: cabinets, host: cellar, key: wcab, position: [-5.2, 0, 6.9], count: 4}
   - {id: tray-across, type: cable-tray, host: main, position: [-9, -1.1, -3], to: [18, 0, 0], width: 0.45}
   - {id: tray-along, type: cable-tray, host: main, position: [-3.4, -1.3, -7], to: [0, 0, 14], width: 0.4}

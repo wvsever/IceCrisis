@@ -7,6 +7,8 @@ YARD, SKERRIES = GROUNDS = "AF-TERRAIN-002", "AF-TERRAIN-003"     # what other t
 MODULES = {HOUSES: "houses", PLATFORMS: "platforms", SHIPS: "ships", PROPS: "props", LANDMARK: "landmark"}
 ROCKS, ICEFORMS, PLANTS, CAMP, COURSE, RUINS, STATION, RIMS, ROADS = ITEMS = ("AF-ROCK-001", "AF-ICEFORM-001", "AF-PLANT-001", "AF-PROP-002", "AF-COURSE-001", "AF-RUIN-001", "AF-STATION-001", "AF-SEAICE-002", "AF-ROAD-001")
 MODULES |= {asset: "items" for asset in ITEMS}        # made from families as items.json says
+INDUSTRY = "AF-INDUSTRY-001"
+MODULES |= {INDUSTRY: "defined"}                      # every part is a YAML definition
 ASSETS = (*MODULES, *GROUNDS)
 
 
