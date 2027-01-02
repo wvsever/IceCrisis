@@ -1,0 +1,25 @@
+# Boxes on skis that tractors tow to new ice every few years: strong colours so that people find them in drifting snow.
+schemaVersion: 1
+id: ski-station
+extends: raised-station
+title: Towed station on skis
+parameters: {length: 17.0, width: 8.4, storeys: 1, storeyHeight: 3.2, clearance: 3.4, legs: 3, nose: 1.6, taper: 0.7, cladding: smooth, underBevel: {inset: 1.8, rise: 1.5}, topBevel: {inset: 1.8, rise: 1.2}, leg: {style: skis, radius: 0.22, splay: 0.5}}
+materials: {facade: facade-blue, crown: facade-blue, belly: {surface: painted-steel, tint: [0.10, 0.19, 0.32], wear: 0.2}, collar: {surface: painted-steel, tint: [0.66, 0.67, 0.67], wear: 0.3}}
+changes:
+  remove: [stack-b, mast, mess]
+  set:
+    door: {x: 3.6}
+    front-windows: {spacing: 2.2, width: 1.4}
+    back-windows: {spacing: 2.2, width: 1.4}
+    air: {position: [-3.6, 0, 0]}
+  add:
+    - {id: lounge, type: hall, position: [21.5, 0, 0], length: 20.0, width: 11.0, storeys: 2, legs: 3, nose: 2.4, taper: 0.7, finish: facade-red}
+    - {id: link, type: link, from: main.right, to: lounge.left}
+    - {id: lounge-glass, type: glazing, host: lounge.front, storeys: [1, 2], margin: 0.8, pane: 1.6, sill: 0.4, height: 2.3, lit: 0.9, blinds: 0, ledge: false}
+    - {id: lounge-back, type: windows, host: lounge.back, spacing: 2.6}
+    - {id: sleep, type: hall, position: [-21.0, 0, 0], length: 19.0, width: 8.4, legs: 3, nose: 1.6, taper: 0.7}
+    - {id: link-sleep, type: link, from: main.left, to: sleep.right}
+    - {id: sleep-front, type: windows, host: sleep.front, spacing: 2.2, width: 0.9, height: 0.9}
+    - {id: sleep-back, type: windows, host: sleep.back, spacing: 2.2, width: 0.9, height: 0.9}
+    - {id: lounge-light, type: skylight, host: lounge.roof, position: [0, 0, 0], length: 8.0, width: 2.4}
+    - {id: sleep-mast, type: antenna-mast, host: sleep.roof, position: [-4.5, 0, 0], height: 5.0}

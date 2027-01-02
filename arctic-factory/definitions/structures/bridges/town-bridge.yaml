@@ -1,0 +1,12 @@
+schemaVersion: 1
+id: town-bridge
+extends: great-bridge
+title: Town bridge with paths, lanterns and flags
+parameters: {length: 72, span: 18, height: 5.5, width: 11, rise: 1.6, beams: box, pier: stone, railing: pickets, path: {side: both, width: 1.8}, middle_line: white}
+materials:
+  piers: {surface: masonry, tint: [0.84, 0.82, 0.78]}
+  railing: {tint: green}
+components:
+  - {id: lamps, type: lamps, spacing: 18, height: 4, style: globe, paint: green}
+  - {id: banners, type: banners, host: starboard, spacing: 12, height: 6, colours: [red, white, blue], kind: banner}
+  - {id: lookout, type: lookout, host: port, position: [0, 0, 0], width: 6}

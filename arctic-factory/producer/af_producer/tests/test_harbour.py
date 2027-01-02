@@ -3,11 +3,12 @@ import tempfile
 import unittest
 from pathlib import Path
 import numpy as np
-from af_producer.structures import definitions as defs
+from af_producer.structures import definitions as defs, design
 from af_producer.structures.assets import parts_of
 from af_producer.structures.build import SEED
+from af_producer.structures.design import Component
 from af_producer.structures.kit import Kit
-from af_producer.yaml_safe import DefinitionError
+from af_producer.yaml_safe import DefinitionError, load
 
 HARBOUR = "AF-HARBOUR-001"
 # The concrete jetty now uses a visual drain grating instead of a solid strip.
@@ -60,7 +61,7 @@ class HarbourTest(unittest.TestCase):
                 (a, b), (c, e) = map(bounds, levels); np.testing.assert_allclose(a[[0, 2]], c[[0, 2]], atol=1.2); np.testing.assert_allclose(b[[0, 2]], e[[0, 2]], atol=1.2)
 
     def test_chance_gives_different_designs_and_the_same_ones_again(self):
-        for base, count in (("settlement-quays", 6), ("plank-bridges", 4)):
+        for base, count in (("settlement-quays", 6), ("plank-bridges", 4), ("road-bridges", 10), ("village-wharves", 8)):
             names = [f"{base}-{i + 1:03d}" for i in range(count)]; once, again = ([defs.digest(lib.resolve(n)) for n in names] for lib in (defs.Library(defs.library().root), defs.library()))
             self.assertEqual(once, again); self.assertEqual(len(set(once)), count)
 
@@ -70,6 +71,51 @@ class HarbourTest(unittest.TestCase):
         snow = np.concatenate([c[0] for c in drawn(part, 1) if c[4][0] == INDEX["snow"]]); end = snow[:, 2] < -deck.length / 2 + .3
         self.assertTrue(end.any()); self.assertLess(snow[end, 1].max(), deck.deck + .35)
 
+    def drawn_from(self, text, detail):
+        with tempfile.TemporaryDirectory() as scratch:
+            Path(scratch, "thing.yaml").write_text(f"schemaVersion: 1\nid: thing\ntitle: Thing\npart: {{asset: {HARBOUR}}}\nprovenance: {{source: original-design}}\n{text}", encoding="utf-8")
+            made = defs.Library(scratch).resolve("thing")
+        k = Kit(SEED, detail, "thing"); made.draw(k); return k.chunks
+
+    def sound(self, text):
+        """It can be drawn at every level, without broken numbers, and looks as big from afar."""
+        sizes = []
+        for detail in range(3):
+            c = self.drawn_from(text, detail); self.assertTrue(all(np.isfinite(x[0]).all() and np.isfinite(x[1]).all() for x in c)); sizes.append(bounds(c))
+        for a, b in zip(*sizes[::2]):
+            np.testing.assert_allclose(a[[0, 2]], b[[0, 2]], atol=1.3)
+
+    def test_every_choice_of_a_bridge_can_be_drawn(self):
+        from af_producer.structures.components import bridgework as work
+        base = dict(length=90, span=30, height=12, width=10, foot=-9); cases = [dict(pier=x) for x in work.PIERS] + [dict(beams=x) for x in (*work.BEAMS, "viaduct")] + [dict(railing=x) for x in work.RAILINGS]
+        cases += [dict(road=x, path="{side: both}") for x in work.ROADS] + [dict(over=x, crown=9) for x in work.OVER] + [dict(over="truss", crown=7, lattice=x) for x in work.LATTICES]
+        cases += [dict(over="tied-arch", hangers=x, every_span="true", lean=12) for x in work.HANGERS] + [dict(over="cable-stayed", crown=20, pylon=x) for x in work.PYLONS] + [dict(line="s-bend", bend=8)]
+        for case in cases:
+            with self.subTest(**case):
+                self.sound("generator: girder-bridge\nparameters: {" + ", ".join(f"{n}: {v}" for n, v in (base | case).items()) + "}")
+
+    def test_every_face_and_building_of_a_quay_can_be_drawn(self):
+        from af_producer.structures.components import shoreside
+        for face in ("concrete", "sheet-pile", "stone", "timber", "piled"):
+            with self.subTest(face):
+                self.sound(f"generator: quay\nparameters: {{face: {face}, length: 20, deck: 2, head: {{width: 18, length: 8, offset: 2}}}}\ncomponents:\n  - {{id: a, type: ladder, host: head-port}}\n  - {{id: b, type: barrel, position: [6, 0, -15]}}")
+        needs = {"containers": ", colours: [red, blue], gaps: 0.5"}
+        things = [(t, needs.get(t, "")) for t in shoreside.TYPES] + [("shed", f", roof: {{form: {f}, pitch: 15}}") for f in shoreside.FORMS] + [("shed", f", cladding: {c}") for c in shoreside.CLADDING]
+        things += [("shed", f", door: {{kind: {d}, side: both, count: 2, width: 1.5}}") for d in ("sliding", "roller", "double", "open", "none")] + [("lamp", f", style: {x}") for x in shoreside.LAMPS] + [("tank", ", lying: false, band: red")]
+        for kind, more in things:                                       # by themselves, because the deck and its snow take long to draw
+            with self.subTest(kind + more):
+                draw, footprint, _, fields = shoreside.TYPES[kind]; c = Component({"id": "thing", **design.read_fields(fields, load(("{" + more[2:] + "}").encode()), None)}); x, z = footprint(c)
+                for detail in range(3):
+                    k = Kit(SEED, detail, "thing"); draw(k, c); low, high = bounds(k.chunks); self.assertGreater(high[1], .3); self.assertGreater(low[1], -.7)
+                    if kind not in ("gantry-crane", "derrick", "lamp", "flag"):     # those reach out over what is beside them
+                        self.assertLess(max(abs(low[0]), high[0]), x + 1.1); self.assertLess(max(abs(low[2]), high[2]), z + 1.1)
+
+    def test_colours_reach_the_drawing(self):
+        bridge = "generator: girder-bridge\nparameters: {length: 60, span: 20, height: 9, foot: -9, over: tied-arch, beams: plate, path: {side: port}}\nmaterials: {SLOT: {tint: [0.123, 0.456, 0.789]}}"
+        for slot in ("steel", "girders", "railing", "piers", "ends", "kerbs", "path", "cables"):
+            with self.subTest(slot):
+                self.assertTrue(any(np.allclose(x[3][:, :3], (.123, .456, .789)) for x in self.drawn_from(bridge.replace("SLOT", slot), 1)))
+
     def test_what_does_not_fit_is_refused(self):
         quay = "generator: quay\ncomponents:\n"
         for message, fittings in (("overlaps", ["{id: a, type: ladder, host: port}", "{id: b, type: tyre-fender, host: port, position: [0, 0, .4]}"]),
@@ -78,6 +124,10 @@ class HarbourTest(unittest.TestCase):
                                   ("host must be port or starboard", ["{id: a, type: ladder, host: sea}"])):
             with self.subTest(message):
                 self.refused(message, quay + "\n".join(f"  - {f}" for f in fittings))
+        for message, settings in (("drive under", "over: cable-stayed, crown: 5"), ("springs", "over: deck-arch, crown: 30"), ("carries nothing", "beams: viaduct, over: truss, crown: 7"), ("of road", "road: one-lane, width: 4, path: {side: both, width: 1.5}")):
+            with self.subTest(message):
+                self.refused(message, f"generator: girder-bridge\nparameters: {{length: 90, span: 30, height: 12, foot: -9, {settings}}}")
+        self.refused("cover the whole end", "generator: quay\nparameters: {head: {width: 10, length: 6, offset: 4}}")
         with self.subTest("foot"):
             self.refused("foot", "generator: girder-bridge")
 

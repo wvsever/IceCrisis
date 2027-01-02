@@ -1,0 +1,24 @@
+# Three boxes set across each other: the middle one juts out over the quay on columns, the top one sits back behind a terrace.
+schemaVersion: 1
+id: stacked-office
+extends: office-block
+title: Office of stacked boxes
+parameters: {width: 24.0, depth: 13.0, storeys: 1, groundHeight: 4.0, panels: 1.2, cladding: cassettes, roof: {parapet: 0.3}}
+materials: {facade: facade-graphite, accent: facade-ochre, trim: {surface: painted-steel, tint: [0.16, 0.17, 0.18], wear: 0.12}}
+changes:
+  remove: [front-rows, back-rows, right-rows, left-rows, plant, stack, pipe]
+  set:
+    entrance: {x: 5.0, width: 5.2, height: 3.1}
+  add:
+    - {id: lobby, type: glazing, host: main.front, sill: 0.3, height: 3.2, pane: 1.5, lit: 0.9, blinds: 0, ledge: false}
+    - {id: ground-back, type: windows, host: main.back, spacing: 3.2, width: 1.9}
+    - {id: middle, type: wing, position: [-4.0, 0, -1.6], width: 30.0, depth: 14.0, raise: 4.35, storeys: 2, groundHeight: 3.5, storeyHeight: 3.4, finish: boards-larch, roof: {parapet: 0.7, rail: true}}
+    - {id: middle-front, type: glazing, host: middle.front, margin: 0.8, pane: 1.4, sill: 0.5, height: 2.4, lit: 0.45}
+    - {id: middle-back, type: windows, host: middle.back, spacing: 2.8, width: 1.7}
+    - {id: middle-left, type: glazing, host: middle.left, margin: 0.8, pane: 1.4, sill: 0.5, height: 2.4, lit: 0.6}
+    - {id: middle-right, type: windows, host: middle.right, spacing: 3.0, width: 1.7}
+    - {id: top, type: wing, position: [1.0, 0, 0.6], width: 14.0, depth: 8.0, raise: 11.25, storeys: 1, groundHeight: 3.3, finish: facade-ochre, columns: false, roof: {parapet: 0.35}}
+    - {id: top-front, type: glazing, host: top.front, margin: 0.5, pane: 1.5, sill: 0.3, height: 2.5, lit: 0.8}
+    - {id: top-left, type: glazing, host: top.left, margin: 0.6, pane: 1.5, sill: 0.3, height: 2.5}
+    - {id: top-right, type: windows, host: top.right, spacing: 2.6}
+    - {id: terrace-plant, type: air-handler, host: top.roof, position: [2.0, 0, 0.5], length: 3.0, rotation: {yaw: 90}}

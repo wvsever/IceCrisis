@@ -43,6 +43,8 @@ Compared by eye on 1 January 2027 with the ten photographs on the [route page](h
 - Broken stone lies on the high banks of the road. Where they are and how steep comes from the height data; each stone is invented.
 - The ferries follow two pictures that the owner sent on 1 January 2027 (not kept): a hull that is the same at both ends, open car decks, a sloping house with the wheelhouse on it, and a mast at each end. They are navy and white, as the owner asked, and carry no company's name or mark. The height of the waves, the depth of the sea and the way of the ferries are invented; no ferry crosses there in reality.
 
+Since 2 January 2027 side wind in gusts from the sea pushes the car, most on the bridges. Its strength and the windsocks are invented.
+
 Still missing:
 
 - Brown heath, grass and bushes, the red and white houses, and the mountains near by.
@@ -70,6 +72,8 @@ Preserve recognisable fjord shape, relative mountain skyline, road cuttings, sho
 - BLR-NO-G03 [Official Trollstigen gallery](https://www.nasjonaleturistveger.no/en/routes/geiranger--trollstigen/trollstigen/) — authoritative landscape and infrastructure reference.
 
 The eleven-hairpin plan, Stigfossen watercourse and bridge are non-negotiable identity features. Extract road centreline and elevations from geodata, match rock faces and skyline to photos, and generate physically plausible waterfall spray. Preserve the existing short fictional Trollstigen course rather than overwriting it.
+
+**State (2 January 2027):** the stage `trollstigen-rv63` follows the real road, one to one, beside the invented one. Centreline, heights, rock face, river, bridge line and skyline come from Kartverket's 1 m height models through [`survey_trollstigen.py`](../../../arctic-factory/sources/survey_trollstigen.py): 5.7 km, from 189 to 655 m over the sea, eleven hairpins, at most 16% steep. It starts on the floor of the valley and ends about 400 m after the eleventh bend, before the plateau. BLR-NO-P08 to P11 could not be opened (Wikimedia refused the downloads), so bridge, stonework and waterfall were not compared with a photograph; six pictures of BLR-NO-G03 were looked at for rock and valley. What is not real is listed in the [README of the game](../README.md#the-stages).
 
 ### 05 — Gamle Strynefjellsvegen
 
@@ -107,7 +111,23 @@ The owner sent two pictures on 1 January 2027, called "the roundabout in the Val
 - A ring of white lamps that hangs from the roof around the pillar, and a row of lamps along the roof of each tunnel.
 - Dark asphalt with a double yellow line, white edges, cross lines before the junction and a row of white triangles where one gives way; raised kerbs, a yellow sign over the road with the directions, a blue arrow at the island.
 
-Still missing: where the real tunnels run, how wide they are and how large the cavern is, from open data; and raised kerbs. Since 2 January 2027 the tunnel ends at a hanging bridge, as the real one does at the Hardanger Bridge; it was made from memory of that bridge, without a picture or measures, and is a third as long.
+Since 2 January 2027 raised kerbs run around the island and along the walls, 12 cm high. Still missing: where the real tunnels run, how wide they are and how large the cavern is, from open data.
+
+The tunnel ends at a hanging bridge, as the real one does at the Hardanger Bridge. Pictures it was compared with on 2 January 2027, to look at only, none kept here:
+
+- [Tunnel portal to the Vallavik tunnel](https://commons.wikimedia.org/wiki/File:Hardanger_bridge_tunnel_portal_to_Vallaviktunnel.jpg) — CC BY-SA 4.0. The high, narrow portal beside the foot of the tower; railing of white pipes; a path behind it on one side; white bars under a blue-green hand rail.
+- [Northern shore](https://commons.wikimedia.org/wiki/File:Hardangerbrua_northern_shore.jpg) — CC BY-SA 4.0. The tower with its three beams, the two horns cut at a slant, the cables behind the tower that run into the mountain without ropes, and the lamps.
+- [DSC 5750](https://commons.wikimedia.org/wiki/File:Hardangerbrua_DSC_5750.jpg) — CC BY-SA 2.0, and [47000](https://commons.wikimedia.org/wiki/File:Hardangerbrua_47000.jpg) — CC BY-SA 3.0. The whole line, and the edge of the deck: a salmon slope over a dark underside.
+
+| | Hardanger Bridge | Vallavik |
+|---|---|---|
+| Between the towers | 1310 m of 1380 m ([Wikipedia](https://en.wikipedia.org/wiki/Hardanger_Bridge)) | about 417 m of 440 m |
+| Towers | about 200 m over the fjord, three beams of concrete ([Norconsult](https://norconsult.com/projects/hardanger-bridge/)) | about 90 m, the same shape |
+| Between the cables | 14.5 m ([Norconsult](https://norconsult.com/projects/hardanger-bridge/)) | 14.5 m |
+| Width | 20 m | 18.4 m |
+| Free height | 55 m | about 35 m |
+
+So width and road are in real size, and length and towers a third to a half of it. Read from the pictures or guessed: the depth of the box (3.2 m), the places of the beams, the colours, and the distances of ropes (10 m here, more on the real bridge) and lamps (30 m). The portal is 14 m high here; the text at the picture of the northern shore gives 23 m.
 
 ## Data acquisition and rights
 

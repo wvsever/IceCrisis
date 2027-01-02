@@ -7,10 +7,11 @@ Scene layouts and the composer (AF-COMP). Layouts are reviewed source; everythin
 | AF-LANDSCAPE-001.layout.json | Tiles, floes, nine cameras, three lighting profiles, LOD policies, clearance anchors |
 | AF-LANDSCAPE-002.layout.json | The same fjord with a settlement, harbour, ships and platforms; seven cameras and an afternoon light |
 | AF-LANDSCAPE-004.layout.json | The bay before the glacier, for Last Bear Standing: five kinds of iceberg around the ice of the game at (-470, -6620); five cameras. No boats, so no clear channel |
-| AF-LANDSCAPE-005.layout.json | The way home, for Arctic Rescue: a small station on the open coast behind the shore of the game at (1880, 420), with a raised station, a field outpost, a harbour office and three sampled cabins along the coast; eight cameras |
+| AF-LANDSCAPE-005.layout.json | The way home, for Arctic Rescue: a small station on the open coast behind the shore of the game at (1880, 420), with a raised station, a field outpost, five offices, a field camp of round huts and cabins, and three sampled cabins along the coast; nine cameras |
 | AF-LANDSCAPE-006.layout.json | The head office with its car park on the frozen fjord, for Charge Rage; seven cameras |
 | AF-LANDSCAPE-007.layout.json | 3.2 km of the real Atlantic road with its four bridges and a small village, for Bear Left Rally; thirteen cameras |
 | AF-LANDSCAPE-008.layout.json | A working harbour on the shore of 002, almost all of it from [YAML definitions](../definitions/README.md), with two collections; seven cameras. No game uses it |
+| AF-LANDSCAPE-009.layout.json | An industrial estate on a level stretch of the open coast: power station, process plant, gas terminal, halls, tanks, silos and containers from [YAML definitions](../definitions/structures/industrial/README.md) on one rock fill; five cameras. No game uses it |
 | preview_structures.py | Renders single structure parts on a review islet, or with `--together 8` eight side by side |
 | layout.schema.json | Structure of a layout. Unknown keys are refused. |
 | af_scenes/ | Validation, composition and clearance check. Standard library only, except `check`, which needs NumPy |

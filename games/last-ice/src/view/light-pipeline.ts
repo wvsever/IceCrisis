@@ -1,14 +1,13 @@
 import { BackSide, DepthTexture, DoubleSide, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, RenderTarget, RGFormat, UnsignedByteType, UnsignedIntType, Vector2, Vector3, type Material, type PerspectiveCamera, type Scene, type Texture } from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { LAMPS, lightGrain, shadowsAt, SHARE, sunReaches } from './light-shade';
-import { FINE, without } from './light-cull';
-import { inFront } from './light-first';
+import { without } from './light-cull';
 import { inDepth, jointOf, plainSolid, SOLID } from './light-joint';
 import { Step } from './light-screen';
 import { AIR } from './light-smoke';
 import { Picture } from '../../../../arctic-engine/picture/picture.ts';
 import { skyHash2D } from '../../../../arctic-engine/tsl/value-noise.ts';
-import { abs, acesFilmicToneMapping, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, max, min, mix, normalize, normalView, pow, screenCoordinate, select, sign, sin, smoothstep, sqrt, sRGBTransferOETF, uniform, vec2, vec3, vec4, property, type N } from './tsl';
+import { abs, acesFilmicToneMapping, acos, atan, clamp, cos, cross, dot, exp, float, floor, fract, If, int, ivec2, length, log, Loop, max, min, mix, normalize, normalView, pow, screenCoordinate, frontFacing, select, sign, sin, smoothstep, sqrt, sRGBTransferOETF, uniform, vec2, vec3, vec4, property, type N } from './tsl';
 
 /** One broken point (not a number, or endless) would otherwise spread over the picture through every blur. */
 const sane = (c: N): N => { const one = (v: N) => select(v.greaterThanEqual(0).and(v.lessThan(6e4)), min(v, 60), 0); return vec3(one(c.r), one(c.g), one(c.b)); };
@@ -59,7 +58,7 @@ export class Pipeline {
   private readonly picture: RenderTarget;
   private readonly eye = [0, 1].map(() => new RenderTarget(1, 1, { ...this.half, minFilter: NearestFilter, magFilter: NearestFilter }));
   private readonly film = new RenderTarget(4, 4, { depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
-  private readonly flat = Object.assign(new NodeMaterial(), { side: DoubleSide, fog: false, lights: false, fragmentNode: vec4(normalView.mul(0.5).add(0.5), 1) });
+  private readonly flat = Object.assign(new NodeMaterial(), { side: DoubleSide, fog: false, lights: false, fragmentNode: vec4(normalView.mul(0.5).add(0.5), select(frontFacing, 1, 0)) });
   private seen = 0; private turn = 0; private used = false; private count = 0;
   haze: Haze = { dust: 0.004, sun: new Vector3(), most: 1.62 };
 
@@ -100,13 +99,22 @@ export class Pipeline {
       Loop(4, ({ i }: N) => {
         const h = clamp(from.add(ivec2(i.bitAnd(int(1)), i.shiftRight(int(1)))), ivec2(0), last).toVar(), at = standsAt(h, size).toVar(), s = ao.load(h).rg.toVar(), to = way(at).mul(s.g).sub(P).toVar();
         // How near it lies in the world, in points of the picture: on ice seen from low down the next row is metres away. Where none of the four fits, the nearest ones count, a little.
-        const fits = max(0, abs(dot(n, to)).div(slack).oneMinus()).mul(clamp(dot(n, normals.load(at).xyz.mul(2).sub(1)).sub(0.6).mul(2.5), 0, 1)).add(0.002), w = fits.div(dot(to, to).div(wide.mul(wide)).add(0.5)).toVar();
-        all.addAssign(w); a.addAssign(s.r.mul(w)); lit.addAssign(vec4(shade.load(h).rgb, 1).mul(w));
+        const fits = max(0, abs(dot(n, to)).div(slack).oneMinus()).mul(clamp(dot(n, normals.load(at).xyz.mul(2).sub(1)).sub(0.6).mul(2.5), 0, 1)).add(0.002), q = dot(to, to).div(wide.mul(wide)).toVar(), w = fits.div(q.add(0.5)).toVar(), even = fits.div(q.add(5)).toVar();
+        all.addAssign(w); a.addAssign(s.r.mul(w)); lit.addAssign(vec4(shade.load(h).rgb, 1).mul(even));
       });
-      open.assign(vec4(a.div(all), min(z, 900), 0, 1)); lit.divAssign(all);
+      open.assign(vec4(a.div(all), min(z, 900), 0, 1)); lit.divAssign(lit.a);
     });
     return open;
   }, ['stepPicture1']);
+  /**
+   * The depth of everything solid, put under the picture before it is drawn: light is dear, and is then worked out only for what can be seen. The furthest of the points around, and a little more, so that nothing that is seen is ever left out:
+   * the picture has finer shapes than this depth, and smoothed edges. What is seen from behind (A is 0) may not be drawn at all.
+   */
+  private readonly first = new Step({ depth: this.solid.depthTexture, normals: this.solid.texture, size: SHARE.size, near: 0.1, far: 900 }, () => vec4(0, 0, 0, 1), [], ({ depth, normals, size, near, far }, uv) => {
+    const px = ivec2(clamp(uv, 0, 0.99999).mul(size)).toVar(), last = ivec2(size).sub(1).toVar(), d = float(0).toVar();
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { const q = clamp(px.add(ivec2(x, y)), ivec2(0), last).toVar(); d.assign(max(d, select(normals.load(q).a.lessThan(0.5), 1, depth.load(q)))); }
+    const z = near.mul(far).div(far.sub(d.mul(far.sub(near)))).mul(1.005).add(0.02).toVar(); return select(d.greaterThanEqual(1), 1, min(1, far.mul(z.sub(near)).div(z.mul(far.sub(near)))));
+  });
   /** Smooths without crossing the edges of things. */
   private readonly smooth = [0, 1].map((n) => new Step({ from: this.ao[n]!.texture, way: new Vector2() }, ({ from, way }, uv) => {
     const c = from.sample(uv).level(0).toVar(), all = float(1).toVar(), sum = c.r.toVar();
@@ -175,7 +183,10 @@ export class Pipeline {
       this.raise.draw(renderer, this.whole, { lens, near: camera.near, far: camera.far }); [SHARE.ao.value, SHARE.shade.value] = this.whole.textures as [Texture, Texture];
     }
     const things = () => {
-      const all = () => without(renderer, 0.0012, () => renderer.render(scene, camera)); if (low) all(); else inFront(renderer, scene, camera, FINE, all);
+      const all = () => without(renderer, 0.0012, () => renderer.render(scene, camera)); if (low) all(); else {
+        // three.js writes no depth for a page without one, so the target of the last pass is named here.
+        const clear = renderer.autoClear, to = renderer.getRenderTarget(); this.first.draw(renderer, to ?? renderer.getOutputRenderTarget(), { near: camera.near, far: camera.far }); renderer.setRenderTarget(to); renderer.autoClear = false; try { all(); } finally { renderer.autoClear = clear; }
+      }
     };
     if (this.shared) {
       const { tones, haze } = this; tones.sunTone.value.copy(haze.sun); tones.dust.value = haze.dust; tones.clock.value = time; tones.most.value = haze.most; tones.base.value = renderer.toneMappingExposure;
@@ -190,7 +201,7 @@ export class Pipeline {
   }
   dispose() {
     this.shared?.dispose(); this.shared = null;
-    for (const t of [this.solid, this.picture, this.film, this.shade, this.whole, ...this.ao, ...this.eye]) t.dispose(); for (const s of [this.openness, this.shadows, this.raise, ...this.smooth, this.meter, this.develop, this.edges]) s.dispose();
+    for (const t of [this.solid, this.picture, this.film, this.shade, this.whole, ...this.ao, ...this.eye]) t.dispose(); for (const s of [this.openness, this.shadows, this.raise, this.first, ...this.smooth, this.meter, this.develop, this.edges]) s.dispose();
     this.flat.dispose(); SHARE.ao.value = SHARE.ao.none; SHARE.shade.value = SHARE.shade.none;
   }
 }

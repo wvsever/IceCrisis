@@ -2,6 +2,7 @@
 import { COAST, drive, harmed, newCar, RALLY_CAR, speedOf, uprightOf, type Car, type Controls } from '../../../../arctic-engine/sim/car.ts';
 import { strike, type Blow } from './solid.ts';
 import { LOST, type Stage } from './stage.ts';
+import { push, windAt } from './wind.ts';
 
 export { LOST };
 
@@ -42,6 +43,7 @@ export function step(stage: Stage, r: Run, keys: Keys) {
   if (held) { r.car.rpm += ((keys.gas ? 4200 : RALLY_CAR.idle) - r.car.rpm) * 0.12; return; }
   const back = keys.back && !r.asked && !done; r.asked = keys.back;
   drive(RALLY_CAR, r.car, done ? { ...COAST, brake: speedOf(r.car) > 1 ? 0.55 : 0, hand: speedOf(r.car) <= 1, wheel: keys.wheel } : keys, stage.ground, stage.surface, DT);
+  if (stage.wind) push(stage.wind, r.car, windAt(stage.wind, r.car.x, r.car.z, r.s, r.tick * DT), DT);
   r.blow = strike(stage.solid, r.car, r.down); if (r.car.bang > 1.5) harmed(r.car, r.car.bang * 0.6, 0, uprightOf(r.car) < 0.5 ? 0 : 1);
   r.lies = uprightOf(r.car) < 0.45 && speedOf(r.car) < 1.5 ? r.lies + 1 : 0;
   if (stage.sea) swim(stage, r);

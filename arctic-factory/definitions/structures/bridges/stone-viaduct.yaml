@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: stone-viaduct
+extends: great-bridge
+title: Stone bridge of five arches
+parameters: {length: 90, span: 18, height: 8.5, width: 6.4, rise: 1, beams: viaduct, railing: stone, road: cobbles}
+materials:
+  piers: {surface: masonry, tint: [0.80, 0.78, 0.74], wear: 0.5}
+  parapet: {tint: [0.70, 0.69, 0.66]}
+  kerbs: {tint: [0.66, 0.65, 0.62]}
+components:
+  - {id: lamps, type: lamps, spacing: 18, height: 3.2, style: lantern, paint: black}
+variations:
+  brick:
+    title: Red brick viaduct in a bend
+    parameters: {length: 126, height: 12, bend: 14, road: two-lane, width: 7.4}
+    materials: {piers: {surface: brick, tint: [0.9, 0.56, 0.46]}}
