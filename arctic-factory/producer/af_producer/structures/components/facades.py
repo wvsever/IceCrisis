@@ -64,12 +64,13 @@ def staggered_joints(run, low, eave, ridge, upright, level, width):
             yield [(x, y, .004) for x, y in poly]
 
 
-def masonry_wall(k, name, half, low, foot, top, brick, plaster, windows=(), squares=(), doors=(), plinth_snow_distance=None):
+def masonry_wall(k, name, half, low, foot, top, brick, plaster, windows=(), squares=(), doors=(), plinth_snow_distance=None, exposed_brick=None):
     """Brick over a plastered foot: a ledge between them, courses that stand out, and blown snow that clings to the foot.
 
     Openings are (u, y, w, h). `windows` get bricks on end above them, `doors` keep their whole width free of snow, and
     `squares` are plain holes, as a round window needs. `name` is the key of the snow.
     """
+    exposed_brick = brick if exposed_brick is None else exposed_brick
     d = k.detail
     hole = lambda u, y, w, h: (half + u - w / 2, y - low, half + u + w / 2, y + h - low)
     holes = [hole(*x) for x in (*windows, *squares, *doors)] if d < 2 else []
@@ -78,9 +79,9 @@ def masonry_wall(k, name, half, low, foot, top, brick, plaster, windows=(), squa
     if d == 2:
         return
     k.box((0, foot, .02), (2 * half, .05, .045), *plaster, skip="-z")
-    k.box((0, top - .28, .016), (2 * half, .11, .036), *brick, skip="-z")
+    k.box((0, top - .28, .016), (2 * half, .11, .036), *exposed_brick, skip="-z")
     for u, y, w, h in (x for x in windows if x[1] > foot):
-        k.box((u, y + h + .115, .010), (w + .24, .22, .024), *shaded(brick, .96), along="y", skip="-z")
+        k.box((u, y + h + .115, .010), (w + .24, .22, .024), *shaded(exposed_brick, .96), along="y", skip="-z")
     n = (int(half * 14), int(half * 4))[d]; U, Y = np.meshgrid(np.linspace(-half, half, n), np.linspace(-.15, 1.0, (20, 8)[d])); far = lambda a, b, e: noise(k, f"{name}{e}", U / a + 50, Y / b + 50)
     hold = .10 + .75 * far(1.9, 9, "tongue") ** 1.6 + .34 * (far(.34, .5, "tear") - .5) + .10 * (far(.10, .12, "crumb") - .5) - Y
     for u, y, w, h in (x for x in windows if x[1] < foot):
