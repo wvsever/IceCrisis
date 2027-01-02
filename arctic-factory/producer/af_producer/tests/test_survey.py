@@ -62,7 +62,7 @@ class SurveyTest(unittest.TestCase):
 
     def test_mountain_roads_have_their_receipts_and_the_game_the_same_numbers(self):
         root = Path(__file__).resolve().parents[4]
-        for name in ("trollstigen", "ornevegen", "bergsbotn", "strynefjellsvegen", "sognefjellet"):
+        for name in ("trollstigen", "ornevegen", "bergsbotn", "strynefjellsvegen", "sognefjellet", "geirangerfjord"):
             b = (root / f"arctic-factory/sources/measured/{name}.json").read_bytes(); r = json.loads(RECEIPT.with_name(f"SRC-AF-KARTVERKET-{name.upper()}-001.json").read_text(encoding="utf-8"))
             self.assertEqual((root / f"games/bear-left-rally/src/sim/{name}.json").read_bytes(), b); self.assertEqual((r["bytes"], r["sha256"]), (len(b), hashlib.sha256(b).hexdigest())); self.assertIn("Kartverket", r["licence"]["attribution"]); self.assertLess(len(b), 500_000)
 
