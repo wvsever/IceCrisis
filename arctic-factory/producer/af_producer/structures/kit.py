@@ -34,6 +34,8 @@ class Part:
     material: str = MATERIAL        # or "af-rock" for ground, which then blends with the landscape, or "af-glacial-ice"
     rests: bool = False             # lies on the surface; everything else reaches at least 0.8 m into the ground or water
     dry: bool = False               # a "water" part whose top the sea never reaches: snow settles on it and it weathers as on land
+    design: object = None           # the resolved YAML definition it is made from: see design.py
+    reads: tuple = ()               # IDs of other definitions whose numbers its code looks up
 
 
 def _v(p):

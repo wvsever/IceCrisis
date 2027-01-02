@@ -1,4 +1,5 @@
-"""The structure assets, the review islet and the surveyed skerries. Each generator module lists its objects in PARTS; items.json lists those made from families."""
+"""The structure assets, the review islet and the surveyed skerries. Each generator module lists its objects in PARTS; items.json lists those made
+from families, and the YAML files in definitions/ those made by declarative generators."""
 import importlib
 
 HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK = "AF-HOUSE-001", "AF-PLATFORM-001", "AF-SHIP-001", "AF-PROP-001", "AF-LANDMARK-001"
@@ -12,4 +13,4 @@ ASSETS = (*MODULES, *GROUNDS)
 def parts_of(asset):
     """The parts of one asset, by module, so that one asset can be built without the others."""
     module = importlib.import_module(f"{__package__}.{MODULES[asset]}")
-    return module.parts(asset) if asset in ITEMS else module.PARTS
+    return importlib.import_module(f"{__package__}.definitions").parts(asset, module.parts(asset) if asset in ITEMS else module.PARTS)
