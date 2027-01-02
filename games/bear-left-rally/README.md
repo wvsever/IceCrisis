@@ -21,6 +21,10 @@ DEVELOPMENT_CONTENT=<folder> npm run build:development    # with land of the Arc
 | Start again at once | Backspace | Back |
 | Pause | Esc | |
 
+## Smartphone playtesting (planned)
+
+See the [smartphone and private Cloudflare DEV plan](docs/mobile-development.md) for motion steering, touch controls, mobile WebGPU, a protected HTTPS deployment and real-device validation. The first target is a single-player Safari playtest on the owner's iPhone; the website and mobile controls are not yet verified. Desktop controls remain supported. No public release is planned.
+
 ## The stages
 
 | Stage | Road | What it is | Gold, silver, bronze |
