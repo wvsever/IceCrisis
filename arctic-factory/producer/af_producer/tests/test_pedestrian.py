@@ -26,3 +26,4 @@ class PedestrianGeometry(unittest.TestCase):
                     np.testing.assert_array_equal(left, right)
             counts.append(sum(len(c[6]) for c in first.chunks))
         self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
