@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GLASS_IOR, GLASS_F0, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, glazingTransmission, clearPaneWeight, paneOpticalWeight, paneDistortionScale, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage } from '../src/glazing-optics.js';
+import { GLASS_IOR, GLASS_F0, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, glazingTransmission, clearPaneWeight, paneOpticalWeight, paneDistortionScale, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage, condensationCoverage } from '../src/glazing-optics.js';
 
 // Scalar interpreter for the small TSL arithmetic contract. Exercises the same
 // expressions as the shader; actual node compilation is covered by browser captures.
@@ -127,4 +127,15 @@ test('frost vanishes with zero exposure and leaves the pane centre clear', () =>
     assert.ok(Number.isFinite(coverage) && coverage >= 0 && coverage <= previous);
     previous = coverage;
   }
+});
+
+test('opt-in condensation is bounded, lower-weighted and excludes ineligible or frosted glass', () => {
+  const film = (amount, eligible, lower, grain, frost) => Number(condensationCoverage(s(amount), s(eligible), s(lower), s(grain), s(frost)));
+  assert.equal(film(0, 1, 1, 1, 0), 0);
+  assert.equal(film(1, 0, 1, 1, 0), 0);
+  assert.equal(film(1, 1, 1, 1, 1), 0);
+  assert.ok(Math.abs(film(1, 1, 1, 1, 0) - 0.18) < 1e-12);
+  assert.ok(film(1, 1, 0, 1, 0) < film(1, 1, 1, 1, 0));
+  assert.ok(film(1, 1, 1, 1, 0.45) < film(1, 1, 1, 1, 0));
+  assert.equal(film(2, 1, 1, 1, 0), film(1, 1, 1, 1, 0));
 });
