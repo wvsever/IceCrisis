@@ -327,15 +327,22 @@ def brick(g):
 
 
 def solar(g):
-    """Dark cells under glass with silver fingers between them."""
+    """Dark silicon cells below a smooth dielectric cover; conductor details are below the cover."""
     n = 24; cu, cv = g.u * n, g.v * n; i, j = np.floor(cu).astype(int) % n, np.floor(cv).astype(int) % n
     du, dv = _round(cu) / n * g.tile, _round(cv) / n * g.tile
-    gap = np.maximum(g.line(du, .004), g.line(dv, .004)); bus = g.line(_round(cu * 3 + .5) / (3 * n) * g.tile, .0016)
-    tone = g.hash(n, n, 930)[j, i]; film = smoothstep(-.1, .6, g.fbm(7, 9, 931, 4, .6)); fine = g.grain()
-    albedo = _fill(g, .060, .078, .120) * (1 + .34 * (tone - .5) + .05 * fine)[..., None]
-    albedo = _blend(albedo, _rgb(.30, .32, .34), .55 * np.maximum(gap, .5 * bus))
-    albedo = _blend(albedo, _rgb(.22, .22, .21), .16 * film)
-    return albedo, .00015 * g.fbm(20, 20, 932, 2) + .00002 * fine, .13 + .16 * film, .1, None
+    gap = np.maximum(g.line(du, .003), g.line(dv, .003))
+    bus = g.line(_round(cu * 3 + .5) / (3 * n) * g.tile, .0008)
+    tone = g.hash(n, n, 930)[j, i]
+    film = smoothstep(.10, .65, g.fbm(7, 9, 931, 4, .6))
+    fine = g.grain()
+    # Restrained cell-to-cell variation and narrow conductors keep the roof dark at a distance.
+    albedo = _fill(g, .025, .033, .047) * (1 + .20 * (tone - .5) + .035 * fine)[..., None]
+    albedo = _blend(albedo, _rgb(.065, .069, .074), .65 * gap)
+    albedo = _blend(albedo, _rgb(.20, .21, .22), .45 * bus)
+    albedo = _blend(albedo, _rgb(.15, .15, .15), .035 * film)
+    # The cell borders do not emboss the glass. Keep only tiny long-wave waviness.
+    height = .00008 * g.fbm(20, 20, 932, 2) + .000008 * fine
+    return albedo, height, .19 + .08 * film + .012 * fine, .05, None
 
 
 def foliage(g):
