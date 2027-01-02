@@ -60,6 +60,13 @@ const at = attribute('at', 'vec3'), tint = attribute('tint', 'vec3'), /** Size, 
 const vColor = varyingProperty('vec4', 'vPuff'), vQ = varyingProperty('vec2', 'vPuffQ'), vTurn = varyingProperty('vec2', 'vPuffTurn'), vAge = varyingProperty('float', 'vPuffAge'), vKind = varyingProperty('float', 'vPuffKind'), vAt = varyingProperty('vec3', 'vPuffAt');
 const vSun = varyingProperty('vec3', 'vPuffSun'), vLamp = varyingProperty('vec3', 'vPuffLamp'), vLampWay = varyingProperty('vec3', 'vPuffLampWay'), vSunWay = varyingProperty('vec3', 'vPuffSunWay');
 const seen = (v: N): N => cameraViewMatrix.mul(vec4(v, 0)).xyz;
+/** Whether the sun reaches a place, 0 to 4: asked at four points close around it. */
+const sunAt = (at: N): N => { const lit = float(0).toVar(); for (const [x, y, z] of [[0, 0, 0.3], [0.3, 0, 0], [-0.3, 0, 0], [0, 0.35, 0]] as const) { const p = SHARE.cascade[0].mul(vec4(at.add(vec3(x, y, z)), 1)).xyz.toVar(), out = abs(p.xy.sub(0.5)); lit.addAssign(select(max(out.x, out.y).greaterThan(0.49), 1, step(p.z.sub(0.0004), sunDepth(int(0), p.xy)))); } return lit; };
+/** The light in the air at a place, from the sky, the sun and the lamps, for what is as good as white and has no side of its own. */
+export const airAt = (at: N): N => Fn(() => {
+  const lamp = vec3(0).toVar(); Loop(LAMPS, ({ i }: N) => { const d = AIR.lampAt.element(i).xyz.sub(at).toVar(), r = dot(d, d).toVar(); lamp.addAssign(AIR.lampTone.element(i).xyz.mul(pow(max(0, r.div(289).oneMinus()), 2).div(r.add(1.2)))); });
+  return AIR.allTone.add(AIR.sunTone.mul(sunAt(at)).mul(0.25 * 0.85)).add(lamp);
+})();
 /** Turns each small picture to the camera and works out the light that falls on it. */
 const stand = (bright: boolean): N => Fn(() => {
   const clip = vec4(0, 0, 9, 1).toVar(), middle = cameraViewMatrix.mul(vec4(at, 1)).xyz.toVar(), q = positionGeometry.xy, s = sin(look.z).toVar(), c = cos(look.z).toVar();
@@ -72,8 +79,7 @@ const stand = (bright: boolean): N => Fn(() => {
       vQ.assign(vec2(q.x.mul(c).add(q.y.mul(s)), q.y.mul(c).sub(q.x.mul(s))).add(0.5)); vTurn.assign(vec2(c.mul(d.y).add(s.mul(d.x)), s.mul(d.y).sub(c.mul(d.x)))); });
     middle.xy.addAssign(off); vAt.assign(middle);
     if (!bright) {
-      const lit = float(0).toVar();
-      for (const [x, y, z] of [[0, 0, 0.3], [0.3, 0, 0], [-0.3, 0, 0], [0, 0.35, 0]] as const) { const p = SHARE.cascade[0].mul(vec4(at.add(vec3(x, y, z)), 1)).xyz.toVar(), out = abs(p.xy.sub(0.5)); lit.addAssign(select(max(out.x, out.y).greaterThan(0.49), 1, step(p.z.sub(0.0004), sunDepth(int(0), p.xy)))); }
+      const lit = sunAt(at);
       // Vapour shines when the light comes from behind it.
       vSun.assign(AIR.sunTone.mul(lit).mul(0.25).mul(pow(max(dot(normalize(middle), seen(SHARE.toSun)), 0), 3).mul(1.1).add(0.75)));
       const lamp = vec3(0).toVar(), from = vec3(0, 0, 0.001).toVar();

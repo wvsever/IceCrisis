@@ -3,6 +3,7 @@ import { Color, DirectionalLight, Group, HemisphereLight, Mesh, PerspectiveCamer
 import type { WebGPURenderer } from 'three/webgpu';
 import type { Air } from '../effects/air.ts';
 import { Bursts } from '../effects/bursts.ts';
+import type { Reveals } from '../effects/flecks.ts';
 import { Heights } from '../effects/heights.ts';
 import { Snow } from '../effects/snowfall.ts';
 import { shownOf } from '../picture/film.ts';
@@ -33,7 +34,7 @@ const airOver = (ice: Heights) => ({ time: seaTime, sun: toSun, white: NOW.air, 
 
 /** Sky, light, sea, ice and snow: what both games have around their bears. */
 export class Stage {
-  readonly scene = new Scene(); readonly ice = new IceView(NOISE, swellAt); private readonly heights = new Heights(); private readonly air = airOver(this.heights); readonly snow: Snow; readonly bursts = new Bursts(this.air); readonly scenery = new Group();
+  readonly scene = new Scene(); readonly ice = new IceView(NOISE, swellAt); private readonly heights = new Heights(); private readonly air = airOver(this.heights); readonly snow: Snow; readonly bursts: Bursts; readonly scenery = new Group();
   private readonly sun = new DirectionalLight(); private readonly shadow = new StableSunShadow(this.sun, null); private readonly fill = new HemisphereLight(0xc8e0f2, 0x6d97a8); private readonly side: Vector3; private readonly sky: ReturnType<typeof skyMaterial>; private readonly around: SkyAround;
   /** The time of day, before any weather: the one it was, the one it becomes, and how far it is, 0 to 1. */ private from: LightState; private to: LightState; private gone = 1; private takes = 1;
   private readonly dome: Mesh; private readonly cloud = veil(); private readonly sea: Mesh; private readonly farSea = new Group();
@@ -43,7 +44,7 @@ export class Stage {
   readonly water: Sea;
   /** `direction`: to the sun of a clear day. At other times it stands on the same side, unless the light says otherwise. `night`: whether it can get dark here. */
   constructor(renderer: WebGPURenderer, direction: Vector3, { night = false } = {}) {
-    this.renderer = renderer; this.snow = new Snow(this.air, renderer, pictureOf(renderer)?.over ? (ahead) => pictureOf(renderer)!.reveals(ahead) : null); this.water = new Sea(renderer, NOISE);
+    this.renderer = renderer; const reveals: Reveals = pictureOf(renderer)?.over ? (ahead) => pictureOf(renderer)!.reveals(ahead) : null; this.snow = new Snow(this.air, renderer, reveals); this.bursts = new Bursts(this.air, reveals); this.water = new Sea(renderer, NOISE);
     this.side = direction.clone().normalize(); const { scene, sun } = this; this.from = this.to = { ...CLEAR, sun: this.side }; useLight(this.to);
     FUR.on = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true; scene.fogNode = finished(); this.sky = skyMaterial(renderer, { shown: shownOf, ...(night ? { night, aurora: { ...AURORA, from: this.side } } : {}) });
     const ball = new SphereGeometry(900, 40, 24), sky = this.around = new SkyAround(renderer, this.to, { night }); scene.environment = sky.texture; scene.environmentNode = around(scene.environment) as typeof scene.environmentNode;
@@ -89,11 +90,11 @@ export class Stage {
     this.shadow.follow({ x: focus.x, y: 0, z: focus.z }, light.sun, 90);
   }
   /** Something falls into the water. `size` is about that of what falls, in metres. */
-  splash(x: number, y: number, z: number, size: number) { this.bursts.add(x, y, z, size); this.water.splash(x, z, size); }
+  splash(x: number, y: number, z: number, size: number, ice = false) { this.bursts.add(x, y + swellAt(x, z, this.now), z, size, false, ice); this.water.splash(x, z, size); }
   /** Brings the sea to the present: where its ice is, and what moves in it. */
   flow() { this.water.flow(this.renderer); }
   /** Draws one picture, with everything that has to be drawn before it. */
   render(camera: PerspectiveCamera) {
-    const { renderer, scene } = this; comb(renderer, camera, this.now, this.passed); this.around.follow(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.flow(); this.ice.grade(camera.position, 1); reflections.render(renderer, scene, camera, { lamps: [this.sun], hidden: [this.sea, this.farSea, this.snow.root, this.bursts.root, this.tracks.root] }); this.ice.grade(camera.position); if (this.snow.root.visible) this.snow.choose(renderer, camera); drawScene(renderer, scene, camera, null, { over: [this.snow.root] });
+    const { renderer, scene } = this; comb(renderer, camera, this.now, this.passed); this.around.follow(this.light); this.sky.veil?.update(renderer, this.sky.time.value); this.flow(); this.ice.grade(camera.position, 1); reflections.render(renderer, scene, camera, { lamps: [this.sun], hidden: [this.sea, this.farSea, this.snow.root, this.bursts.root, this.tracks.root] }); this.ice.grade(camera.position); if (this.snow.root.visible) this.snow.choose(renderer, camera); drawScene(renderer, scene, camera, null, { over: [this.snow.root, this.bursts.soft] });
   }
 }
