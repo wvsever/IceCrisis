@@ -58,7 +58,7 @@ class RoadSurfaceContract(unittest.TestCase):
         for detail in (0, 1):
             with self.subTest(detail=detail):
                 _, calls = self.generate(detail)
-                markings = [c for c in calls if c[2] == "moulded"]
+                markings = [c for c in calls if c[2] == "road-paint"]
                 white = [c for c in markings if c[3] == roads.WHITE]
                 yellow = [c for c in markings if c[3] == roads.YELLOW]
                 self.assertEqual(len(white), 2)
@@ -77,7 +77,7 @@ class RoadSurfaceContract(unittest.TestCase):
                 _, calls = self.generate(detail)
                 pavement = next(c[1] for c in calls if c[2] == "asphalt")
                 for call in calls:
-                    if call[2] == "moulded":
+                    if call[2] == "road-paint":
                         x, y = call[1].T
                         np.testing.assert_allclose(y - np.interp(x, pavement[:, 0], pavement[:, 1]), .004)
 
@@ -94,7 +94,7 @@ class RoadSurfaceContract(unittest.TestCase):
         for yellow, edges in ((False, False), (False, True), (True, False)):
             with self.subTest(yellow=yellow, edges=edges):
                 _, calls = self.generate(0, yellow=yellow, edges=edges)
-                markings = [c for c in calls if c[2] == "moulded"]
+                markings = [c for c in calls if c[2] == "road-paint"]
                 self.assertEqual(any(c[3] == roads.WHITE for c in markings), edges)
                 self.assertEqual(any(c[3] == roads.YELLOW for c in markings), yellow)
 

@@ -1,5 +1,5 @@
 /**
- * Pictures of a real race, with the camera behind the boat and the race display: node e2e/moments.mjs [folder] [--course=pack-ice|harbour|...] [--backend=webgpu|webgl2] [--gpu] [--only=start,pack,jump,boost,wave,turn] [--root=<games/ice-race of a worktree>]
+ * Pictures of a real race, with the camera behind the boat and the race display: node e2e/moments.mjs [folder] [--course=pack-ice|harbour|...] [--backend=webgpu|webgl2] [--gpu] [--only=start,pack,jump,land,boost,wave,turn] [--root=<games/ice-race of a worktree>]
  * The game runs as it is, with key presses. Only its surroundings are ours: this page plays the server, with the same rules and always the same race, and one step of
  * the clock is one frame. So two builds are at the same place at the same moment, however fast they draw. The frames between the moments are played but not drawn.
  * Needs a build in dist/ of the root. compare.py puts two folders side by side. It says nothing about speed or about playing over a network.
@@ -15,9 +15,9 @@ import { sim } from './driver.mjs';
 import { courseOf } from '../src/sim/courses.ts';
 import { courses, height, width } from './views.mjs';
 
-const MOMENTS = ['start', 'pack', 'boost', 'jump', 'wave', 'turn'];
+const MOMENTS = ['start', 'pack', 'boost', 'jump', 'land', 'wave', 'turn'];
 const { words, course = 'pack-ice', backend = 'webgpu', gpu = false, only, root = '.' } = options({ course: courses, backend: ['webgpu', 'webgl2'], gpu: true, only: 'text', root: 'text' });
-const folder = resolve(words[0] ?? `test-results/moments-${course}-${backend}`), home = resolve(root), wanted = typeof only === 'string' ? only.split(',') : MOMENTS.filter((m) => m !== 'wave' || !courseOf(course).snow);
+const folder = resolve(words[0] ?? `test-results/moments-${course}-${backend}`), home = resolve(root), wanted = typeof only === 'string' ? only.split(',') : MOMENTS.filter((m) => !['wave', 'land'].includes(m) || !courseOf(course).snow);
 if (wanted.some((w) => !MOMENTS.includes(w))) { console.error('The moments are ' + MOMENTS.join(', ')); process.exit(2); }
 
 /** Runs in the page before the game: a server for one player and seven computer bears that answers at once. */
@@ -76,12 +76,16 @@ try {
       if (b) { const easy = !seen.has('pack') && ((p.race.tick % 60) + 60) % 60 < 10, { gas, wheel, space, boost } = sim.decode(sim.autopilot(iceRace.course, b, 0, true, p.race.tick)); key('KeyW', gas > 0 && !easy); key('KeyA', wheel < 0); key('KeyD', wheel > 0); key('Space', space); key('KeyE', boost); }
       f.step(f.stamp + 1000 / 60, false); h.deliver();
     };
+    let flew = false, down = 0;
     const what = () => {
       const { race, place } = h, b = race.boats[place], s = Math.sin(b.yaw), c = Math.cos(b.yaw), high = b.y - (race.course.snow?.height(b.x, b.z) ?? 0);
       if (race.tick >= 50 && !seen.has('start')) return 'start';
       if (race.tick < 330) return null;
       const snow = !!race.course.snow, low = high < (snow ? 0.05 : 0.3);
       if (high > 1.6 && (snow || b.leap !== 0) && !seen.has('jump')) return 'jump';
+      // The splash of that jump, a moment after the boat came down.
+      if (high > 1.2 && b.leap !== 0) flew = true; if (flew && !down && high < 0.05) down = race.tick;
+      if (!snow && down && race.tick >= down + 8 && !seen.has('land')) return 'land';
       // Off a wave, and with the wheel hard over.
       if (!snow && high > 0.55 && b.vy < 0.5 && b.leap === 0 && !seen.has('wave')) return 'wave';
       if (Math.abs(b.helm) > 0.95 && low && !seen.has('turn')) return 'turn';

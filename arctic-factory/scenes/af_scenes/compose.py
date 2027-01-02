@@ -189,7 +189,7 @@ def place_structures(layout: dict[str, Any], assets: dict[str, BuiltAsset], buil
         if "fill" in item:
             if item["y"] != "ground" or not any(part["part"] == item["fill"] for part in assets[PROPS].meta["parts"]):
                 raise ContractError(f"structure {item['id']}: fill {item['fill']} needs a ground height and that part of {PROPS}")
-            placed.append({**placed[-1], "id": f"{item['id']}-fill", "assetId": PROPS, "part": item["fill"]})
+            placed.append({**{k: v for k, v in placed[-1].items() if k != "photographicLights"}, "id": f"{item['id']}-fill", "assetId": PROPS, "part": item["fill"]})
     return placed
 
 
@@ -312,7 +312,10 @@ def _scene(layout, assets, descriptors, commit, profile, receipts, extra, built)
             hints.append({"instanceId": floe["id"], "note": f"Floating ice, visual radius {floe['r']:.1f} m. The game decides whether it collides."})
     if layout.get("structures"):
         for item in place_structures(layout, assets, built, ground, floes):
-            instances.append(instance(item["id"], item["assetId"], item["part"], item.get("lodPolicy", layout["structures"]["lodPolicy"]), _matrix(item)))
+            entry = instance(item["id"], item["assetId"], item["part"], item.get("lodPolicy", layout["structures"]["lodPolicy"]), _matrix(item))
+            if "photographicLights" in item:
+                entry["photographicLights"] = item["photographicLights"]
+            instances.append(entry)
             hints.append({"instanceId": item["id"], "note": "Solid object. The game decides whether and how it collides."})
     points = {anchor["id"]: anchor["position"] for anchor in terrain["anchors"]}
     clearance = []

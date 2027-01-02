@@ -4,18 +4,16 @@ import shutil
 import subprocess
 import unittest
 from pathlib import Path
-
-from af_producer.yard_lights import plan_yard_lights, plan_photographic_lights
+from af_producer.yard_lights import plan_photographic_lights
 
 ROOT = Path(__file__).resolve().parents[3]
 JS = (ROOT / "runtime/src/yard-lights.js").as_uri()
+FIXTURE = dict(id="beam", position=[0,4,-.5], target=[0,0,-.5], color=[1,.7,.5],
+               intensityCandela=100, halfAngleDegrees=45, penumbra=.3, rangeMetres=10)
 ITEMS = [
-    dict(id="lamp-b", node="AF-LANDMARK-001/yard_lamp",
-         matrix=[1,0,0,0, 0,1,0,0, 0,0,1,0, 20,2.6,-3766.9,1]),
-    dict(id="lamp-a", node="AF-LANDMARK-001/yard_lamp",
-         matrix=[-1,0,0,0, 0,1,0,0, 0,0,-1,0, 50,2.6,-3766.9,1]),
-    dict(id="office", node="AF-LANDMARK-001/office", matrix=[1,0,0,0, 0,1,0,0, 0,0,1,0, 35,2.6,-3710,1]),
-    dict(id="other", node="AF-HOUSE-001/house", matrix=[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]),
+    dict(id="part", node="AF-OTHER-001/part", matrix=[-1,0,0,0, 0,1,0,0, 0,0,-1,0, 20,2,-30,1],
+         photographicLights=[FIXTURE]),
+    dict(id="other", node="AF-OTHER-001/other", matrix=[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]),
 ]
 SCRIPT = """
 const { planPhotographicLights } = await import(process.argv[1]);
@@ -34,7 +32,7 @@ class YardLights(unittest.TestCase):
 
     def test_budget_and_invalid_matrix(self):
         with self.assertRaises(ValueError):
-            plan_yard_lights([ITEMS[0]] * 9, "night", .01)
+            plan_photographic_lights([ITEMS[0]] * 2, "night", .01)
         with self.assertRaises(ValueError):
-            plan_yard_lights([{**ITEMS[0], "matrix": []}], "night", .01)
-        self.assertEqual(plan_yard_lights(ITEMS, "clear", .01), [])
+            plan_photographic_lights([{**ITEMS[0], "matrix": []}], "night", .01)
+        self.assertEqual(plan_photographic_lights(ITEMS, "clear", .01), [])

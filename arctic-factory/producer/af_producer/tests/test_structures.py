@@ -900,6 +900,66 @@ class ChosenTest(unittest.TestCase):
                 chosen((HOUSES, PROPS), [wrong])
 
 
+class ShipCorrosionRunoffTest(unittest.TestCase):
+    def test_runoff_profiles_are_deterministic_bounded_and_fade(self):
+        from af_producer.structures.ships_details import corrosion_runoff, runoff_colours
+        k = Kit(3, 0, "runoff")
+        paint, rust = np.array((.65, .60, .55)), np.array((.34, .17, .09))
+        for length, width, strength in ((.1, .07, .3), (2.4, .45, .9), (4.2, 1.3, 1)):
+            with self.subTest(length=length, width=width):
+                args = (k, "test", length, width, strength)
+                down, offsets, wash, core = corrosion_runoff(*args)
+                for a, b in zip((down, offsets, wash, core), corrosion_runoff(*args)):
+                    np.testing.assert_array_equal(a, b)
+                self.assertEqual(offsets.shape, (9, 7))
+                self.assertAlmostEqual(down[-1], length)
+                self.assertTrue(np.all(np.diff(down) > 0))
+                self.assertTrue(np.all(np.diff(offsets, axis=1) > 0))
+                self.assertLessEqual(np.abs(offsets).max(), width / 2)
+                for value in (wash, core):
+                    self.assertTrue(np.all((value >= 0) & (value <= 1)))
+                    np.testing.assert_array_equal(value[:, [0, -1]], 0)
+                    np.testing.assert_array_equal(value[-1], 0)
+                    self.assertTrue(np.all(np.diff(value[:, 3]) <= 0))
+                colour, amount = runoff_colours(paint, rust, wash, core)
+                np.testing.assert_allclose(colour[-1], np.broadcast_to(paint, (7, 3)))
+                np.testing.assert_allclose(colour[:, 0], np.broadcast_to(paint, (9, 3)))
+                self.assertLess(colour[0, 3].mean(), colour[0, 1].mean())
+                self.assertTrue(np.all((amount >= 0) & (amount <= 1)))
+        with self.assertRaises(ValueError):
+            corrosion_runoff(k, "bad", 0, .1, .5)
+
+    def test_shell_runoff_terminates_above_water_and_wall_retains_lods(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from af_producer.structures import ships_details as s
+        h = SimpleNamespace(runs=1., rusty=(.34, .17, .09), lift=.01,
+                            s_of=lambda z, y: z, shade=lambda k, z, y: np.ones_like(z))
+        def plate(h, side, z, y, lift):
+            z, y = np.broadcast_arrays(z, y)
+            return np.stack((np.full_like(z, side), y, z), -1), np.broadcast_to((side, 0, 0), z.shape + (3,))
+        calls = []
+        def capture(k, p, n, uv, surface, tint, wear):
+            calls.append((p, tint, wear))
+        paint = (.65, .60, .55)
+        with patch.object(s, "on_plate", side_effect=plate), patch.object(s, "sheet", side_effect=capture):
+            s.streak(Kit(3, 0, "runoff"), h, 1, 0, .7, 4., .2, .8, paint)
+            s.stain(Kit(3, 0, "runoff"), (0, 2, 0), 1., .2, .8, paint)
+            for detail in (1, 2):
+                k = Kit(3, detail, "runoff")
+                s.streak(k, h, 1, 0, .7, 4., .2, .8, paint)
+                s.stain(k, (0, 2, 0), 1., .2, .8, paint)
+        self.assertEqual(len(calls), 2)
+        p, tint, wear = calls[0]
+        self.assertGreater(p[..., 1].min(), .25)
+        np.testing.assert_allclose(tint[-1], np.broadcast_to(paint, (7, 3)))
+        np.testing.assert_allclose(wear[-1], .1)
+        p, tint, wear = calls[1]
+        np.testing.assert_allclose(p[..., 2], .004)
+        np.testing.assert_allclose(tint[-1], np.broadcast_to(paint, (7, 3)))
+        np.testing.assert_allclose(wear[-1], .09)
+
+
 class ShipSprayOpticsTest(unittest.TestCase):
     def test_thin_glaze_retains_paint_and_thick_spray_becomes_milky(self):
         from af_producer.structures.ships_details import FROST, MILK, spray_optics

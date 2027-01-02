@@ -5,7 +5,8 @@
 import { BufferAttribute, BufferGeometry, CatmullRomCurve3, Group, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, type Material } from 'three';
 import { cameraPosition, cameraViewMatrix, exp, float, length, max, mix as blend, normalize, normalView, normalWorldGeometry, output, positionView, positionWorld, smoothstep, texture, vec3, vec4 } from 'three/tsl';
 import type { MeshStandardNodeMaterial, Node } from 'three/webgpu';
-import { haze, hazeColor } from '../../../../arctic-engine/client/finish.ts';
+import { haze } from '../../../../arctic-engine/client/finish.ts';
+import { airBehind } from '../../../../arctic-engine/client/weather.ts';
 import { shownOf } from '../../../../arctic-engine/picture/film.ts';
 import { iceMaterial } from '../../../../arctic-engine/ice/ice.ts';
 import { chunk, creased, hash, smooth, value } from '../../../../arctic-engine/ice/ice-shapes.ts';
@@ -97,7 +98,7 @@ function ranges(sun: Vector3) {
   const turn = 0.95, all = mountains({ sun, turn, open: Math.PI / 2 - 0.25 + turn, ends: [1, 1.5], wide: 225 }); all.position.z = 150;
   // They finish themselves. The air is that of this game, and thinner high up, as the summits stand for others that are much further away.
   const thick = length(positionWorld.sub(cameraPosition)).mul(haze).mul(blend(1, 0.5, smoothstep(0, 95, positionWorld.y))) as unknown as Node<'float'>;
-  for (const o of all.children) ((o as Mesh).material as MeshStandardNodeMaterial).outputNode = vec4(blend(shownOf(output.rgb as Node<'vec3'>), hazeColor, exp(thick.mul(thick).negate()).oneMinus()) as unknown as Node<'vec3'>, 1);
+  for (const o of all.children) ((o as Mesh).material as MeshStandardNodeMaterial).outputNode = vec4(blend(shownOf(output.rgb as Node<'vec3'>), airBehind, exp(thick.mul(thick).negate()).oneMinus()) as unknown as Node<'vec3'>, 1);
   return all;
 }
 

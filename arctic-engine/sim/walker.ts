@@ -25,6 +25,8 @@ export const GRAVITY = 13, AFLOAT = -0.42;
 /** How wide a gap a running adult clears, with something to spare. */
 export const LEAP = 4.1;
 const HANG = 0.15, STEP = 0.3;
+/** A bear that has just run over the edge, or lost the ice under it, can still jump for this many ticks. */
+const LATE = 7;
 
 export const newWalker = (x: number, z: number, yaw: number, on: number): Walker => ({ x, y: TOP, z, vx: 0, vy: 0, vz: 0, yaw, mode: 'ground', since: 0, on, stamina: 100, cx: 0, cz: 0 });
 const enter = (w: Walker, mode: Mode) => { w.mode = mode; w.since = 0; };
@@ -62,6 +64,8 @@ export function walk(w: Walker, body: Body, key: number, field: Field, tick: num
   }
 
   if (w.mode === 'air') {
+    // Someone who has jumped is still going up by then, so this is never a second jump.
+    if (jump && w.vy <= 0 && w.since <= LATE) { w.vy = body.jump; w.on = 0; enter(w, 'air'); return; }
     steer(heading === null ? 0 : slow ? body.walk : body.run, heading === null ? 1.5 : 8);
     const before = w.y; w.vy -= GRAVITY * DT; w.x += w.vx * DT; w.z += w.vz * DT; w.y += w.vy * DT; around(w, field);
     if (w.vy <= 0 && before >= TOP - STEP && w.y <= TOP) { const f = iceAt(field, w.x, w.z, tick, HANG); if (f) { w.y = TOP; w.vy = 0; w.on = f.id; enter(w, 'ground'); return; } }

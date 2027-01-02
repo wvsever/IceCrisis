@@ -86,10 +86,10 @@ def _asphalt(k, line, half, yellow, edges, tint, middle):
         return np.stack([edge, np.interp(edge, x, crown) + .004], 1)
 
     for s in (-1, 1) if edges else ():
-        _sweep(k, line, strip(s * (half - .28), .11), "moulded", WHITE, .5, False)
+        _sweep(k, line, strip(s * (half - .28), .11), "road-paint", WHITE, .5, False)
     if yellow:
         for dash in _dash_lines(line):
-            _sweep(k, dash, strip(0, .11), "moulded", middle, .45, False)
+            _sweep(k, dash, strip(0, .11), "road-paint", middle, .45, False)
 
 
 def _railing(k, line, height=1.15, coat=lambda wear: ("painted-steel", RAIL, wear)):
