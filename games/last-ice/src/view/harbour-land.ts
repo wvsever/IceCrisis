@@ -31,7 +31,8 @@ export async function harbourLand(renderer: WebGPURenderer, toSun: Vector3): Pro
   const webgpu = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true;
   const near = await openLand(new URL(CONTENT, document.baseURI).href, { at: AT, eyes: EYES, scale: webgpu ? 1 : 2, far: FAR, shadows: 70, keep, follow: 1.6, shade: SHADE, structures: { castShadows: true } });
   if (!near.far) throw new Error('The landscape has no far land');
-  const far = faraway(renderer, near.far, toSun, SKYWARD);
+  // Not turned to the sun: it goes on where the near mountains end.
+  const far = faraway(renderer, near.far, toSun, SKYWARD, 0);
   const seen = new Set<Material>(); near.root.name = 'harbour';
   near.root.traverse((o) => { if (!(o instanceof Mesh)) return; o.onBeforeRender = leaveAlone;
     // What only throws shadows stands still, so its shadow is drawn once; what is seen is put together anew for every picture.

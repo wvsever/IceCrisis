@@ -20,6 +20,7 @@ import * as real from './vallavik-rv13.ts';
 import type { Wind } from './wind.ts';
 
 /** What makes a stage of the Norwegian kind: hills instead of sea ice, and what grows and stands on them. */
+/** No quays and no bridges for people on foot. */ const ASHORE = { quays: [], planks: () => 0, footbridges: [], floats: [] };
 export interface Hills {
   /** Height of the land in metres over the frozen sea, without drifts and road. It has to come down to 0 at the border of the land. */ height(x: number, z: number): number;
   /** Spruces: how densely they stand, 0 to 1, and the height of the land above which none grow. */ readonly woods: number; readonly line: number;
@@ -37,9 +38,11 @@ export interface Hills {
   /** How much the land rises for each metre: no tree stands on a rock face. */ readonly steep?: (x: number, z: number) => number;
   /** A river that falls over the rock: x, z and height, every ten metres. */ readonly river?: readonly (readonly [x: number, z: number, y: number])[];
   /** Where that sea is as deep as anywhere, far from every shore and from the road: how deep, or 0. It saves working out every metre of it. */ readonly plain?: (x: number, z: number) => number;
-  /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[]; /** Quays, and the height of their planks at a place, 0 where there are none. */ readonly quays: readonly Quay[]; readonly planks: (x: number, z: number) => number; /** Bridges for people on foot and quays that float: for the eye, as no car gets that far. */ readonly footbridges: typeof hamnoy.FOOTBRIDGES; readonly floats: typeof hamnoy.FLOATS };
+  /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[]; /** Quays, and the height of their planks at a place, 0 where there are none. */ readonly quays: readonly Quay[]; readonly planks: (x: number, z: number) => number; /** Bridges for people on foot and quays that float: for the eye, as no car gets that far. */ readonly footbridges: typeof hamnoy.FOOTBRIDGES; readonly floats: typeof hamnoy.FLOATS; /** Snow lies on every roof. */ readonly snowy?: boolean };
   /** Streams that fall into the fjord far off, and houses of a village there, both as they were measured. Only for the eye: nobody gets there. */ readonly afar?: { readonly falls: typeof ornevegen.FALLS; readonly houses: typeof ornevegen.HOUSES };
   /** Mountains among those around that are seen in finer detail. */ readonly finer?: Grid;
+  /** Those behind them, coarser. */ readonly beyond?: Grid;
+  /** The land of the stage as it was measured: from afar it is drawn as the mountains around it are, so nobody sees where it ends. */ readonly own?: Grid;
   /** The land next to the stage in finer detail than those, which the stage is a part of. */ readonly islands?: Grid;
   /** Where the snow has gone from the land, 0 to 1. */ readonly heath?: (x: number, z: number) => number;
   /** A lodge beside the road, as it was measured. */ readonly lodge?: typeof sognefjellet.LODGE;
@@ -161,7 +164,7 @@ export const COURSES = [
     points: POINTS, rises: [], swept: [],
     medals: [104, 109, 118], land: SKERRIES, ridges: 1.2, clear: 0.6, tar: { credit: ATTRIBUTION, heights: HEIGHTS, bridges: BRIDGES },
     // An afternoon late in the winter: the sun stands in the south-west, over the mountains.
-    hills: { height: heightOf, ocean: depthOf, around: atlantic.MOUNTAINS, islands: atlantic.ISLANDS, thawed: atlantic.snowAt, coast: true, found: { houses: atlantic.HOUSES, trees: atlantic.TREES, racks: [], quays: [], planks: () => 0, footbridges: [], floats: [] }, sun: [0.54, 0.84], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 46,
+    hills: { height: heightOf, ocean: depthOf, around: atlantic.MOUNTAINS, islands: atlantic.ISLANDS, thawed: atlantic.snowAt, coast: true, found: { houses: atlantic.HOUSES, trees: atlantic.TREES, racks: [], ...ASHORE }, sun: [0.54, 0.84], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 46,
     // From the sea, as its waves come.
     wind: { x: 0.99, z: 0.141, calm: 7, gust: 20 },
   },
@@ -187,7 +190,7 @@ export const COURSES = [
     id: 'ornevegen', name: 'Ørnevegen', about: 'Norway, the real Eagle Road, measured from the air: past the viewpoint at Ørnesvingen and down eleven hairpins to the shore of the Geirangerfjord, with the Seven Sisters across the water.',
     points: ornevegen.POINTS, rises: [], swept: [],
     medals: [332, 350, 378], land: ornevegen.LAND, ridges: 0, clear: 2, tar: { credit: ornevegen.ATTRIBUTION, heights: ornevegen.HEIGHTS, stone: true },
-    hills: { height: ornevegen.heightOf, ocean: ornevegen.depthOf, fjord: true, around: ornevegen.MOUNTAINS, steep: ornevegen.steepAt, river: ornevegen.RIVER, afar: { falls: ornevegen.FALLS, houses: ornevegen.HOUSES }, sun: [-0.12, 0.99], woods: 0.8, line: 760, reach: 260, open: [[ornevegen.VIEWPOINT.x, ornevegen.VIEWPOINT.z, 17]], cabins: 0, cairns: 0, peaks: 1 }, heaps: 60,
+    hills: { height: ornevegen.heightOf, ocean: ornevegen.depthOf, fjord: true, around: ornevegen.MOUNTAINS, steep: ornevegen.steepAt, river: ornevegen.RIVER, afar: { falls: ornevegen.FALLS, houses: ornevegen.HOUSES }, sun: [-0.12, 0.99], woods: 0.8, line: 760, reach: 260, open: [[ornevegen.VIEWPOINT.x, ornevegen.VIEWPOINT.z, 17], /* The cabins at Grande stand on an open field. */ [275, 620, 60], ...ornevegen.GRANDE.map((h) => [h.x, h.z, Math.hypot(h.w, h.d) / 2 + 3] as const)], found: { houses: ornevegen.GRANDE, trees: [], racks: [], ...ASHORE, snowy: true }, finer: ornevegen.CLIFF, beyond: ornevegen.BEYOND, own: ornevegen.GROUND, cabins: 0, cairns: 0, peaks: 1 }, heaps: 60,
   },
   {
     id: 'hamnoy', name: 'Hamnøy', about: 'Norway, the real E10 in Lofoten, measured from the air: from island to island over calm water, past red cabins on posts and racks of cod, under the peaks of Reine.',

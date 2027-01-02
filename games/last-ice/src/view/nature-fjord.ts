@@ -35,10 +35,10 @@ async function paint(renderer: WebGPURenderer, toSun: Vector3): Promise<Fjord> {
   if (!opened.far) throw new Error('The landscape has no far land');
   const land = faraway(renderer, opened.far, toSun); opened.painted?.(); return { ...land, receipt: opened.receipt };
 }
-/** Paints far land in daylight, and lets it stand as far away as the sky. */
-export function faraway(renderer: WebGPURenderer, land: NonNullable<Landscape['far']>, toSun: Vector3, nearest = NEAREST): Omit<Fjord, 'receipt'> {
+/** Paints far land in daylight, and lets it stand as far away as the sky. `turn`: radians that it is turned about the eye, which only land on its own may be. */
+export function faraway(renderer: WebGPURenderer, land: NonNullable<Landscape['far']>, toSun: Vector3, nearest = NEAREST, turn = Math.atan2(toSun.x, toSun.z) + ASIDE): Omit<Fjord, 'receipt'> {
   const sun = new DirectionalLight(SUNLIGHT, 1.25 * Math.PI), around = new HemisphereLight(SKYLIGHT, 0x8a9299, 0.64 * Math.PI); sun.position.copy(toSun).multiplyScalar(100);
-  const drop = new Backdrop(renderer, land, EYE, new Scene(), sun, around, { size: PAINTED.size || undefined, turn: Math.atan2(toSun.x, toSun.z) + ASIDE });
+  const drop = new Backdrop(renderer, land, EYE, new Scene(), sun, around, { size: PAINTED.size || undefined, turn });
   const shapes: BufferGeometry[] = [], v = new Vector3(), one = new Matrix4(); drop.root.updateMatrixWorld(true);
   drop.root.traverse((o) => {
     if (!(o instanceof Mesh)) return; const from = (o.geometry as BufferGeometry).attributes.position!;
