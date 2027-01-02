@@ -260,3 +260,34 @@ Full tests and original screenshot comparisons have not been executed
 in this connector session. Compare matched close and medium views of
 cast concrete walls, canopy and retaining structures in CPU Cycles
 and software WebGPU before claiming photographic improvement.
+
+
+## Iteration 8 — restrained brick and mortar weathering
+
+Preserve the existing shallow mineral mortar and staggered facing-brick
+layout. Add sparse tapered frost-like chips on selected brick edges,
+using the existing warped brick coordinates and seeded per-brick choices.
+Additional recess is at most 0.65 mm; sub-texel damage fades in the
+fixture rather than widening into visibly broken bricks. Localized
+dampness starts at selected mortar joints and follows the existing
+downward UV convention; a wrapped softened margin represents restrained
+drying/mineral residue. Roughness changes gently around the damp core,
+dry edge and chipped material. No new geometry, black mortar, blanket
+whitewash or physical freeze-thaw simulation.
+
+Only shared brick baseColor, normal and ORM change. Keep the nonpainted
+map contract, surface index, four-map layout, CPU-first generation,
+material tint and geometry. Both existing renderers consume these maps;
+no shader or additional runtime sampling change. This shared recipe can
+alter reference-condition brick microdetail, including the headquarters;
+its actual authored reconstruction, geometry and finishes are unchanged.
+These masks are baked surface detail, not dynamically controlled by
+asset age or evidence of actual damage.
+
+Tests cover sparsity, edge and brick-face confinement, deterministic
+sampling, fixture fade, source-gated periodic moisture and mineral
+masks, shallow dielectric mortar, and repeatable map generation. Existing
+brick tests remain in place. Full test execution and original screenshot
+comparisons were not available in this connector session. Compare
+matched close-ups of dark brick, mortar and exterior lintels with
+licensed photographs before asserting a photographic improvement.
