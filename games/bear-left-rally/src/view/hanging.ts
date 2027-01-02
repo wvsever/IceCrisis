@@ -8,7 +8,7 @@ export const HANG = { side: 7.25, rise: 0.107, end: 11, low: 2.6, every: 10, slo
 type Outline = (s: number) => readonly (readonly [side: number, up: number])[];
 
 export function hangs(stage: Stage, a: number, b: number, along: (outline: Outline, every: number) => BufferGeometry, root: Group, dark: number) {
-  const { road, level, bed, over } = stage, ta = a + HANG.end, tb = b - HANG.end, high = HANG.low + (tb - ta) * HANG.rise, middle = (a + b) / 2, M = HUNG.middle;
+  const { road, level, bed, over } = stage, span = stage.tunnel?.cavern.span ?? HANG, ta = a + span.end, tb = b - span.end, high = HANG.low + (tb - ta) * HANG.rise, middle = (a + b) / 2, M = HUNG.middle;
   const steel = new MeshStandardMaterial({ color: 0xc9cccb, roughness: 0.55, metalness: 0.1 }), under = new MeshStandardMaterial({ color: 0x3f5563, roughness: 0.6, metalness: 0.1 }), salmon = new MeshStandardMaterial({ color: 0xc8794f, roughness: 0.6 }), concrete = new MeshStandardMaterial({ color: 0xb9b8b2, roughness: 0.85 }), rope = new MeshStandardMaterial({ color: 0xdfe3e4, roughness: 0.5, metalness: 0.3 }), red = new MeshStandardMaterial({ color: 0x300000, emissive: 0xff1408, emissiveIntensity: 5 });
   const show = (g: BufferGeometry, m: Material) => { const o = new Mesh(g, m); o.castShadow = o.receiveShadow = true; root.add(o); return o; }, at = (s: number, side: number, y: number) => { const p = road.pointAt(s, side); return new Vector3(p.x, y, p.z); };
   // The closed box of steel under the road, 18 m wide and 3.2 m deep, with sharp noses on both sides against the wind: blue-grey below, and red lead on the slope at each edge.
@@ -19,7 +19,7 @@ export function hangs(stage: Stage, a: number, b: number, along: (outline: Outli
   const ropes: Matrix4[] = [], line = (points: Vector3[]) => show(new TubeGeometry(new CatmullRomCurve3(points), points.length * 2, 0.3, 8), rope);
   for (const way of [-1, 1]) {
     line(Array.from({ length: 61 }, (_, n) => { const s = ta + ((tb - ta) * n) / 60; return at(s, M + way * HANG.side, cable(s)); }));
-    for (let s = Math.ceil((ta + 6) / HANG.every) * HANG.every; s < tb - 5; s += HANG.every) { const foot = level(s) - 0.7, tall = cable(s) - foot, p = at(s, M + way * HANG.side, foot); ropes.push(new Matrix4().compose(p, new Quaternion(), new Vector3(1, tall, 1))); }
+    for (let s = Math.ceil((ta + 6) / span.every) * span.every; s < tb - 5; s += span.every) { const foot = level(s) - 0.7, tall = cable(s) - foot, p = at(s, M + way * HANG.side, foot); ropes.push(new Matrix4().compose(p, new Quaternion(), new Vector3(1, tall, 1))); }
     // Behind a tower the cable carries nothing and runs straight down into the mountain, over the road.
     for (const [s, back] of [[ta, -1], [tb, 1]] as const) {
       const top = at(s, M + way * HANG.side, level(s) + high), q = road.pointAt(s), where = (u: number) => new Vector3(top.x + q.tx * back * u, top.y - HANG.slope * u, top.z + q.tz * back * u); let u = 10; while (u < 220) { const p = where(u); if (p.y < over(p.x, p.z) + 0.6) break; u++; }

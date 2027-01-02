@@ -164,7 +164,7 @@ export class Pipeline {
   }
   /** Marks everything solid, which is what hollows and soft edges are worked out from. */
   private mark() {
-    this.scene.traverse((o) => { if (!(o instanceof Mesh) || inDepth(o) || jointOf(o)) return; const m = o.material as Material; if (!Array.isArray(m) && plainSolid(m) && m.side !== BackSide) o.layers.enable(SOLID); else o.layers.disable(SOLID); });
+    this.scene.traverse((o) => { if (!(o instanceof Mesh) || inDepth(o) || jointOf(o) || o.userData.shade) return; const m = o.material as Material; if (!Array.isArray(m) && plainSolid(m) && m.side !== BackSide) o.layers.enable(SOLID); else o.layers.disable(SOLID); });
   }
   render(seconds: number, time: number) {
     // Everything got its place for the shadows, and nothing moves between the parts of one picture.

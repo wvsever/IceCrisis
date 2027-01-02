@@ -22,6 +22,7 @@ import { recovery } from '../../../arctic-engine/gpu/recovery.ts';
 import { describe, openGraphics, type Graphics, type Requested } from '../../../arctic-engine/gpu/renderer.ts';
 import { HEART_COLORS } from './view/things';
 import { lightOfLevel } from './view/nature';
+import { harbourLand } from './view/harbour-land';
 import { fjord, IS_FJORD, PAINTED, type Fjord } from './view/nature-fjord';
 import { World } from './view/world';
 
@@ -95,7 +96,7 @@ function build(far: Fjord | null, save?: Save, level = save?.level ?? 1) {
 let asked = 0;
 /** Builds a level and shows it when the graphics card has everything for it. Until then nothing is drawn, and the button says how far it is. True if nothing came in between. */
 async function open(save?: Save, level?: number): Promise<boolean> {
-  const mine = ++asked, far = await fjord(renderer, lightOfLevel(level ?? save?.level ?? 1)); if (mine !== asked) return false;
+  const mine = ++asked, which = level ?? save?.level ?? 1, far = (which === 3 && await harbourLand(renderer, lightOfLevel(3))) || await fjord(renderer, lightOfLevel(which)); if (mine !== asked) { far?.near?.dispose(); return false; }
   build(far, save, level); return prepared();
 }
 async function prepared(): Promise<boolean> {
@@ -229,6 +230,7 @@ function finale(dt: number) {
   const before = ending, passed = (t: number) => before < t && ending >= t;
   ending += dt;
   if (game.level.id === 2) { ashore(passed); return; }
+  if (game.level.id === 3) { across(passed); return; }
   const a = game.level.altar!, cam = follow.camera;
   if (ending < 6) {
     const s = 0.4 + ending * 0.22; cam.position.set(a[0] + Math.sin(s) * 6.5, 5.5 + ending * 0.35, a[2] - Math.cos(s) * 6.5); cam.lookAt(a[0], a[1] + 1.4, a[2]);
@@ -251,7 +253,16 @@ function ashore(passed: (t: number) => boolean) {
   const t = ending - 1.5; world.night = 0.82 * (1 - Math.min(1, t / 11));
   cam.position.set(-7.4 + Math.min(t, 24) * 0.12, 1.3 + Math.min(t, 24) * 0.02, -24.5); cam.lookAt(1.2 + Math.min(t, 24) * 0.05, 4.2, -4);
   fade.style.opacity = String(Math.max(0, 1 - t / 1.6));
-  if (passed(17)) over('Her cub is free and the ship lies still', 'Play from the beginning');
+  if (passed(17)) over('Her cub is free and the ship lies still', 'Next level');
+}
+/** The end of level 3: the two of them on the far side of the bridge, and the harbour behind them. */
+function across(passed: (t: number) => boolean) {
+  const cam = follow.camera; fade.className = 'white';
+  if (ending < 1.5) { follow.update(game, shown, 0.016, clock); fade.style.opacity = String(ending / 1.5); return; }
+  if (passed(1.5)) { game.pos.splice(0, 3, 56.5, 3.77, -94); game.yaw = 0.25; game.zone = 'The Far Shore'; world.placeCub([55.2, 3.76, -95], 0.1); tell('Behind them the harbour wakes, and finds an empty cage.', 5); tell('Ahead lies only snow, and the two of them.', 6); }
+  const t = Math.min(ending - 1.5, 24); cam.position.set(55.5 - t * 0.04, 5.5 + t * 0.07, -101); cam.lookAt(55 - t * 0.3, 5.2, -70);
+  fade.style.opacity = String(Math.max(0, 1 - (ending - 1.5) / 1.6));
+  if (passed(17)) over('The cub is free, and the harbour sleeps on', 'Play from the beginning');
 }
 function over(line: string, next: string) {
   const minutes = Math.max(1, Math.round(game.time / 60)), { level } = game;
@@ -293,14 +304,14 @@ function draw(dt: number) {
   for (const a of [0, 1, 2] as const) shown[a] = far ? game.pos[a] : last[a] + (game.pos[a] - last[a]) * k;
   if (live) {
     bear.update(game, shown, dt);
-    const metal = ['steel', 'hull', 'container', 'piston', 'belt'].includes(game.footing ?? '');
+    const metal = ['steel', 'hull', 'container', 'piston', 'belt', 'hull-part'].includes(game.footing ?? '');
     if (bear.stepped) sound.play(metal ? 'metal' : 'step');
     bear.marks(game, effects, prints, !metal, !['The Engine Room', 'The Shaft'].includes(game.zone), dt);
     if (game.under) effects.bubbles([shown[0] + Math.sin(game.yaw) * 0.9, shown[1] + 1, shown[2] + Math.cos(game.yaw) * 0.9]);
     speak(dt);
   } else bear.update(game, shown, game.time < 0.5 ? dt : 0);
   if (ending >= 0) finale(dt);
-  else if (game.time < 0.5 && !live) { const c = follow.camera, s = calm ? 0 : Math.sin(clock * 0.12) * 0.7; if (game.level.id === 1) { c.position.set(-3 + s * 0.6, 1.35, -54.2); c.lookAt(-3.9, 1.9, -61); } else { c.position.set(2.3 + s * 0.4, 1.1, -59); c.lookAt(2.2, 0.6, -40); } }
+  else if (game.time < 0.5 && !live) { const c = follow.camera, s = calm ? 0 : Math.sin(clock * 0.12) * 0.7; if (game.level.id === 1) { c.position.set(-3 + s * 0.6, 1.35, -54.2); c.lookAt(-3.9, 1.9, -61); } else if (game.level.id === 3) { c.position.set(-40.5 + s * 0.5, 2.5, -70.5); c.lookAt(-8, 3.4, -30); } else { c.position.set(2.3 + s * 0.4, 1.1, -59); c.lookAt(2.2, 0.6, -40); } }
   else follow.update(game, shown, live ? dt : 0, clock);
   // In a tight corner the camera would look out from inside her.
   bear.root.visible = ending >= 0 || follow.distance > 1.25;
@@ -309,9 +320,9 @@ function draw(dt: number) {
   const wet = game.level.water.some((w) => eye.x > w.min[0] && eye.x < w.max[0] && eye.z > w.min[2] && eye.z < w.max[2] && eye.y < w.max[1] && eye.y > w.min[1]) && ending < 0;
   if (wet) { const fog = world.scene.fog as unknown as { color: Color; density: number }; fog.color.set(0x0c4a58); fog.density = 0.085; }
   world.sink(wet);
-  if (live && game.level.wind && game.zone === 'The Deck' && game.blowing() > 0) effects.gale(eye, game.level.wind.push, game.blowing());
+  if (live && game.level.wind && ['The Deck', 'The Research Ship'].includes(game.zone) && game.blowing() > 0) effects.gale(eye, game.level.wind.push, game.blowing());
   if (live) { effects.snowfall(eye, wet ? 0 : zone?.sky ?? 1, dt); effects.update(dt); }
-  sound.place(zone?.sky ?? 1, game.powerOff ? 0 : ({ 'Pump Station Nine': 1, 'The Engine Room': 1.2, 'The Shaft': 0.7, 'The Cargo Hold': 0.5, 'The Bridge': 0.3, 'The Deck': 0.3 }[game.zone] ?? 0), wet, Math.abs(game.blowing()) * (game.zone === 'The Deck' ? 1 : 0));
+  sound.place(zone?.sky ?? 1, game.powerOff ? 0 : ({ 'Pump Station Nine': 1, 'The Engine Room': 1.2, 'The Shaft': 0.7, 'The Cargo Hold': 0.5, 'The Bridge': 0.3, 'The Deck': 0.3, 'The Supply Quay': 0.3, 'The Research Ship': 0.4 }[game.zone] ?? 0), wet, Math.abs(game.blowing()) * (['The Deck', 'The Research Ship'].includes(game.zone) ? 1 : 0));
   if (ending < 0) { fade.className = ''; fade.style.opacity = String(game.mode === 'dead' ? Math.min(1, Math.max(0, game.modeTime - 0.45) * 2) : Math.max(0, Number(fade.style.opacity || 0) - dt * 1.8)); }
   show();
   // Her hair follows once everything is in its place, and before its shadow falls.

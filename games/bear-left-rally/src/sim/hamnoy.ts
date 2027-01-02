@@ -44,6 +44,8 @@ export const depthOf = (x: number, z: number) => Math.max(0, -high(x, z));
 const plain = (() => { const { width: W, height: H, step, x: X, z: Z } = near.all, out = new Uint8Array(W * H); for (let j = 10; j < H - 10; j++) for (let i = 10; i < W - 10; i++) if (off[j * W + i]! * step > 32) out[j * W + i] = 1; for (const [x, z] of POINTS) { const i0 = Math.round((x - X) / step), j0 = Math.round((z - Z) / step); for (let j = Math.max(0, j0 - 14); j <= Math.min(H - 1, j0 + 14); j++) out.fill(0, j * W + Math.max(0, i0 - 14), j * W + Math.min(W, i0 + 15)); } return out; })();
 export const openSea = (x: number, z: number) => (plain[Math.round((z - near.all.z) / near.all.step) * near.all.width + Math.round((x - near.all.x) / near.all.step)] ? DEEP : 0);
 
+export type { House } from './found.ts';
+export { APRON, CLEAR } from './found.ts';
 /** Those few that reach too close to the road for a car at speed are moved back from it, by some metres at most. */
 export const HOUSES = housesOf(data.houses, POINTS, heightOf);
 /** Trees: x, z and height. Which kind they are nobody measured. */

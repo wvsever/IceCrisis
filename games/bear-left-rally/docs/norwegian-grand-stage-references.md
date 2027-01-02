@@ -47,9 +47,11 @@ Compared by eye on 1 January 2027 with the ten photographs on the [route page](h
 
 Since 2 January 2027 side wind in gusts from the sea pushes the car, most on the bridges. Its strength and the windsocks are invented.
 
+Since 2 January 2027 it has brown heath, grass and bushes, the real houses in red and white, the other islands and the mountains near by, compared by eye with eighteen photographs of the same route page and its stopping places (looked at only, none kept). Places and heights come from Kartverket's height models and register of buildings through [`survey_atlantic_surroundings.py`](../../../arctic-factory/sources/survey_atlantic_surroundings.py); colours and plants are invented after the photographs. Snow is left only in hollows. `AF-LANDSCAPE-007` with its white islands is no longer used by the game.
+
 Still missing:
 
-- Brown heath, grass and bushes, the red and white houses, and the mountains near by.
+- The footbridges beside Myrbærholmbrua, the walkway and the curved café on Eldhusøya, car parks, and banks that look like blasted rock up to the edge of the road.
 
 - BLR-NO-P03 [Storseisundet bridge, eastward view](https://commons.wikimedia.org/wiki/File:Storseisundet_bridge.jpg) — public domain dedication by Iwoelbern; bridge deck silhouette, crest, pillars, curvature.
 - BLR-NO-P04 [Atlantic Ocean Road, Storseisundet overview](https://commons.wikimedia.org/wiki/File:Atlantic_Ocean_Road.jpg) — photographer CHG; verify exact licence on file page.
@@ -121,7 +123,9 @@ The owner sent two pictures on 1 January 2027, called "the roundabout in the Val
 - A ring of white lamps that hangs from the roof around the pillar, and a row of lamps along the roof of each tunnel.
 - Dark asphalt with a double yellow line, white edges, cross lines before the junction and a row of white triangles where one gives way; raised kerbs, a yellow sign over the road with the directions, a blue arrow at the island.
 
-Since 2 January 2027 raised kerbs run around the island and along the walls, 12 cm high. Still missing: where the real tunnels run, how wide they are and how large the cavern is, from open data.
+Since 2 January 2027 raised kerbs run around the island and along the walls, 12 cm high. Where the real tunnels run was still missing then.
+
+**State (2 January 2027):** the real place is a stage of its own, `vallavik-rv13`, one to one; `vallavik` stays as it was. The road register of Statens vegvesen (NVDB) has the lines of the three tunnels, the road around the pillar (radius 16 m), the kerbs, three small islands, the walls of the cavern (18 to 24 m from its middle), the lane lines and the bridge; [`survey_vallavik.py`](../../../arctic-factory/sources/survey_vallavik.py) reads them, and the land from Kartverket's 1 m height model. **Open data does not have** how high the cavern is, how thick the pillar is and how the ring of lamps hangs. Those were read off one photograph on dangerousroads.org, looked at and not kept, with the measured island as the scale: roof about 10 m, pillar about 7 m thick at its foot, ring about 24 m across and 6 m up.
 
 The tunnel ends at a hanging bridge, as the real one does at the Hardanger Bridge. Pictures it was compared with on 2 January 2027, to look at only, none kept here:
 

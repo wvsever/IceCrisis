@@ -21,6 +21,10 @@ export function onMesh({ x: X, z: Z, step, width: W, height: H, at }: Grid, x: n
   const u = Math.max(0, Math.min(W - 1.001, (x - X) / step)), v = Math.max(0, Math.min(H - 1.001, (z - Z) / step)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, n = j * W + i;
   return a + b <= 1 ? at[n]! + (at[n + 1]! - at[n]!) * a + (at[n + W]! - at[n]!) * b : at[n + W + 1]! + (at[n + W]! - at[n + W + 1]!) * (1 - a) + (at[n + 1]! - at[n + W + 1]!) * (1 - b);
 }
+/** The same for land with much sea: a row holds pieces of land, each with the column where it begins, its first height and the steps to the next points. All else is sea, 0. */
+export function piecesOf({ x, z, step, unit, width, height, rows }: { readonly x: number; readonly z: number; readonly step: number; readonly unit: number; readonly width: number; readonly height: number; readonly rows: readonly (readonly (readonly number[])[])[] }): Grid {
+  const at = new Float32Array(width * height); rows.forEach((row, j) => { for (const [from, first, ...steps] of row) { let n = j * width + from!, y = first!; at[n] = y * unit; for (const v of steps) at[++n] = (y += v) * unit; if (n >= (j + 1) * width) throw new RangeError(`Row ${j} of the survey is too long`); } }); return { x, z, step, width, height, at };
+}
 /** A grid as the files of the Arctic Factory have it: the steps from one point of a row to the next, in units of so many metres. */
 export interface Steps { readonly x: number; readonly z: number; readonly step: number; readonly unit: number; readonly width: number; readonly height: number; readonly rows: readonly (readonly number[] | string)[] }
 /** A row that is written as text: one letter for each number from -43 to 43, `~` and two letters for one beyond that, `}` and a letter for so many zeros. */

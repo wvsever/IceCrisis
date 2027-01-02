@@ -1,10 +1,11 @@
 /**
  * The stages as data: where each road goes, where it rises, and where the wind has swept it bare. `stage.ts` makes the land from it.
- * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road, Trollstigen Rv63, Hamnøy, Ørnevegen, Bergsbotn, Sognefjellet and Gamle Strynefjellsvegen are the real ones, as Kartverket measured them: see `atlantic.ts`, `trollstigen.ts`, `hamnoy.ts`, `ornevegen.ts`, `bergsbotn.ts`, `sognefjellet.ts` and `strynefjellsvegen.ts`. `vallavik.ts` has the road through the mountain.
+ * The first lies on a frozen fjord and goes around the icebreaker. The others lie in Norway: they have the character of the place whose name they carry, but the roads are invented and follow no real one. Only Atlantic Road, Trollstigen Rv63, Vallavik Rv13, Hamnøy, Ørnevegen, Bergsbotn, Sognefjellet and Gamle Strynefjellsvegen are the real ones, as Kartverket measured them: see `atlantic.ts`, `trollstigen.ts`, `vallavik-rv13.ts`, `hamnoy.ts`, `ornevegen.ts`, `sognefjellet.ts` and `strynefjellsvegen.ts`. `vallavik.ts` has the invented road through the mountain.
  * A new stage is one more entry here; `tests/courses.test.ts` says whether it can be driven.
  */
 import { rolling, smooth } from '../../../../arctic-engine/core/rolling.ts';
 import type { Area } from '../../../../arctic-engine/sim/ground.ts';
+import * as atlantic from './atlantic.ts';
 import { ATTRIBUTION, BRIDGES, depthOf, heightOf, HEIGHTS, POINTS, SKERRIES } from './atlantic.ts';
 import * as bergsbotn from './bergsbotn.ts';
 import * as hamnoy from './hamnoy.ts';
@@ -14,7 +15,9 @@ import * as sognefjellet from './sognefjellet.ts';
 import * as strynefjellsvegen from './strynefjellsvegen.ts';
 import type { Grid } from './survey.ts';
 import * as trollstigen from './trollstigen.ts';
+import type { Cavern } from './cavern.ts';
 import * as vallavik from './vallavik.ts';
+import * as real from './vallavik-rv13.ts';
 import type { Wind } from './wind.ts';
 
 /** What makes a stage of the Norwegian kind: hills instead of sea ice, and what grows and stands on them. */
@@ -28,6 +31,7 @@ export interface Hills {
   /** The road goes over a frozen lake, so the ice is pushed up into heaps and there are no rocks. */ readonly lake?: boolean;
   /** Islands along the open sea, which lies to the left, at -x: no mountains there. The sea is open water, as deep as this in metres, and 0 on land. */ readonly ocean?: (x: number, z: number) => number;
   /** That water is a fjord between mountains on all sides, without swell, and not the ocean. */ readonly fjord?: boolean;
+  /** The way of the ferries on that fjord. */ readonly ferry?: readonly (readonly [x: number, z: number])[];
   /** Hardly any wind on that water, so it mirrors the sky. */ readonly still?: boolean;
   /** The real mountains around it, which the land joins at its border; then it does not come down to 0. There is a sea only with `ocean`. */ readonly around?: Grid;
   /** Mountains still farther off, more coarsely, on which those lie at their border. */ readonly beyond?: Grid;
@@ -39,10 +43,12 @@ export interface Hills {
   /** Houses, trees and racks that were measured, each at its place. */ readonly found?: { readonly houses: readonly House[]; readonly trees: readonly (readonly [x: number, z: number, high: number])[]; readonly racks: readonly (readonly [x: number, z: number, turn: number])[]; /** The deck of a viewpoint that hangs out over the slope: its middle, and the height of its floor. */ readonly deck?: readonly (readonly [x: number, z: number, y: number])[] };
   /** Streams that fall into the fjord far off, and houses of a village there, both as they were measured. Only for the eye: nobody gets there. */ readonly afar?: { readonly falls: typeof ornevegen.FALLS; readonly houses: typeof ornevegen.HOUSES };
   /** Mountains among those around that are seen in finer detail. */ readonly finer?: Grid;
+  /** The land next to the stage in finer detail than those, which the stage is a part of. */ readonly islands?: Grid;
   /** Where the snow has gone from the land, 0 to 1. */ readonly heath?: (x: number, z: number) => number;
   /** A lodge beside the road, as it was measured. */ readonly lodge?: typeof sognefjellet.LODGE;
   /** Lakes among the hills, each with its own height, and the height of the water at a place, far below everything where there is none. A car that gets into one sinks. */ readonly lakes?: { readonly all: readonly strynefjellsvegen.Lake[]; readonly square: number; at(x: number, z: number): number };
   /** The land is bare heath in early summer. So much of a place, 0 to 1, is under the last old snow. */ readonly thawed?: (x: number, z: number) => number;
+  /** That heath lies at the sea: grass, heather and smooth rock. */ readonly coast?: boolean;
   /** Stones that were measured, each at its place: x, z and half their width. */ readonly boulders?: readonly (readonly [x: number, z: number, r: number])[];
   /** Where the sun stands, from x to z, where it is not as over the other stages. */ readonly sun?: readonly [x: number, z: number];
   /** How high the mountains around it are, as a share of those around the fjord. */ readonly peaks: number;
@@ -61,7 +67,7 @@ export interface Course {
   /** Wind that pushes the car; left out where none does. */ readonly wind?: Wind;
   /** A road of bare asphalt, without snow or ice: its height in metres at places equally far apart from its start to its end, and its bridges and its tunnel, from and to on the stage. */ readonly tar?: {
     /** Who measured it. The licence wants it said wherever it is used. Then road and land are the real ones, and the road follows them exactly; left out where they are invented. */ readonly credit?: string;
-    readonly heights: readonly number[]; readonly bridges?: readonly (readonly [from: number, to: number])[]; readonly tunnel?: { readonly from: number; readonly to: number }; /** The bridges hang on cables. */ readonly hung?: boolean; /** The bridges are arches of stone, and a low wall of stone stands beside the road wherever it drops away. */ readonly stone?: boolean; /** A rail of steel stands there instead. */ readonly guard?: boolean;
+    readonly heights: readonly number[]; readonly bridges?: readonly (readonly [from: number, to: number])[]; readonly tunnel?: { readonly from: number; readonly to: number; readonly cavern: Cavern }; /** Where the two times on the way are taken, as shares of the stage, and metres from the finish to the end of the road, where they are not as elsewhere. */ readonly splits?: readonly [number, number]; readonly rest?: number; /** The road ends before the closed mouth of another tunnel. */ readonly shut?: boolean; /** The bridges hang on cables. */ readonly hung?: boolean; /** The bridges are arches of stone, and a low wall of stone stands beside the road wherever it drops away. */ readonly stone?: boolean; /** A rail of steel stands there instead. */ readonly guard?: boolean;
     /** What stands at the edge of a road with `stone`, where a register has it: from and to on the stage, the side (-1 left, 1 right), and what it is made of. Where the land drops away and the register has nothing stand guard stones. */ readonly fences?: readonly (readonly [from: number, to: number, way: number, made: 'stones' | 'concrete' | 'steel'])[];
     /** The road is a narrow one of gravel and not of asphalt, with rows of guard stones: from and to in metres along the road, and the side, -1 left or 1 right. More of them stand where the land drops away. */ readonly gravel?: { readonly guards: readonly (readonly [from: number, to: number, way: number])[] };
   };
@@ -154,18 +160,25 @@ export const COURSES = [
     hills: { height: (x, z) => shore(x, z, 120) * 20 * smooth(0.25, 0.9, smooth(235, 400, Math.abs(x) + 70 * (rolling(z * 0.007, 2, 69) - 0.5)) + smooth(620, 760, Math.abs(z))) + 15 * smooth(112, 35, Math.hypot(x - 25, z)), woods: 1, line: 99, cabins: 4, cairns: 0, lake: true, peaks: 0.35 }, heaps: 66,
   },
   {
-    id: 'atlantic-road', name: 'Atlantic Road', about: 'Norway, the real road from island to island, measured from the air: flat out on bare asphalt over four bridges, and one of them goes up into the sky. Gusts from the sea push the car.',
+    id: 'atlantic-road', name: 'Atlantic Road', about: 'Norway, the real road from island to island, measured from the air: flat out on bare asphalt over four bridges, and one of them goes up into the sky. Brown heath, red and white houses, and the mountains of Romsdal behind them. Gusts from the sea push the car.',
     points: POINTS, rises: [], swept: [],
     medals: [104, 109, 118], land: SKERRIES, ridges: 1.2, clear: 0.6, tar: { credit: ATTRIBUTION, heights: HEIGHTS, bridges: BRIDGES },
-    hills: { height: heightOf, woods: 0, line: 0, cabins: 3, cairns: 0, ocean: depthOf, peaks: 1 }, heaps: 46,
+    // An afternoon late in the winter: the sun stands in the south-west, over the mountains.
+    hills: { height: heightOf, ocean: depthOf, around: atlantic.MOUNTAINS, islands: atlantic.ISLANDS, thawed: atlantic.snowAt, coast: true, found: { houses: atlantic.HOUSES, trees: atlantic.TREES, racks: [] }, sun: [0.54, 0.84], woods: 0, line: 0, cabins: 0, cairns: 0, peaks: 1 }, heaps: 46,
     // From the sea, as its waves come.
     wind: { x: 0.99, z: 0.141, calm: 7, gust: 20 },
   },
   {
     id: 'vallavik', name: 'Vallavik', about: 'Norway, through the mountain: asphalt along the fjord, into the tunnel, around a lit pillar of rock in a blue cavern, and out onto a bridge that hangs high over the water.',
     points: vallavik.POINTS, rises: [[0.1, 24, 1.3], [0.27, 26, 1.4], [0.845, 24, 1.2], [0.95, 26, 1.4]], swept: [],
-    medals: [115, 121, 130], land: vallavik.LAND, ridges: 0, clear: 2, tar: { heights: vallavik.HEIGHTS, tunnel: vallavik.TUNNEL, bridges: [vallavik.BRIDGE], hung: true },
+    medals: [115, 121, 130], land: vallavik.LAND, ridges: 0, clear: 2, tar: { heights: vallavik.HEIGHTS, tunnel: { ...vallavik.TUNNEL, cavern: vallavik.CAVERN }, bridges: [vallavik.BRIDGE], hung: true },
     hills: { height: vallavik.heightOf, ocean: vallavik.depthOf, fjord: true, woods: 0.8, line: 62, cabins: 3, cairns: 0, peaks: 1.1 }, heaps: 36,
+  },
+  {
+    id: 'vallavik-rv13', name: 'Vallavik Rv13', about: 'Norway, the real tunnels and the real Hardanger Bridge, as the road register and the measurements from the air have them: along the fjord, 1.3 km through the mountain, around the lit pillar in the blue cavern, and out onto a bridge of 1,380 m.',
+    points: real.POINTS, rises: [], swept: [],
+    medals: [101, 104, 112], land: real.LAND, ridges: 0, clear: 2, tar: { credit: real.ATTRIBUTION, heights: real.HEIGHTS, tunnel: { ...real.TUNNEL, cavern: real.CAVERN }, bridges: [real.BRIDGE], hung: true, splits: real.SPLITS, rest: real.REST, shut: true },
+    hills: { height: real.heightOf, ocean: real.depthOf, plain: real.openFjord, fjord: true, ferry: real.FERRY, around: real.MOUNTAINS, steep: real.steepAt, sun: [-0.45, 0.89], woods: 0.8, line: 560, reach: 150, cabins: 0, cairns: 0, peaks: 1 }, heaps: 18,
   },
   {
     id: 'trollstigen-rv63', name: 'Trollstigen Rv63', about: 'Norway, the real road up the wall, measured from the air: eleven hairpins, between guard stones, and a bridge of stone in the spray of Stigfossen.',
