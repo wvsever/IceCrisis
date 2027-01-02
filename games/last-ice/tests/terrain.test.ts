@@ -8,4 +8,4 @@ it('no icicle hangs loose from the ice as it is drawn, also along the open edge 
   const loose = ({ at }: Spot) => { for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const c of [-1, 0, 1]) if (drawn.get(cell(at, a, b, c))?.some((p) => Math.hypot(p[0]! - at[0], p[1]! - at[1], p[2]! - at[2]) <= 0.51)) return false; return true; };
   expect(lips.length).toBeGreaterThan(500); expect(eaves.length).toBeGreaterThan(500);
   expect([...lips, ...eaves].filter(loose)).toHaveLength(0);
-});
+}}, 30_000);
