@@ -102,20 +102,33 @@ export class Steady {
       const even = soft.div(softly).toVar(), now = select(all.greaterThan(0.1), clamp(sum.div(max(all, 0.1)), low, high), even).toVar() as unknown as Vec3; mean.divAssign(9);
       const there = world.mul(vec4(place(which as unknown as Vec2, max(close, 1e-5) as unknown as Float), 1)).toVar(), old = this.before.mul(there).toVar();
       const still = old.toVar(), moved = float(0).toVar(), parted = float(0).toVar(); for (const m of this.movers) { const p = abs(m.into.mul(there).xyz).toVar(), then = m.before.mul(there).toVar(); parted.assign(max(parted, length(then.xy.div(max(then.w, 1e-4)).sub(still.xy.div(max(still.w, 1e-4))).mul(this.whole).mul(0.5)))); If(max(p.x, max(p.y, p.z)).lessThan(1), () => { old.assign(then); moved.assign(1); }); }
-      const ndc = old.xy.div(max(old.w, 1e-4)), from = uv.sub(which.div(this.part)).add(vec2(ndc.x.mul(0.5).add(0.5), ndc.y.mul(-0.5).add(0.5))).toVar() as unknown as Vec2, step = length(from.sub(uv).mul(this.whole)).toVar() as unknown as Float;
+      /** Where on the screen something that is at `clip` now was in the last picture. */ const since = (clip: Vec4) => uv.sub(which.div(this.part)).add(clip.xy.div(max(clip.w, 1e-4)).mul(vec2(0.5, -0.5)).add(0.5)) as unknown as Vec2;
+      const from = since(old as unknown as Vec4).toVar() as unknown as Vec2, own = floor(clamp(log2(max(close, 1e-5)).add(11).mul(5.5), 0, 63)).toVar(), kept = this.history.load(ivec2(from.mul(this.whole))).a.toVar(), stays = float(0).toVar();
+      // Something nearer was here. Through the gaps of a fence that is so in every other picture, and then this place still belongs to the fence, which moves otherwise than the
+      // ground behind it. It does if, going by the distance of the nearer thing, this place was on that thing too. Beside a tree that passes it was not: the tree has gone.
+      const level = kept.div(32).floor().toVar(); If(moved.lessThan(0.5).and(kept.greaterThanEqual(0)), () => {
+        const then = this.before.mul(world.mul(vec4(place(which as unknown as Vec2, exp2(level.add(0.5).div(5.5).sub(11)) as unknown as Float), 1))).toVar(), there = since(then as unknown as Vec4).toVar() as unknown as Vec2, apart = length(there.sub(from).mul(this.whole)).toVar();
+        // What lies a little behind the fence and moves as it does is as good as the same.
+        stays.assign(select(level.equal(own).or(apart.lessThan(1.5)), 1, 0));
+        If(level.greaterThan(own).and(apart.lessThan(3)), () => {
+          const its = this.history.load(ivec2(there.mul(this.whole))).a.toVar(), same = its.div(32).floor().toVar();
+          // Only while the brightness still changes here, so that a bear that has walked away is forgotten. And not where the two move far apart: that is close by, where bars
+          // are wide enough, and the distance is not kept exactly enough to find the place.
+          If(its.greaterThanEqual(0).and(abs(same.sub(level)).lessThan(1.5)).and(abs(its.sub(same.mul(32)).div(31).sub(mean.x)).greaterThan(0.04)), () => { from.assign(there); old.assign(then); kept.assign(its); own.assign(same); stays.assign(1); });
+        });
+      });
+      const step = length(from.sub(uv).mul(this.whole)).toVar() as unknown as Float;
       const known = this.kept.greaterThan(0.5).and(old.w.greaterThan(0)).and(from.x.greaterThan(0)).and(from.y.greaterThan(0)).and(from.x.lessThan(1)).and(from.y.lessThan(1)), out = vec3(even).toVar(), before = float(mean.x).toVar();
       If(known, () => {
         // Brightness and colour apart: in front of a fence of black and white bars anything is bright enough, but nothing is red.
         const was = tones(this.sharp(from)).toVar(), wide = sqrt(max(square.div(9).sub(mean.mul(mean)), 0)).mul(mix(1.25, 1, smoothstep(0, 12, step))).toVar();
         // Colours that are nowhere around here now belong to something that has gone. Pulled to the middle, and not cut off for each colour, so no hue appears.
         // Bars about as wide as a point of the scene are all bar in one picture and all gap in the next. Around here looks even then, and holding the past to that
-        // shows broad bands. So the past may also be as bright as around here was in the last few pictures. That is soon forgotten, and does not count where what stood here
-        // has gone elsewhere since, by its distance: beside a tree that passes, the past is of the tree.
-        const kept = this.history.load(ivec2(from.mul(this.whole))).a.toVar(), level = kept.div(32).floor().toVar(), then = this.before.mul(world.mul(vec4(place(which as unknown as Vec2, exp2(level.add(0.5).div(5.5).sub(11)) as unknown as Float), 1))).toVar();
-        const apart = length(then.xy.div(max(then.w, 1e-4)).sub(old.xy.div(max(old.w, 1e-4))).mul(this.whole).mul(0.5)), stays = kept.greaterThanEqual(0).and(moved.lessThan(0.5)).and(apart.lessThan(1.5));
-        const lately = select(stays, kept.sub(level.mul(32)).div(31), mean.x).toVar(), other = lately.sub(mean.x).toVar();
-        before.assign(mix(lately, mean.x, quick.mul(4).clamp(0, 1).oneMinus().mul(0.5)));
-        const middle = mean.add(vec3(other.mul(0.5), 0, 0)).toVar(); wide.addAssign(vec3(abs(other).mul(0.5), abs(other).mul(vec2(0.12))));
+        // shows broad bands. So the past may also be as bright as around here was in the last few pictures, and as far beyond that again, since a mean of a few lies between bar and gap. That is soon forgotten, and does not count where what stood
+        // here has gone elsewhere since.
+        const lately = select(stays.greaterThan(0.5), kept.sub(kept.div(32).floor().mul(32)).div(31), mean.x).toVar(), other = lately.sub(mean.x).toVar();
+        before.assign(mix(lately, mean.x, quick.mul(4).clamp(0, 1).oneMinus().mul(0.35)));
+        const middle = mean.add(vec3(other, 0, 0)).toVar(); wide.addAssign(vec3(abs(other), abs(other).mul(vec2(0.25))));
         const gap = was.sub(middle).toVar();
         const much = abs(gap).div(max(wide, 1 / 512)).toVar(), far = max(much.x, max(much.y, much.z)).toVar(), fit = colours(middle.add(gap.div(max(far, 1))) as unknown as Vec3);
         // Where a moving thing was and is no longer, all that is kept is of that thing (not while it stands still: its edge only trembles with the looks). The same where the kept picture is of something quite different, as in a turning wheel.
@@ -126,7 +139,7 @@ export class Steady {
         out.assign(mix(fit, mix(now, even, smoothstep(0.02, 0.2, passing)), share));
       });
       // Below nothing: part of a moving thing. Otherwise how far away this place is (64 steps, 5.5 for twice as far) and how bright it was around here in the last few pictures (32 steps): together whole numbers that a half float holds exactly.
-      return vec4(out, select(moved.greaterThan(0.5), -1, floor(clamp(log2(max(close, 1e-5)).add(11).mul(5.5), 0, 63)).mul(32).add(round(clamp(before, 0, 1).mul(31)))));
+      return vec4(out, select(moved.greaterThan(0.5), -1, own.mul(32).add(round(clamp(before, 0, 1).mul(31)))));
     });
   }
   /** The kept picture between its points, without getting softer each time (Catmull-Rom in five looks). */
