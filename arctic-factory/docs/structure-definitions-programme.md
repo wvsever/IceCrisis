@@ -11,7 +11,9 @@ The orchestrator determines workstreams, dependencies, agent count, sequencing a
 | All families of `items.json` as generators (`family-NAME`) | Works; `items.json` still makes its items |
 | Research stations: the modules of AF-STATION-001 (migrated without a changed pixel at the two review views), and modules, raised halls, linked stations and an outpost in AF-STATION-002 | Made from YAML alone |
 | Offices, AF-OFFICE-001 | Three designs, two named variations and ten sampled offices |
-| Aguilonius headquarters; Norwegian and Greenlandic houses; bridges and harbour | In progress, each in its own pull request |
+| Aguilonius headquarters | Done: an exact definition |
+| Norwegian and Greenlandic houses | In progress, in its own pull request |
+| Bridges and harbour quays | Done: the concrete quay and the low sea bridges are definitions with the same mesh, and AF-HARBOUR-001 has 19 new designs |
 | Industrial structures, ships, environmental objects | Not started, except through `family-NAME` |
 
 ## Work
