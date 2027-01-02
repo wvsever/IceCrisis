@@ -77,7 +77,7 @@ Open the run's **Artifacts** section and download `ice-race-scenery-<course>-<ba
 | Space, without steering | Use a fish for a boost |
 | E | Use a fish for a boost, also while steering |
 | R | Back to the middle, standing still; only for a boat that is stuck or goes the wrong way |
-| Gamepad | Right trigger gas, left trigger brake, left stick or cross steers, A drifts, X or right shoulder boosts, Y goes back to the middle |
+| Gamepad | Right trigger gas, left trigger brake, left stick or cross steers, and the stick also a little, A drifts, X or right shoulder boosts, Y goes back to the middle |
 | M | Sound on or off |
 
 There are two courses. The host picks one before the race, also between two races:
