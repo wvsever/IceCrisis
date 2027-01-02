@@ -1,6 +1,7 @@
 /** The real road over Sognefjellet: that it is the road that was measured, that its walls of snow stand where they are seen and hold a car, and that no snow lies on the asphalt. */
 import { describe, expect, it } from 'vitest';
 import { ASPHALT, LOOSE } from '../../../arctic-engine/sim/car.ts';
+import { autopilot } from '../src/sim/driver.ts';
 import { IDLE, newRun, RATE, step } from '../src/sim/rally.ts';
 import { MOST } from '../src/sim/snow-walls.ts';
 import { ATTRIBUTION, heathAt, heightOf, HEIGHTS, LAND, LODGE, MOUNTAINS, PEAKS, POINTS } from '../src/sim/sognefjellet.ts';
