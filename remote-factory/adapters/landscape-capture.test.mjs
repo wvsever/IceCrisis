@@ -174,3 +174,14 @@ test('fixed profiles resolve only against their own committed layout and registr
       Buffer.from(JSON.stringify(broken)) : env.read(_, path) }), /no camera/);
   }
 });
+
+test('CPU Cycles pilot permits only fixed views at an enabled commit', () => {
+  const registry = readFileSync(new URL('../contracts/operations.json', import.meta.url));
+  const scene = 'AF-LANDSCAPE-006';
+  const bytes = readFileSync(new URL('../../arctic-factory/scenes/' + scene + '.layout.json', import.meta.url));
+  const env = { ancestor: older => older === commit, read: (_, path) => path.endsWith('.layout.json') ? bytes :
+    path.endsWith('operations.json') ? registry : Buffer.from('entrypoint') };
+  const ask = { ...request, parameters: { ...request.parameters, scene, camera: 'office-front', backend: 'cycles' } };
+  assert.equal(resolveLandscape(ask, main, env).resolved.sceneCommit, commit);
+  assert.throws(() => resolveLandscape({ ...ask, parameters: { ...ask.parameters, camera: 'office-west' } }, main, env), /no CPU Cycles preview/);
+});

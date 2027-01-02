@@ -6,7 +6,7 @@ headquarters is definitions/structures/buildings/aguilonius-headquarters.yaml.
 from types import SimpleNamespace
 import numpy as np
 from ..components import worn
-from ..components.access import SunkenDrive, draw_sunken_drive, paving, continuous_steel_stairs
+from ..components.access import SunkenDrive, draw_sunken_drive, paving, continuous_steel_stairs, continuous_railing
 from ..components.facades import clad_wall, gable_outline, joints, masonry_wall, staggered_joints
 from ..components.fittings import fish_crates, kamado, work_table
 from ..components.openings import roller_shutter, round_window, sectional_door, window, window_band
@@ -207,9 +207,10 @@ def terrace(k, p):
     k.panel((-HALF, T, NEAR), (HALF, T, NEAR), (-HALF, T, -BACK), *p.film_finish(k, "terrace-floor", "contact"))
     for c, s in (((0, T + .06, -BACK), (2 * HALF + .16, .16, .24)), ((HALF, T + .06, (NEAR - BACK) / 2), (.24, .16, NEAR + BACK)), ((-HALF, T + .06, (NEAR - BACK) / 2), (.24, .16, NEAR + BACK))):
         k.box(c, s, *p.exposed_finish(k, "terrace-edge", "runoff"))
+    steel = worn(f["railing"], .15)
+    continuous_railing(k, [(HALF, T + .14, NEAR - .1), (HALF, T + .14, -BACK),
+                            (-HALF, T + .14, -BACK)], p.rail, 1.75, steel, 6, .02)
     if d < 2:
-        steel = worn(f["railing"], .15)
-        k.rail([(HALF, T + .14, NEAR - .1), (HALF, T + .14, -BACK), (-HALF, T + .14, -BACK)], p.rail, 1.75, *steel, 6, .02)
         X, Z = np.meshgrid(np.linspace(-HALF + .1, HALF - .1, (60, 14)[d]), np.linspace(NEAR, -BACK + .1, (22, 5)[d]))
         lie = .10 + .30 * noise(k, "ter", X / 2.6 + 50, Z / 2.1 + 50) + .05 * noise(k, "ter2", X / .5 + 50, Z / .5 + 50) + .35 * smooth(NEAR - 1.6, NEAR, Z)
         x0, z0, x1, z1 = p.swept                                     # with what came off it round the edge
