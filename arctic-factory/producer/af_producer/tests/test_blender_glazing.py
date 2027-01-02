@@ -14,7 +14,7 @@ except ImportError:
 
 if bpy is not None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-    from af_producer.blender_scene_materials import Nodes, backed_glazing, glazing_edge_coverage, glazing_condensation_coverage, lamp_group, LAMPS, srgb_to_linear
+    from af_producer.blender_scene_materials import Nodes, backed_glazing, glazing_edge_coverage, glazing_condensation_coverage, round_pane_distance, lamp_group, LAMPS, srgb_to_linear
 
 
 @unittest.skipIf(bpy is None, "requires Blender's embedded Python")
@@ -51,6 +51,9 @@ class BackedGlazing(unittest.TestCase):
             def mul(self, a, b): return a * b
 
         n = ScalarNodes()
+        self.assertAlmostEqual(round_pane_distance(n, 0, 1.4), 0.7)
+        self.assertEqual(round_pane_distance(n, 1, 1.4), 0)
+        self.assertEqual(round_pane_distance(n, 1.1, 1.4), 0)
         self.assertEqual(glazing_condensation_coverage(n, 0, 1, 1, 1, 0), 0)
         self.assertEqual(glazing_condensation_coverage(n, 1, 0, 1, 1, 0), 0)
         self.assertEqual(glazing_condensation_coverage(n, 1, 1, 1, 1, 1), 0)

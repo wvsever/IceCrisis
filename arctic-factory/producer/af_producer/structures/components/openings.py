@@ -99,7 +99,8 @@ def round_window(k, u, y, r, looks, trim=.11, deep=.22, lit=.08, bar=.09):
         square = ring(outer / np.maximum(np.abs(cs), np.abs(sn)), 0)          # takes in the four exact corners
         k.grid(np.stack([square, ring(outer, 0)]), *looks["wall"], close=True)
         k.grid(np.stack([ring(outer, 0), ring(outer, glass_z)]), *looks["wall"], close=True)
-    k.poly(ring(r, glass_z).tolist(), "glass", between(looks["dark"], looks["lit"], lit), lit)
+    # Keep the pane UV vertical so weather accumulates at the actual lower arc.
+    k.poly(ring(r, glass_z).tolist(), "glass", between(looks["dark"], looks["lit"], lit), lit, along=(1, 0, 0))
     z = glass_z + (.035 if d < 2 else .009)
     if d < 2:
         k.grid(np.stack([ring(outer, glass_z), ring(r + .065, glass_z)]), *looks["gap"], close=True)

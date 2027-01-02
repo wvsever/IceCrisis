@@ -85,3 +85,9 @@ export function condensationCoverage(amount, eligible, lower, grain, frost) {
     .mul(grain.clamp(0, 1).mul(0.4).add(0.6))
     .mul(frost.clamp(0, 1).oneMinus()).mul(0.18);
 }
+
+/** Reserved U cell offset for planar round perimeter polygons. */
+export const ROUND_PANE_CELL = 64;
+export function roundPaneDistance(normalizedRadius, shortSide) {
+  return normalizedRadius.clamp(0, 1).oneMinus().mul(shortSide.max(0)).mul(0.5);
+}

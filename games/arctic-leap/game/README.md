@@ -23,7 +23,7 @@ Open http://localhost:5173 and press Start. Stop the server with Ctrl+C.
 | `npm run test:browser` | Plays the built game in Chromium (first time: `npx playwright install chromium`). Each file in `e2e/` is one feature: `npm run test:browser -- input.spec` or `-- graphics.spec night.spec` plays only those |
 
 ## Play
-Cross ten drifting floes and catch fish in mid-air on the way. Then comes the next crossing: a new course each time, the same for everyone, in water that takes your energy a little faster. Points and the streak go along, and the browser remembers your best journey. A course from the address stands by itself. There are five kinds of floe. Add `?seed=3` to the address for another course with two of them, or `?seed=3&course=varied-v3` for one with all five; see [courses](../docs/course-generation.md).
+Cross ten drifting floes and catch fish in mid-air on the way. Then comes the next crossing: a new course each time, the same for everyone, with ice that drifts a little faster and water that takes your energy a little faster. Points and the streak go along, and the browser remembers your best journey. A course from the address stands by itself. There are five kinds of floe. Add `?seed=3` to the address for another course with two of them, or `?seed=3&course=varied-v3` for one with all five; see [courses](../docs/course-generation.md).
 
 | Input | Action |
 |---|---|

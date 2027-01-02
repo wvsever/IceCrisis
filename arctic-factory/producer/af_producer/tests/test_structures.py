@@ -14,7 +14,7 @@ from af_producer.structures.assets import DEFINED, HOUSES, ITEMS, MODULES, PLATF
 from af_producer.structures.components.facades import staggered_joints
 from af_producer.structures.components.openings import vertical_blinds
 from af_producer.structures.components.roofs import solar_modules
-from af_producer.structures.kit import Kit, Part, _ears
+from af_producer.structures.kit import Kit, Part, _ears, _panes, ROUND_PANE_CELL
 from af_producer.structures.spruce import spruce_tree, thin
 from af_producer.structures.parts import farthest
 from af_producer.structures.surfaces import INDEX, SURFACES
@@ -27,6 +27,27 @@ def volume(draw):
 
 
 class KitTest(unittest.TestCase):
+    def test_round_pane_uv_marker_preserves_local_coordinates(self):
+        for count in (16, 24, 48):
+            angle = np.arange(count) * (2 * np.pi / count)
+            uv = np.stack((np.cos(angle), np.sin(angle)), axis=1) * .7
+            p = np.column_stack((uv, np.zeros(count)))
+            n = np.tile((0, 0, 1), (count, 1))
+            triangles = np.array([(0, i, i + 1) for i in range(1, count - 1)])
+            packed, width, height = _panes(p, n, uv, triangles, np.arange(count))
+            cell = np.floor(packed / 16)
+            self.assertTrue(np.all(cell[:, 0] >= ROUND_PANE_CELL))
+            np.testing.assert_allclose(packed - (cell + .5) * 16, uv, atol=1e-10)
+            np.testing.assert_allclose(width, .35)
+            np.testing.assert_allclose(height, .35)
+            curved = np.column_stack((uv, np.ones(count)))
+            packed, _, _ = _panes(p, curved, uv, triangles, np.arange(count))
+            self.assertTrue(np.all(np.floor(packed[:, 0] / 16) < ROUND_PANE_CELL))
+        uv = np.array([[-.7, -.7], [.7, -.7], [.7, .7], [-.7, .7]])
+        p = np.column_stack((uv, np.zeros(4)))
+        packed, _, _ = _panes(p, np.tile((0, 0, 1), (4, 1)), uv, np.array([[0, 1, 2], [0, 2, 3]]), np.arange(4))
+        self.assertTrue(np.all(np.floor(packed[:, 0] / 16) < ROUND_PANE_CELL))
+
     def test_solids_are_closed_and_face_outwards(self):
         """Volume by the divergence theorem is right only for closed surfaces wound outwards."""
         n = 64; circle = n / 2 * np.sin(2 * np.pi / n)
@@ -578,6 +599,11 @@ class OfficeTest(unittest.TestCase):
                 self.assertTrue(np.allclose(np.hypot(glass[:, 0] - u, glass[:, 1] - y), r))
                 self.assertAlmostEqual(float(np.ptp(glass[:, 0])), 2 * r, places=5)
                 self.assertAlmostEqual(float(np.ptp(glass[:, 1])), 2 * r, places=5)
+                for chunk in (c for c in k.chunks if c[4][0] == INDEX["glass"]):
+                    xyz, normals, uv = chunk[:3]
+                    packed, _, _ = _panes(xyz, normals, uv, chunk[6], np.arange(len(xyz)))
+                    self.assertTrue(np.all(np.floor(packed[:, 0] / 16) >= ROUND_PANE_CELL))
+                    self.assertLess(float(np.corrcoef(xyz[:, 1], uv[:, 1])[0, 1]), -.99)
                 if detail < 2:
                     brick = np.concatenate([c[0] for c in k.chunks if c[4][0] == INDEX["brick"]])
                     self.assertAlmostEqual(float(brick[:, 2].min()), -hq.components["round-1"].recess, places=5)
@@ -898,6 +924,66 @@ class ChosenTest(unittest.TestCase):
         for wrong in ("AF-HOUSE-001/castle", "AF-SHIP-001/trawler"):
             with self.assertRaisesRegex(ValueError, "there is no part"):
                 chosen((HOUSES, PROPS), [wrong])
+
+
+class ShipCorrosionRunoffTest(unittest.TestCase):
+    def test_runoff_profiles_are_deterministic_bounded_and_fade(self):
+        from af_producer.structures.ships_details import corrosion_runoff, runoff_colours
+        k = Kit(3, 0, "runoff")
+        paint, rust = np.array((.65, .60, .55)), np.array((.34, .17, .09))
+        for length, width, strength in ((.1, .07, .3), (2.4, .45, .9), (4.2, 1.3, 1)):
+            with self.subTest(length=length, width=width):
+                args = (k, "test", length, width, strength)
+                down, offsets, wash, core = corrosion_runoff(*args)
+                for a, b in zip((down, offsets, wash, core), corrosion_runoff(*args)):
+                    np.testing.assert_array_equal(a, b)
+                self.assertEqual(offsets.shape, (9, 7))
+                self.assertAlmostEqual(down[-1], length)
+                self.assertTrue(np.all(np.diff(down) > 0))
+                self.assertTrue(np.all(np.diff(offsets, axis=1) > 0))
+                self.assertLessEqual(np.abs(offsets).max(), width / 2)
+                for value in (wash, core):
+                    self.assertTrue(np.all((value >= 0) & (value <= 1)))
+                    np.testing.assert_array_equal(value[:, [0, -1]], 0)
+                    np.testing.assert_array_equal(value[-1], 0)
+                    self.assertTrue(np.all(np.diff(value[:, 3]) <= 0))
+                colour, amount = runoff_colours(paint, rust, wash, core)
+                np.testing.assert_allclose(colour[-1], np.broadcast_to(paint, (7, 3)))
+                np.testing.assert_allclose(colour[:, 0], np.broadcast_to(paint, (9, 3)))
+                self.assertLess(colour[0, 3].mean(), colour[0, 1].mean())
+                self.assertTrue(np.all((amount >= 0) & (amount <= 1)))
+        with self.assertRaises(ValueError):
+            corrosion_runoff(k, "bad", 0, .1, .5)
+
+    def test_shell_runoff_terminates_above_water_and_wall_retains_lods(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from af_producer.structures import ships_details as s
+        h = SimpleNamespace(runs=1., rusty=(.34, .17, .09), lift=.01,
+                            s_of=lambda z, y: z, shade=lambda k, z, y: np.ones_like(z))
+        def plate(h, side, z, y, lift):
+            z, y = np.broadcast_arrays(z, y)
+            return np.stack((np.full_like(z, side), y, z), -1), np.broadcast_to((side, 0, 0), z.shape + (3,))
+        calls = []
+        def capture(k, p, n, uv, surface, tint, wear):
+            calls.append((p, tint, wear))
+        paint = (.65, .60, .55)
+        with patch.object(s, "on_plate", side_effect=plate), patch.object(s, "sheet", side_effect=capture):
+            s.streak(Kit(3, 0, "runoff"), h, 1, 0, .7, 4., .2, .8, paint)
+            s.stain(Kit(3, 0, "runoff"), (0, 2, 0), 1., .2, .8, paint)
+            for detail in (1, 2):
+                k = Kit(3, detail, "runoff")
+                s.streak(k, h, 1, 0, .7, 4., .2, .8, paint)
+                s.stain(k, (0, 2, 0), 1., .2, .8, paint)
+        self.assertEqual(len(calls), 2)
+        p, tint, wear = calls[0]
+        self.assertGreater(p[..., 1].min(), .25)
+        np.testing.assert_allclose(tint[-1], np.broadcast_to(paint, (7, 3)))
+        np.testing.assert_allclose(wear[-1], .1)
+        p, tint, wear = calls[1]
+        np.testing.assert_allclose(p[..., 2], .004)
+        np.testing.assert_allclose(tint[-1], np.broadcast_to(paint, (7, 3)))
+        np.testing.assert_allclose(wear[-1], .09)
 
 
 class ShipSprayOpticsTest(unittest.TestCase):
