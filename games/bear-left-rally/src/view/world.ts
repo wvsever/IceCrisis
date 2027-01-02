@@ -40,6 +40,7 @@ import { lodge } from './lodge.ts';
 import { Sea } from './sea.ts';
 import { snowWalls } from './snow-walls.ts';
 import { village } from './village.ts';
+import { quays } from './quays.ts';
 import { TunnelView } from './tunnel.ts';
 import { Windsocks } from './windsock.ts';
 
@@ -114,7 +115,7 @@ export class World {
     if (stage.sea) { note('Letting the sea in…'); await breathe(); this.sea = new Sea(renderer, stage, !!openLand, this.lamps); scene.add(this.sea.root); }
     if (stage.wind) { this.socks = new Windsocks(stage, stage.wind); scene.add(this.socks.root); }
     if (stage.hills) { note('Planting the woods…'); await breathe(); scene.add(norway(stage, stage.wind ?? WIND, this.lamps)); const trees = stage.solid.all.filter((b) => b.kind === 'tree').map((b) => treeOf(stage.id, b, stage.ground.height(b.x, b.z))); if (trees.length) { this.woods = new Woods(trees, stage.wind ?? WIND, light.colour.map((v) => v * light.strength) as unknown as Rgb, { sun: light.sun, sky: light.high, across: NEAR, along: flat / light.sun.y, height: (x, z) => stage.ground.height(x, z) }); scene.add(this.woods.root); } }
-    if (stage.hills?.found) { note('Building the houses…'); await breathe(); scene.add(village(stage, this.lamps)); }
+    if (stage.hills?.found) { note('Building the houses…'); await breathe(); scene.add(village(stage, this.lamps), quays(stage, this.lamps)); }
     this.weather();
   }
   private weather() {
@@ -179,5 +180,5 @@ export class World {
   }
   /** How much the lamps are needed. */ get dark() { return Math.max(this.lamps, 0.4 * (this.tunnel?.car.roofed ?? 0)); }
   /** `shown` false: the snow goes on, without a picture. */
-  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.lakes?.reflect(renderer, this.scene, camera, this.sun, [this.powder.root, this.ghost.root, ...(this.low ? [this.low] : [])]); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
+  draw(camera: PerspectiveCamera, shown = true) { const { renderer } = this; this.ground.render(renderer); this.powder.render(renderer); if (!shown) return; camera.updateMatrixWorld(); this.lakes?.reflect(renderer, this.scene, camera, this.sun, [this.powder.root, this.ghost.root, ...(this.low ? [this.low] : [])]); this.sea?.reflect(renderer, this.scene, camera, this.sun, [this.powder.root, this.ghost.root]); this.opened?.look?.(camera, this.sun, FLOOR); drawScene(renderer, this.scene, camera, null, { over: [this.powder.air] }); }
 }

@@ -24,8 +24,8 @@
     "resolutionMetres": 1,
     "nodata": "none seen; the ground model gives the sea as 0"
   },
-  "bytes": 487455,
-  "sha256": "b85624ce01b0b49c81538d6fc8c8878ea7c2c2ebf67f33678b6041adafb3a3c9",
+  "bytes": 492535,
+  "sha256": "09cb33d6da2011610a5369461c9283bb475b30f30edcb300a7137c7c583b9904",
   "licence": {
     "name": "CC BY",
     "version": "4.0",
@@ -41,8 +41,8 @@
   "transformations": [
     {
       "tool": "sources/survey_hamnoy.py",
-      "version": "1",
-      "description": "The middle of the road sought as the flattest way in the surface model near points read from a picture of it, and on the two long bridges as the middle of what stands over the water; its height from the ground model on land and from the surface model on four bridges, smoothed, one station every 5 m. The ground averaged to a grid of 5 m, the peaks to one of 25 m; the sea left out. Houses: what stands more than 2 m over the ground, is nearly a rectangle and fits a gable roof; for each the smallest rectangle, the way of the ridge, and the heights of ridge and eaves. Racks: rectangles around eight fields read from the same picture. Trees: the highest places of what is rough and stands 2.6 to 12 m high, at least 4 m apart, within 45 m of the road. Turned so that the road goes towards -z; one to one."
+      "version": "2",
+      "description": "The middle of the road sought as the flattest way in the surface model near points read from a picture of it, and on the two long bridges as the middle of what stands over the water; its height from the ground model on land and from the surface model on four bridges, smoothed, one station every 5 m. The ground averaged to a grid of 5 m, the peaks to one of 25 m; the sea left out. Houses: what stands more than 2 m over the ground, is nearly a rectangle and fits a gable roof; for each the smallest rectangle, the way of the ridge, and the heights of ridge and eaves. Racks: rectangles around eight fields read from the same picture. Quays: what is level and stands 1.7 to 5 m over open water in the surface model, and the level edge of land where it ends at once; for each its height and its outline with few corners. One large fill beside the road on Sakrisøya, which the surface model has and the ground model has not yet, was added to the ground. Footbridges, jetties and the floating quay: read by eye from the same picture, their heights from the surface model. Trees: the highest places of what is rough and stands 2.6 to 12 m high, at least 4 m apart, within 45 m of the road. Turned so that the road goes towards -z; one to one."
     }
   ],
   "decision": {
@@ -55,7 +55,7 @@
   "limitations": [
     "The middle of the road is good to about a metre; its height to a few decimetres.",
     "The houses were found by a rule in the height data, not taken from the building register, whose services could not be reached. Some houses are missing, above all where trees touch them or where a building is no rectangle; a few may be something else. Eaves are estimated from the slope of the roof.",
-    "Large quays over the water are not in the ground model, so they are missing.",
+    "Quays were found by a rule in the surface model, so some are missing, above all small ones and those full of things; what they are built of was not measured. Five footbridges and jetties and one floating quay were read by eye, and there are more.",
     "The depth of the sea was not measured.",
     "What counts as a tree may now and then be a mast, a rack or a boat."
   ]

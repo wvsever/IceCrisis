@@ -45,14 +45,24 @@ function toRoad(x: number, z: number) { let far = Infinity, tx = 0, tz = 0; for 
 const plain = (() => { const { width: W, height: H, step, x: X, z: Z } = near.all, out = new Uint8Array(W * H); for (let j = 10; j < H - 10; j++) for (let i = 10; i < W - 10; i++) if (off[j * W + i]! * step > 32) out[j * W + i] = 1; for (const [x, z] of POINTS) { const i0 = Math.round((x - X) / step), j0 = Math.round((z - Z) / step); for (let j = Math.max(0, j0 - 14); j <= Math.min(H - 1, j0 + 14); j++) out.fill(0, j * W + Math.max(0, i0 - 14), j * W + Math.min(W, i0 + 15)); } return out; })();
 export const openSea = (x: number, z: number) => (plain[Math.round((z - near.all.z) / near.all.step) * near.all.width + Math.round((x - near.all.x) / near.all.step)] ? DEEP : 0);
 
+/** A quay as it was measured: its height over the sea, and its corners. What it is built of is invented. */
+export interface Quay { readonly y: number; readonly ring: readonly (readonly [x: number, z: number])[] }
+export const QUAYS: readonly Quay[] = data.quays.map(([y, ...at]) => ({ y: y!, ring: Array.from({ length: at.length / 2 }, (_, n) => [at[n * 2]!, at[n * 2 + 1]!] as const) }));
+/** Narrow bridges and jetties for people on foot: both ends and the height. */
+export const FOOTBRIDGES = data.footbridges.map(([x0, z0, x1, z1, y]) => ({ from: [x0!, z0!] as const, to: [x1!, z1!] as const, y: y! }));
+/** Quays that float, with boats on both sides: both ends. */
+export const FLOATS = data.floats.map(([x0, z0, x1, z1]) => ({ from: [x0!, z0!] as const, to: [x1!, z1!] as const }));
+/** Height of the quay at a place, or 0 where there is none. */
+export function quayAt(x: number, z: number): number { for (const { y, ring } of QUAYS) { let on = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i]!, [c, d] = ring[j]!; if (b > z !== d > z && x < ((c - a) * (z - b)) / (d - b) + a) on = !on; } if (on) return y; } return 0; }
+
 /** A house as it was measured. */
 export interface House { readonly x: number; readonly z: number; /** From x to z, the way its ridge runs. */ readonly turn: number; /** Along the ridge and across it. */ readonly w: number; readonly d: number; /** Heights over the sea. */ readonly ridge: number; readonly eaves: number; /** It stands on posts, with a deck around it at this height; 0 on land. */ readonly deck: number; /** Metres from its middle to the road. */ readonly far: number }
 /** Metres that a deck goes out beyond the walls, and the least from a wall to the middle of the road. */
 export const APRON = 1.1, CLEAR = 6.4;
-/** Those few that reach too close to the road for a car at speed are moved back from it, by some metres at most. What stands over the water, or with a corner over it, stands on posts. */
+/** Those few that reach too close to the road for a car at speed are moved back from it, by some metres at most. What has its middle or two of its corners over the water stands on posts; where only one corner reaches over it, or a quay is there, the house stands on that ground with a wall below it. */
 export const HOUSES: readonly House[] = data.houses.map(([x, z, deg, w, d, ridge, eaves]) => {
-  const turn = (deg! * Math.PI) / 180, c = Math.cos(turn), s = Math.sin(turn), way = toRoad(x!, z!), out = Math.abs(way.tx * c + way.tz * s) * (w! / 2) + Math.abs(way.tz * c - way.tx * s) * (d! / 2), low = (x: number, z: number) => Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]].map(([a, b]) => heightOf(x + (c * a! * w! - s * b! * d!) / 2, z + (s * a! * w! + c * b! * d!) / 2)));
-  const wet = low(x!, z!) < 0.9, room = CLEAR + (wet ? APRON : 0) + out, back = Math.max(0, room - way.far), px = x! + way.tx * back, pz = z! + way.tz * back, floor = eaves! - (eaves! > 7.6 ? 5.3 : 2.9);
+  const turn = (deg! * Math.PI) / 180, c = Math.cos(turn), s = Math.sin(turn), way = toRoad(x!, z!), out = Math.abs(way.tx * c + way.tz * s) * (w! / 2) + Math.abs(way.tz * c - way.tx * s) * (d! / 2), over = (x: number, z: number) => [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0], [0, 0]].filter(([a, b]) => { const px = x + (c * a! * w! - s * b! * d!) / 2, pz = z + (s * a! * w! + c * b! * d!) / 2; return Math.max(heightOf(px, pz), quayAt(px, pz)) < 0.9; }).length;
+  const wet = over(x!, z!) > 1, room = CLEAR + (wet ? APRON : 0) + out, back = Math.max(0, room - way.far), px = x! + way.tx * back, pz = z! + way.tz * back, floor = eaves! - (eaves! > 7.6 ? 5.3 : 2.9);
   return { x: px, z: pz, turn, w: w!, d: d!, ridge: ridge!, eaves: eaves!, deck: wet ? Math.max(1.7, Math.min(4.5, floor)) : 0, far: way.far + back };
 });
 /** Trees: x, z and height. Which kind they are nobody measured. */
