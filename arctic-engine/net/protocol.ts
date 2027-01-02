@@ -12,7 +12,7 @@ export type FromClient =
   | { t: 'join'; v: number; code: string | null; name: string; token: string | null }
   /** In games with courses: this one has been loaded, and the one that the host wants. */
   | { t: 'loaded'; course: string } | { t: 'course'; course: string }
-  | { t: 'ready'; on: boolean } | { t: 'bots'; count: number } | { t: 'start' } | { t: 'lobby' } /** The host sends someone out of the room. */ | { t: 'remove'; id: number }
+  | { t: 'ready'; on: boolean } | { t: 'bots'; count: number } | { t: 'start' } | { t: 'lobby' } /** Everyone who plays is out; the host does not want to watch the rest. */ | { t: 'skip' } /** The host sends someone out of the room. */ | { t: 'remove'; id: number }
   /** Keys for ticks in a row; `seq` numbers the last one since `era` began. */
   | { t: 'keys'; era: number; seq: number; keys: number[] } | { t: 'ping'; what: Ping };
 export interface StateMessage<S> { t: 'state'; tick: number; ack: number; /** Which shapes it goes with. */ rev: number; /** What each bear did last. */ keys: number[]; /** The computer plays the bear of whoever gets this, until a key is pressed. */ minded: boolean; w: S }

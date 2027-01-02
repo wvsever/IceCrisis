@@ -30,6 +30,15 @@ class Mesh:
         return [self.positions.min(0).tolist(), self.positions.max(0).tolist()]
 
 
+def cross(a, b):
+    """np.cross of (..., 3) arrays, to the last bit. NumPy moves axes about first, and that costs more than the sum itself for a few corners."""
+    a, b = np.asarray(a), np.asarray(b)
+    x, y, z = a[..., 0], a[..., 1], a[..., 2]; u, v, w = b[..., 0], b[..., 1], b[..., 2]
+    first = y * w - z * v; out = np.empty(np.shape(first) + (3,), first.dtype)
+    out[..., 0], out[..., 1], out[..., 2] = first, z * u - x * w, x * v - y * u
+    return out
+
+
 def unit(v):
     v = np.asarray(v, np.float64)
     n = np.linalg.norm(v, axis=-1, keepdims=True)

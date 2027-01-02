@@ -35,8 +35,8 @@ try {
   // What the canvas of the game really is, seen from outside the game.
   const real = await seen(page); manifest.backend.actual = real.backend; manifest.card = real.card;
   demand(real, { backend, gpu });
-  for (const { id, position, target, fov } of wanted) {
-    const { png, ...render } = await page.evaluate(({ position, target, fov, time }) => window.iceRaceCapture.capture(position, target, fov, time), { position, target, fov, time });
+  for (const { id, position, target, fov, collapses } of wanted) {
+    const { png, ...render } = await page.evaluate(({ position, target, fov, time, collapses }) => window.iceRaceCapture.capture(position, target, fov, time, collapses), { position, target, fov, time, collapses });
     if (render.width !== width || render.height !== height || render.backend !== backend || render.requested !== backend || !render.gpu || render.draws < 1 || render.triangles < 1) throw new Error('Invalid render receipt: ' + id + ' ' + JSON.stringify(render));
     if (!png.startsWith('data:image/png;base64,')) throw new Error('No PNG: ' + id);
     const bytes = Buffer.from(png.slice('data:image/png;base64,'.length), 'base64');
@@ -45,7 +45,7 @@ try {
     if (captures.some(c => c.sha256 === sha256)) throw new Error('Duplicate framebuffer: ' + id);
     issues.push(...(await examine(page, bytes, real.backend, { width, height, backend })).map((f) => id + ' ' + f));
     await writeFile(join(folder, file), bytes);
-    captures.push({ id, file, sha256, bytes: bytes.length, position, target, fov, ...render });
+    captures.push({ id, file, sha256, bytes: bytes.length, position, target, fov, ...(collapses ? { collapses } : {}), ...render });
     console.log(id, render.backend, render.gpu, bytes.length, sha256);
   }
   issues.push(...(await seen(page)).errors.map(e => 'WebGPU: ' + e));

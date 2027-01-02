@@ -3,6 +3,8 @@
 Grids have ``n + 1`` samples per side; dyadic refinement keeps the coarse
 samples in place.  Everything is float32 and seeded, no global RNG is used.
 """
+import functools
+
 import numpy as np
 
 F = np.float32
@@ -23,11 +25,16 @@ def smax(a, b, k):
     return -smin(-a, -b, k)
 
 
+@functools.lru_cache(256)
 def _tables(seed):
+    """Shared by every call with this seed, so nobody may write in them."""
     rng = np.random.Generator(np.random.PCG64(int(seed) & 0xFFFFFFFF))
     perm = rng.permutation(1024).astype(np.int32)
     ang = rng.random(1024) * 2 * np.pi
-    return np.concatenate([perm, perm]), np.cos(ang).astype(F), np.sin(ang).astype(F)
+    made = np.concatenate([perm, perm]), np.cos(ang).astype(F), np.sin(ang).astype(F)
+    for table in made:
+        table.flags.writeable = False
+    return made
 
 
 def perlin(x, z, seed):

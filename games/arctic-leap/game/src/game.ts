@@ -34,7 +34,7 @@ import { DT, JUMP } from './simulation/constants';
 import { catchable, type Course } from './simulation/course';
 import { createGame, previewJump, stepGame, type Bear, type GameState, type JumpPrediction } from './simulation/simulation';
 import { modelsFor } from './assets/ids';
-import { coldOf, onwards, paceOf, type Best, type Journey } from './session/journey';
+import { coldOf, FIRST, onwards, paceOf, type Best, type Journey } from './session/journey';
 import { FLOE_COUNT, generateCourse, isCourseProfile, LAUNCH_SEED, quicken } from './world/generate';
 
 export interface GameOptions { /** Startup validation is complete; the container can now become visible. */ onReady?(): void; graphicsBackend?: BackendRequest; graphicsProbe?: boolean; graphicsRecoveryProbe?: boolean; seed?: number; /** Which kind of course the seed gives. Left out, the seed decides. */ course?: string; dragOnly?: boolean; quality?: QualityName; light?: LightName; camera?: CameraProfile; diagnosticView?: DiagnosticView; diagnosticPresentation?: DiagnosticPresentation; reducedMotion?: boolean; audio?: AudioAccess; /** Left out, the course stands by itself. */ journey?: Journey; /** The player goes on. Everything of this crossing has been released. */ onNext?(next: Journey): void; /** Keeps the result and returns the best one until now, if there was one. */ onResult?(result: Best): Best | null; onDebug?(view: DebugView): void }
@@ -208,7 +208,7 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
   }
 
   function pausedPanel(message = '') {
-    hud.showPanel('Paused', message, [{ label: 'Resume', run: play }, { label: 'Restart', run: restart }, { label: 'Exit', run: exit }]);
+    hud.showPanel('Paused', message, [{ label: 'Resume', run: play }, again('Restart'), { label: 'Exit', run: exit }]);
   }
 
   async function recoverNative(lost: WebGPUGraphics, generation: number) {
@@ -317,6 +317,11 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
     input.activate();
   }
 
+  /** Once more. Later in a journey that means from its first crossing: one that could be tried for ever would put nothing at stake. */
+  function again(label: string) {
+    return journey && journey.crossing > 1 && options.onNext ? { label: 'New journey', run: () => { stop(); options.onNext!(FIRST); } } : { label, run: restart };
+  }
+
   function restart() {
     if (isStopped() || scene.graphics.lifecyclePhase !== 'ready' || gpuFailure) return;
     state = createGame(course, beginning);
@@ -341,8 +346,8 @@ export async function startGame(container: HTMLElement, host: HostAdapter, optio
       if (best && best.points > 0) lines.push(points > best.points ? `Your best journey until now. It was ${best.points} points` : `Your best journey: ${best.points} points`);
     }
     const next = arrived && journey && options.onNext ? [{ label: 'Next crossing', run: () => { const to = onwards(journey, score); stop(); options.onNext!(to); } }] : [];
-    hud.showPanel(arrived ? 'You crossed the ice' : 'Out of energy', lines.join('\n'),
-      [...next, { label: 'Play again', run: restart }, { label: 'Exit', run: exit }]);
+    hud.showPanel(arrived ? 'You crossed the ice' : journey && journey.crossing > 1 ? 'Out of energy. Your journey ends here' : 'Out of energy', lines.join('\n'),
+      [...next, again('Play again'), { label: 'Exit', run: exit }]);
   }
 
   function stop() {

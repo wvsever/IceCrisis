@@ -92,8 +92,11 @@ export function viewsOf(course) {
     ['13-village-clear', .088, 3, 4.2, .125, shore(.125,-1,8), 3, 65],
     ['14-walrus-detail', .888, -8, 2.8, .888, shore(.888,-1,4), 1.5, 43],
     ['15-shipwreck-detail', .79, -4, 4.1, .79, shore(.79,-1,11), 4.8, 52],
+    ['16-glacier-along', .283, 3, 3.5, .335, shore(.335,-1,2), 7, 64],
+    // After both parts of the glacier have come down.
+    ['17-glacier-fallen', .325, 4, 4, .325, shore(.325,-1,3), 9, 64, [30, 30]],
   ];
-  return cases.map(([id, at, offset, y, aim, aimOffset, aimY, fov]) => ({ id, position: point(at, offset, y), target: point(aim, aimOffset, aimY), fov }));
+  return cases.map(([id, at, offset, y, aim, aimOffset, aimY, fov, collapses]) => ({ id, position: point(at, offset, y), target: point(aim, aimOffset, aimY), fov, ...(collapses ? { collapses } : {}) }));
 }
 /** The views whose names begin with one of these words, or all. Stops the script when there is none. */
 export function choose(views, only) {
