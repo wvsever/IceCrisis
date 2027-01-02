@@ -30,6 +30,7 @@ from af_contracts.errors import ContractError  # noqa: E402
 ROOT = FACTORY / "definitions"                                  # not written as one path, or every cached part would depend on every file
 LONGEST_CHAIN, MOST_COMPONENTS, ATTEMPTS = 8, 2000, 50
 LAYER = ("parameters", "materials", "components", "changes")
+WHOLE = ("materials", "parameters", "shape", "look")
 LOOSE = (INDEX["snow"], INDEX["ice"])                       # drifts and icicles may end elsewhere at another level of detail
 BUILT_IN = ("group", "structure")
 
@@ -65,6 +66,12 @@ def merged(old, new):
     if not (isinstance(old, dict) and isinstance(new, dict)):
         return copy.deepcopy(new)
     return {**old, **{k: merged(old[k], v) if k in old else copy.deepcopy(v) for k, v in new.items()}}
+
+
+def painted(old, new):
+    """Materials merge like other mappings, and {wear: 0.5} over the name of a finish changes that finish."""
+    named = {slot: {"finish": old[slot]} for slot, value in new.items() if isinstance(value, dict) and isinstance(old.get(slot), str)}
+    return merged({**old, **named}, new)
 
 
 def _find(components, path, where):
@@ -120,8 +127,8 @@ class Library:
                 raise DefinitionError(f"{name}: definitions end in .yaml")
             raw = load(path.read_bytes(), name)
             kind = raw.get("kind", "structure") if isinstance(raw, dict) else None
-            if kind not in ("structure", "style", "assembly", "finishes", "collection"):
-                raise DefinitionError(f"{name}: not a definition; kind is structure, style, assembly, finishes or collection")
+            if kind not in ("structure", "style", "assembly", "finishes", "palette", "collection"):
+                raise DefinitionError(f"{name}: not a definition; kind is structure, style, assembly, finishes, palette or collection")
             _check(raw, _schema()["$defs"][kind], name, _schema())
             self._add({"kind": kind, **raw}, name)
             for label, body in raw.get("variations", {}).items():       # a named variation is a definition that extends this one
@@ -175,7 +182,7 @@ class Library:
 
     def _state(self, name, style=None):
         """Parameters, materials and components after inheritance, and the files they came from."""
-        state, files = {"parameters": {}, "materials": {}, "components": []}, set()
+        state, files = {"parameters": {}, "materials": {}, "shape": {}, "look": {}, "components": []}, set()
         chain = self.chain(name)
         for raw in chain:
             where = f"{self.file[raw['id']]}: {raw['id']}"
@@ -189,8 +196,9 @@ class Library:
             for layer, here in layers:
                 if "components" in layer and "changes" in layer:
                     raise DefinitionError(f"{here}: components replaces the inherited ones and changes edits them; give one of the two")
-                for key in ("parameters", "materials"):
+                for key in ("parameters", "shape", "look"):
                     state[key] = merged(state[key], layer.get(key, {}))
+                state["materials"] = painted(state["materials"], layer.get("materials", {}))
                 if "components" in layer:
                     state["components"] = copy.deepcopy(layer["components"])
                 state["components"] = changed(state["components"], layer.get("changes", {}), here)
@@ -257,19 +265,21 @@ class Library:
                 raise DefinitionError(f"{where}: a finish needs a surface, or the name of another finish")
             base = base or d.Finish(value["surface"])
             tint = value.get("tint", base.tint)
-            return d.Finish(value.get("surface", base.surface), tuple(float(x) for x in (PALETTE[tint] if isinstance(tint, str) else tint)), float(value.get("wear", base.wear)))
+            tint = tuple(float(x) for x in (PALETTE[tint] if isinstance(tint, str) else tint))
+            if shift := {k: value[k] for k in d.SHIFTS if k in value}:
+                tint = tuple(round(float(x), 6) for x in d.shifted(tint, **shift))
+            return d.Finish(value.get("surface", base.surface), tint, float(value.get("wear", base.wear)))
         return finish
 
     def _design(self, name, title, part, state, files, inside=()):
         """Check merged data against what the generator declares, and freeze it."""
         g, where, files = self.generator(name), f"{self.file[name]}: {title[0]}", set(files)
         _check({k: v for k, v in state.items() if k != "components"}, {"type": "object", "properties": {
-            "parameters": d.object_schema(g.fields),
+            "parameters": d.object_schema(g.fields), "shape": d.object_schema(d.SHAPE), "look": d.object_schema(d.LOOK),
             "materials": {"type": "object", "additionalProperties": False, "properties": {n: d.FINISH_SCHEMA for n in g.materials}}}}, where)
         slots = {}
         for slot, default in g.materials.items():
-            value = state["materials"].get(slot)
-            default = slots[default] if isinstance(default, str) else default     # "facade": as that slot, which was declared before
+            value, default = state["materials"].get(slot), slots[default] if isinstance(default, str) else default
             slots[slot] = default if value is None else self._finisher(None, files, f"{where}: materials.{slot}")(value, default)
         finish = self._finisher(slots, files, where)
         parameters = d.read_fields(g.fields, state["parameters"], finish)
@@ -311,7 +321,12 @@ class Library:
         record = {"generator": g.name, "version": g.version, "parameters": _plain(parameters), "materials": _plain(materials),
                   "components": [_plain(c) for c in made], "options": options,
                   "structures": [{**_plain(c), "design": other.record} for c, other in inner]}
-        return d.Design(title[0], title[1], g, parameters, made, materials, part.get("asset"), part["name"], options, record, tuple(sorted(files)), tuple(inner))
+        extra = {}
+        for key, fields in (("shape", d.SHAPE), ("look", d.LOOK)):
+            value = d.read_fields(fields, state[key], None)
+            if value != d.read_fields(fields, {}, None):        # in the record only if it changes something
+                extra[key] = value; record[key] = _plain(value)
+        return d.Design(title[0], title[1], g, parameters, made, materials, part.get("asset"), part["name"], options, record, tuple(sorted(files)), tuple(inner), **extra)
 
     def resolve(self, name, inside=()):
         """The design of one structure definition by ID, or of one variant such as village-house-007."""
@@ -325,28 +340,54 @@ class Library:
         return next((raw["title"] for raw in self.chain(name)[::-1] if "title" in raw), name)
 
     # ---- variants ------------------------------------------------------------------------------------------------------
-    def _sample(self, name, where, variants, label, index, attempt, state):
-        """Set the fields of one variant in `state`."""
+    def _choices(self, spec, files, where):
+        """A field as written, or the choices of the palette it names."""
+        if "palette" not in spec:
+            return spec
+        raw = self.get(spec["palette"], "palette", where); files.add(self.file[raw["id"]])
+        return {k: raw[k] for k in ("choices", "weights") if k in raw}
+
+    def _whole(self, head, value, g, state, where):
+        """Set a whole mapping at once, such as the scheme {facade: falu-red, trim: white}."""
+        if not isinstance(value, dict):
+            raise DefinitionError(f"{where}: every choice is a mapping")
+        if head == "materials":                                 # a scheme is for many generators: each takes the slots it has
+            known = {slot for other in generators().values() for slot in other.materials}
+            if set(value) - known or not set(value) & set(g.materials):
+                raise DefinitionError(f"{where}: {', '.join(sorted(set(value) - known)) or 'none of ' + ', '.join(value)} is a material of {'any generator' if set(value) - known else g.name}")
+            state[head] = {**state[head], **{slot: finish for slot, finish in value.items() if slot in g.materials}}
+        else:
+            state[head] = merged(state[head], value)
+
+    def _sample(self, name, where, variants, label, index, attempt, state, files):
+        """Set the fields of one variant in `state`, whole mappings first, so that a field for one setting has the last word."""
         g = self.generator(name)
-        for path, spec in variants["fields"].items():
+        for path, spec in sorted(variants["fields"].items(), key=lambda x: x[0].count(".")):
             if path == "style":
                 continue
+            spec = self._choices(spec, files, f"{where}: variants.fields.{path}")
             value, number = self._draw(spec, (variants["seed"], label, path, index, attempt), f"{where}: variants.fields.{path}")
             head, _, rest = path.partition(".")
+            if path in WHOLE:
+                if number:
+                    raise DefinitionError(f"{where}: variants.fields.{path} takes choices or a palette")
+                self._whole(path, value, g, state, f"{where}: variants.fields.{path}"); continue
             if head == "materials" and rest in g.materials:
                 if number:
                     raise DefinitionError(f"{where}: variants.fields.{path}: a material takes choices; min and max are for its wear")
                 state["materials"][rest] = value; continue
             if head == "materials" and rest.rpartition(".")[0] in g.materials:
                 slot, _, last = rest.rpartition("."); old = state["materials"].get(slot, {})
-                target, keys, fields = state["materials"], [slot, last], {slot: d.Group(wear=d.Number(0, 1), tint=d.Colour(), surface=d.Choice(*INDEX))}
+                target, keys, fields = state["materials"], [slot, last], {slot: d.Group(wear=d.Number(0, 1), tint=d.Colour(), surface=d.Choice(*INDEX), **d.SHIFTS)}
                 state["materials"][slot] = {"finish": old} if isinstance(old, str) else old
             elif head == "parameters" and rest:
                 target, keys, fields = state["parameters"], rest.split("."), g.fields
+            elif head in ("shape", "look") and rest:
+                target, keys, fields = state[head], rest.split("."), {"shape": d.SHAPE, "look": d.LOOK}[head]
             elif head == "components" and rest:
                 target, keys, fields = self._component_field(state["components"], rest, g, f"{where}: variants.fields")
             else:
-                raise DefinitionError(f"{where}: variants.fields.{path}: a field is style, materials.SLOT, materials.SLOT.wear, parameters.NAME or components.ID.SETTING")
+                raise DefinitionError(f"{where}: variants.fields.{path}: a field is style, materials, materials.SLOT, materials.SLOT.wear, parameters, parameters.NAME, shape, shape.NAME, look, look.NAME or components.ID.SETTING")
             field = None
             for i, key in enumerate(keys):
                 known = fields.get(key) if isinstance(fields, dict) else fields if key.isdecimal() else None
@@ -415,12 +456,13 @@ class Library:
         ident = f"{label}-{index + 1:03d}"; title = (ident, f"{self.title(name)}, {index + 1}")
         part = {**part, "name": f"{part['name']}_{index + 1:03d}"}
         for attempt in range(ATTEMPTS):                         # values that do not go together are drawn again
-            style = variants["fields"].get("style")
+            palettes = set(); style = variants["fields"].get("style")
+            style = style and self._choices(style, palettes, where)
             if style and "choices" not in style:
                 raise DefinitionError(f"{where}: variants.fields.style takes choices")
             style = self._draw(style, (variants["seed"], label, "style", index, attempt), where)[0] if style else None
             state, files = self._state(name, style)
-            self._sample(name, where, variants, label, index, attempt, state)
+            files |= palettes; self._sample(name, where, variants, label, index, attempt, state, files)
             try:
                 return self._design(name, title, part, state, files)
             except Misfit as error:

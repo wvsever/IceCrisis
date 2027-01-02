@@ -41,7 +41,10 @@ def round_hut(k, parameters, components, materials):
     for i in range(p.windows):
         turn = 180 + gap + (360 - 2 * gap) * (i + .5) / p.windows; y = min(H * .22, 1.5 - low)
         with on(turn, y):
-            w.porthole(k, 0, 0, p.window, m.frame, k.rand(("lit", i)) < p.lit, ("pane", i), .02)
+            lift = .02 + (R * (1 - near) + .06 if p.facets else 0)          # on facets the ring stands on a collar, clear of their edges
+            if p.facets:
+                k.cylinder((0, 0, -.25), (0, 0, lift + .01), p.window * 1.16 + .02, *m.frame, (24, 12, 8)[d], caps=False)
+            w.porthole(k, 0, 0, p.window, m.frame, k.rand(("lit", i)) < p.lit, ("pane", i), lift)
     out = R * near + .05 + p.porch; floor = y0 + .12                        # the door stands upright in a frame that reaches back into the shell
     with k.at((0, floor, -out), yaw=180):
         deep = p.porch + R * (1 - np.sqrt(max(0, 1 - (2.0 / (H + low)) ** 2)) * .6); body = m.accent if p.porch else m.shell

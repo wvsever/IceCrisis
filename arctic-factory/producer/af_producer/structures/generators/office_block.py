@@ -98,7 +98,7 @@ def plan(parameters, components):
                 problems.append(f"{c.id}: it stands beyond the edge of {c.host}")
         on[c.host].append(c)
     for v in volumes.values():
-        r = v.roof; lo, hi = {"mansard": (40, 80), "gambrel": (35, 70), "barrel": (8, 80), "flat": (0, 90)}.get(r.form, (3, 50))
+        r = v.roof; lo, hi = {"mansard": (40, 80), "gambrel": (35, 70), "barrel": (8, 80), "flat": (0, 90), "mono": (3, 22)}.get(r.form, (3, 50))
         if not lo <= r.pitch <= hi:
             problems.append(f"{v.id}: a {r.form} roof has a pitch between {lo} and {hi} degrees, not {r.pitch:g}")
         if v.base and any(c.type in ("door", "roller-door", "entrance") and (c.host or "").startswith(f"{v.id}.") for c in components):
@@ -159,7 +159,7 @@ def ways_in(s):
     materials=dict(facade=Finish("facade-coating", (.70, .71, .70), .15), foundation=Finish("concrete", (.58, .58, .57), .3), frame=Finish("moulded", (.13, .14, .15), .15), trim=Finish("painted-steel", (.16, .17, .18), .15),
                    door=Finish("painted-steel", (.22, .24, .26), .2), accent=Finish("facade-coating", (.56, .16, .09), .15), spandrel=Finish("moulded", (.12, .14, .16), .1), ledge=Finish("painted-steel", (.34, .35, .36), .15),
                    roof=Finish("roofing", (.42, .43, .44), .3), plant=Finish("painted-steel", (.66, .68, .69), .25), dome=Finish("moulded", (.88, .89, .89), .2), pile=Finish("painted-steel", (.30, .31, .32), .45),
-                   upper="facade", gable="facade", shutters="trim"),              # the storeys from upperFrom on, the triangles under a roof, shutters
+                   upper="facade", gable="upper", shutters="trim"),               # the storeys from upperFrom on, the triangles under a roof, shutters
     components=(component_type("wing", hosts=(*SIDES, "roof"), **VOLUME, **{"raise": Number(0, 30, 0)}, columns=Flag(True), finish=Material("facade")), *w.WALL_TYPES, *ROOF_TYPES), hosts=tuple(f"main.{s}" for s in (*SIDES, "roof")), check=check)
 def office_block(k, parameters, components, materials):
     p, s, d = parameters, plan(parameters, components), k.detail

@@ -1,0 +1,82 @@
+# A town centre in which no two offices share shape or colour: seven roofs, six claddings, schemes of the palette facade-schemes.
+schemaVersion: 1
+kind: collection
+id: new-town-offices
+title: Offices of many shapes and colours
+part: {asset: AF-OFFICE-001}
+members:
+  - definition: mansard-office
+    id: trading-office
+    variants:
+      count: 3
+      seed: 5
+      fields:
+        parameters.width: {choices: [17.6, 22.0, 25.4]}
+        parameters.storeys: {choices: [3, 4]}
+        parameters.roof.pitch: {min: 58, max: 76, step: 2}
+        parameters.roof.height: {min: 2.4, max: 3.8, step: 0.2}
+        materials.facade: {choices: [brick-red, brick-dark, facade-ochre, facade-stone, facade-moss]}
+        materials.roof.tint: {choices: [[0.20, 0.29, 0.27], [0.24, 0.17, 0.15], [0.17, 0.18, 0.20], [0.42, 0.20, 0.13]]}
+        components.chimney-a.present: {choices: [true, false]}
+  - definition: hip-office
+    id: gabled-office
+    variants:
+      count: 5
+      seed: 43
+      fields:
+        parameters.width: {min: 14.6, max: 19.0, step: 0.4}
+        parameters.roof.form: {choices: [hip, gambrel, gable, mono]}
+        parameters.roof.pitch: {min: 12, max: 48, step: 2}
+        parameters.roof.cover: {choices: [smooth, seamed]}
+        parameters.cladding: {choices: [planks, battens, smooth]}
+        parameters.panels: {choices: [0.5, 0.7]}
+        materials.facade: {palette: nordic-facades}
+        materials.upper: {choices: [house-white, cream, boards-larch, slate-grey], weights: [3, 2, 2, 1]}
+        components.lookout.rail: {choices: [bars, glass, solid]}
+        look.wear: {min: -0.1, max: 0.2}
+  - definition: barrel-office
+    id: loft-office
+    variants:
+      count: 3
+      seed: 8
+      fields:
+        parameters.width: {min: 25.0, max: 33.0, step: 1.0}
+        parameters.roof.form: {choices: [barrel, gambrel, barrel]}
+        parameters.roof.pitch: {min: 38, max: 62, step: 2}
+        parameters.cladding: {choices: [battens, cassettes, staggered]}
+        parameters.panels: {choices: [0.6, 1.0, 1.4]}
+        materials: {palette: facade-schemes}
+        components.shade.present: {choices: [true, false]}
+  - definition: mosaic-office
+    id: panel-office
+    variants:
+      count: 2
+      seed: 17
+      fields:
+        parameters.cladding: {choices: [staggered, cassettes, panels]}
+        materials.facade: {choices: [facade-white, facade-stone, facade-graphite, facade-petrol]}
+        components.colours.share: {min: 0.15, max: 0.6, step: 0.05}
+        components.colours.seed: {min: 1, max: 99, step: 1}
+        components.tower.finish: {choices: [facade-red, facade-ochre, facade-petrol, boards-larch, brick-dark]}
+  - definition: stacked-office
+    id: box-office
+    variants:
+      count: 2
+      seed: 3
+      fields:
+        components.middle.position.0: {min: -6.0, max: 2.0, step: 0.5}
+        components.middle.finish: {choices: [boards-larch, facade-white, facade-rust, facade-moss]}
+        components.top.finish: {choices: [facade-ochre, facade-graphite, facade-red]}
+        components.top.position.0: {min: -6.0, max: 2.0, step: 0.5}
+        materials.facade: {choices: [facade-graphite, brick-dark, facade-stone]}
+  - definition: mosaic-office-low
+    id: low-panel-office
+    variants:
+      count: 2
+      seed: 6
+      fields:
+        parameters.cladding: {choices: [staggered, cassettes, battens]}
+        materials.facade: {choices: [facade-petrol, facade-stone, facade-moss, facade-graphite]}
+        components.colours.finishes: {choices: [[facade-white, facade-ochre], [boards-larch], [facade-rust, facade-red, facade-ochre]]}
+        components.colours-right.share: {min: 0.1, max: 0.5, step: 0.1}
+        components.tower.finish: {choices: [facade-white, boards-larch, brick-dark]}

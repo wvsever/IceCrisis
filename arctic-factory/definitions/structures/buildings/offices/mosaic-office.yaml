@@ -20,3 +20,16 @@ changes:
     - {id: balcony-doors, type: glazing, host: main.front, storeys: [2, 3, 4, 5], span: [0.74, 0.96], margin: 0, sill: 0.1, height: 2.3, pane: 1.4, ledge: false}
     - {id: tower, type: wing, position: [-16.5, 0, 1.0], width: 6.0, depth: 7.0, storeys: 6, groundHeight: 3.8, storeyHeight: 3.2, finish: facade-red, roof: {parapet: 0.5}}
     - {id: tower-glass, type: glazing, host: tower.front, margin: 2.0, pane: 1.0, sill: 0.1, height: 2.9, lit: 0.9, blinds: 0, ledge: false}
+variations:
+  low:
+    title: Low office with a coloured mosaic front
+    parameters: {storeys: 3}
+    materials: {facade: facade-graphite, accent: facade-ochre}
+    changes:
+      remove: [balcony-4, balcony-5]
+      set:
+        front-rows: {storeys: [2, 3]}
+        colours: {storeys: [2, 3]}
+        colours-right: {storeys: [2, 3]}
+        balcony-doors: {storeys: [2, 3]}
+        tower: {storeys: 4, finish: brick-dark}
