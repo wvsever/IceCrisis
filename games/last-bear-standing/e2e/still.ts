@@ -3,6 +3,7 @@
  * For checks only: `still.mjs` opens it. ?case=NAME&backend=webgpu&lens=58&light=night&gone=0.5 (half way there)
  */
 /// <reference path="../../../tools/assets/development-content-module.d.ts" />
+import { turn } from '../../../arctic-engine/core/angles.ts';
 import { openLand } from 'virtual:development-content';
 import { PLACE } from '../src/view/place.ts';
 import { FACTORY_LAMP_EXPOSURE } from '../../../arctic-engine/land/landscape.ts';
@@ -30,12 +31,15 @@ interface Timer { begin(): object | null; end(t: object | null): Promise<{ work:
 interface Case { from: number; when(s: Survival): number; far: number; pitch: number; turn: number; wait?: number }
 const alive = (s: Survival) => s.out.findIndex((o) => !o), mode = (m: string) => (s: Survival) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === m);
 const falls = (s: Survival) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === 'swim' && b.since < 2), splash = { from: 40, when: falls, far: 5, pitch: 0.2, turn: 1.5 };
+const turns = (s: Survival) => s.bears.findIndex((b, n) => !s.out[n] && b.mode === 'ground' && Math.hypot(b.vx, b.vz) > 3.5 && Math.abs(turn(Math.atan2(b.vx, b.vz) - b.yaw)) > 0.5);
 const CASES: Record<string, Case> = {
   // A bear falls into the water: the crown, how it tears, the drops that fall back, and what is left on the water.
   splash: { ...splash, wait: 7 }, torn: { ...splash, wait: 17 }, drops: { ...splash, wait: 34 }, foam: { ...splash, wait: 90 },
   start: { from: 1, when: alive, far: 7.4, pitch: 0.32, turn: 0 },
   sunward: { from: 9, when: alive, far: 7.4, pitch: 0.16, turn: -99 },
   close: { from: 9, when: alive, far: 3.4, pitch: 0.12, turn: 2.2 },
+  // In full run, and its body already faces another way than it goes: from above and from the side.
+  turning: { from: 12, when: turns, far: 4.6, pitch: 0.75, turn: 0, wait: 4 }, 'turning-side': { from: 12, when: turns, far: 4.4, pitch: 0.14, turn: 1.3, wait: 4 },
   jump: { from: 20, when: mode('air'), far: 7.4, pitch: 0.25, turn: 0.5, wait: 16 },
   swim: { from: 40, when: mode('swim'), far: 7.4, pitch: 0.32, turn: 0.4, wait: 40 },
   crack: { from: 60, when: (s) => s.bears.findIndex((b, n) => { const f = s.out[n] ? null : floeOf(s.field, b.on); return !!f?.crack && f.due - s.tick < 90; }), far: 7.4, pitch: 0.45, turn: 0 },

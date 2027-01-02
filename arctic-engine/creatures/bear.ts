@@ -31,6 +31,8 @@ export class BearView {
     this.coat = new Coat(body, size, fur, this.root);
     body.scale.setScalar(size); this.tilt.add(body); this.root.add(this.tilt); this.mover = new Mover(body, { walkSpeed: PACE.walkSpeed * size, runSpeed: PACE.runSpeed * size, swimSpeed: PACE.swimSpeed * size }); this.gait = new Gait(body, this.mover.clips, size); this.mover.pose({ idle: 1 }, 0);
   }
+  /** A body that leans takes its paws along; this puts them back on the snow. */
+  private readonly level = (x: number, z: number) => { const { roll, yaw } = this.mover.turning, way = this.root.rotation.y + yaw; return -Math.sin(roll) * ((x - this.root.position.x) * Math.cos(way) - (z - this.root.position.z) * Math.sin(way)); };
   private at(name: string, time: number, loop: boolean) { this.mover.clips.at(name, time, loop); }
 
   /** `lift` is how much the sea raises what it stands or swims in. `climbs` is how many ticks a climb takes. */
@@ -52,8 +54,8 @@ export class BearView {
     // After a climb it goes on from where its paws are, and comes to its place on the way.
     if (w.mode !== 'climb') { this.beside.x = damp(this.beside.x, 0, 4, seconds); this.beside.z = damp(this.beside.z, 0, 4, seconds); }
     this.mover.pose(want, seconds);
-    this.sunk = damp(this.sunk, dy, 7, seconds); this.pitch = damp(this.pitch, pitch, 11, seconds); this.tilt.rotation.x = this.pitch; this.root.position.set(pose.x + this.beside.x, y + lift + this.sunk + this.ground, pose.z + this.beside.z); this.root.rotation.y = pose.yaw;
-    this.mover.settle({ mode: DOING[w.mode], charge: -1 }, speed, seconds, w.mode === 'ground' ? this.higher : null);
+    this.sunk = damp(this.sunk, dy, 7, seconds); this.pitch = damp(this.pitch, pitch, 11, seconds); const { turning } = this.mover; turning.follow(pose.yaw, speed, seconds, w.mode !== 'climb' && w.mode !== 'out'); if (w.mode !== 'ground') turning.roll = damp(turning.roll, 0, 11, seconds); this.tilt.rotation.set(this.pitch, turning.yaw, turning.roll, 'YXZ'); this.root.position.set(pose.x + this.beside.x, y + lift + this.sunk + this.ground, pose.z + this.beside.z); this.root.rotation.y = pose.yaw;
+    this.mover.settle({ mode: DOING[w.mode], charge: -1 }, speed, seconds, w.mode === 'ground' ? this.higher : null, w.mode === 'ground' && Math.abs(turning.roll) > 0.004 ? this.level : null);
     this.coat.update(w, -y / this.size + 0.1, seconds);
   }
   /** Gives back what this bear alone had. The model and the coat are shared with the others. */
