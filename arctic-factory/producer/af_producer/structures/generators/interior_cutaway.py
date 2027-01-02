@@ -32,8 +32,7 @@ def chair(k, c, materials):
     for x in (-w / 2 + .045, w / 2 - .045):
         for p in (-z / 2 + .045, z / 2 - .045):
             k.box((x, (seat - .035) / 2, p), (.032, seat - .035, .032), *c.frame)
-        if k.detail < 2:
-            k.box((x, (h + seat) / 2, z / 2 - .04), (.032, h - seat, .032), *c.frame)
+        k.box((x, (h + seat) / 2, z / 2 - .04), (.032, h - seat, .032), *c.frame)
     k.box((0, h - .13, z / 2 - .04), (w, .26, .075), *c.upholstery)
     if k.detail == 0:
         for x in (-w / 2 + .045, w / 2 - .045):
