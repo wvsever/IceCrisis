@@ -65,3 +65,11 @@ These are prospective comparison references, not claims of rendered visual defec
 ## Limitations of this increment
 
 This GitHub-connected session has no local checkout or Blender executable. The original estate baseline was inspected, but the new pump geometry and regression test have not been executed locally. Candidate screenshots and CI results must be inspected before claiming visual improvement. No production acceptance or gameplay change.
+
+## Pressure-vessel fittings (2027-01-02)
+
+PR #1434 merged after its five green workflows and independent inspection of the original estate-plant candidate (run [53314311125](https://github.com/wvsever/IceCrisis/actions/runs/53314311125), artifact 18473500245). The horizontal separators' flat dark end discs and simplistic upper nozzle caps remain a visible defect. PR #1461 also merged with four green reported workflows, but no landscape capture run was found for its head or merge revision; gas sphere photographic verification is still outstanding.
+
+This increment replaces the flat end disc with a painted neck, metallic flange, gasket seam, cover and twelve fasteners. The existing upper nozzle locations are retained, with a seam and six visible fasteners per cap. Only the horizontal separators and exchangers in the process plant opt in via `detailed: true`; default and upright geometries and LOD1/2 stay unchanged. The small fasteners may extend up to 25 mm above the old cap. These are illustrative visual details, not engineered pressure equipment.
+
+Compare the next original five-view estate capture against the previously inspected estate-plant original; distinguish other merged changes from this increment. Regression coverage checks deterministic positions, finite geometry, nominal bounds and bounded extra triangles, plus exact coarse and upright geometry. Local execution and candidate visual review remain unverified.
