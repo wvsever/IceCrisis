@@ -45,3 +45,20 @@ test('verified structure meshes and instances use host exposure and shadows only
       { meshes: 0, instances: 0, shadowCasters: 0, lampExposure: 0 });
   } finally { repeated.dispose(); geometry.dispose(); structure.dispose(); other.dispose(); }
 });
+
+test('optional condensation is validated, applied and reset without changing legacy receipts', () => {
+  for (const glazingCondensation of [-0.1, 1.1, Infinity, NaN, '0.5', null]) {
+    assert.throws(() => structureLighting({ glazingCondensation }), RangeError);
+  }
+  const material = new MeshStandardNodeMaterial();
+  material.userData.exposure = { value: 0 };
+  material.userData.condensation = { value: 0 };
+  const materials = new Map([[STRUCTURE_MATERIAL, material]]);
+  try {
+    assert.equal(applyStructureLighting(new Group(), materials, { glazingCondensation: 0.6 }).glazingCondensation, 0.6);
+    assert.equal(material.userData.condensation.value, 0.6);
+    const receipt = applyStructureLighting(new Group(), materials);
+    assert.equal(material.userData.condensation.value, 0);
+    assert.equal('glazingCondensation' in receipt, false);
+  } finally { material.dispose(); }
+});

@@ -7,7 +7,7 @@ import { packSurfaceLayers } from './surface-packing.js';
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector4 } from 'three/webgpu';
 import { Fn, If, attribute, cameraPosition, cross, exp, float, floor, fract, log2, max, min, mix, normalWorldGeometry, normalize, pow, positionWorld, property, sRGBTransferEOTF, select, sin, smoothstep, specularColorBlended, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { createNoiseTexture } from './noise.js';
-import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage } from './glazing-optics.js';
+import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage, condensationCoverage } from './glazing-optics.js';
 
 export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structure/simple';
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
@@ -92,7 +92,7 @@ class StructureMaterial extends MeshStandardNodeMaterial {
  * of maps are given their gradients.
  */
 export function createStructureMaterial({ colour, relief, grime }, { mask, noise, weights, fieldMetres, snowSurface, snowCover, finish, place = positionWorld }) {
-  const exposure = uniform(0), size = colour.image.width, measured = new Map(relief.userData.surfaces.map(s => [s.name, s]));
+  const exposure = uniform(0), condensation = uniform(0), size = colour.image.width, measured = new Map(relief.userData.surfaces.map(s => [s.name, s]));
   const rows = f => uniformArray(SURFACES.map(([name]) => new Vector4(...f(LOOK[name], measured.get(name) ?? { luminance: 1, variance: 0 }))));
   // Whatever is constant over a triangle is worked out per vertex: the surface's row of the table, and the paint in linear light.
   const id = mask.a.mul(255).round(), look = (f => varying(rows(f).element(id.toInt())));
@@ -195,10 +195,12 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       // A blind changes the interior backing, not the dielectric interfaces.
       const attenuation = mix(float(1), through, optical).toVar();
       const interior = mix(paint.mul(room), backing.mul(room), clear).mul(attenuation);
-      albedo.assign(mix(interior, vec3(0.74, 0.78, 0.82), frost)); rough.assign(mix(float(0.07), float(0.65), frost));
+      const haze = condensationCoverage(condensation, optical.mul(land), pane.y.div(cause.y.max(0.01)).add(0.5), fine.r, frost).toVar();
+      albedo.assign(mix(mix(interior, vec3(0.74, 0.78, 0.82), frost), vec3(0.62, 0.66, 0.68), haze));
+      rough.assign(mix(mix(float(0.07), float(0.65), frost), float(0.42), haze));
       glazed.assign(frost.oneMinus());
       // Lamp light behind a window, in cd/m2 before exposure.
-      glow.assign(lit.rgb.mul(wear).mul(room).mul(attenuation).mul(frost.mul(0.6).oneMinus()).mul(420).mul(exposure));
+      glow.assign(lit.rgb.mul(wear).mul(room).mul(attenuation).mul(frost.mul(0.6).oneMinus()).mul(haze.mul(0.5).oneMinus()).mul(420).mul(exposure));
     };
 
     const others = () => {
@@ -360,7 +362,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
 
   const material = finish(new StructureMaterial({ name: STRUCTURE_MATERIAL }), { color, roughness, bump: lean, ao: mask.g.mul(shelter), normal: normalize(normalWorldGeometry) });
   material.metalnessNode = metallic; material.glazed = glazed; material.emissiveNode = glow;
-  material.userData.exposure = exposure;
+  material.userData.exposure = exposure; material.userData.condensation = condensation;
   return material;
 }
 
@@ -370,7 +372,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
  * Graphics cards work in squares of four points, so a dear material costs most where triangles are hardly larger than a point.
  */
 export function createSimpleStructureMaterial({ colour, relief }, { shadowPosition = positionWorld } = {}) {
-  const mask = attribute('_afmask', 'vec4'), tint = attribute('_aftint', 'vec4'), measured = new Map(relief.userData.surfaces.map(s => [s.name, s])), exposure = uniform(0);
+  const mask = attribute('_afmask', 'vec4'), tint = attribute('_aftint', 'vec4'), measured = new Map(relief.userData.surfaces.map(s => [s.name, s])), exposure = uniform(0), condensation = uniform(0);
   const id = mask.a.mul(255).round(), rows = uniformArray(SURFACES.map(([name, textured]) => new Vector4(textured ? 1 : 0, LOOK[name].paint ? 1 : 0, LOOK[name].show ?? 0, 1 / (measured.get(name)?.luminance ?? 1)))), row = rows.element(id.toInt());
   const layer = id.sub(step(BEHIND + 0.5, id).mul(PLAIN)).min(SURFACES.length - PLAIN - 1).max(0), N = normalWorldGeometry, upright = attribute('normal', 'vec3').y.lessThan(UPRIGHT);
   const isGlass = id.equal(INDEX.glass), isSnow = id.equal(INDEX.snow), isIce = id.equal(INDEX.ice), own = sRGBTransferEOTF(tint.rgb);
@@ -386,14 +388,16 @@ export function createSimpleStructureMaterial({ colour, relief }, { shadowPositi
   const rough = select(isGlass, mix(float(0.12), float(0.07), optical), select(isIce, 0.3, select(isSnow, 0.9, roughRows.element(id.toInt()))));
   const paint = varying(vec4(select(isSnow, vec3(0.888, 0.90, 0.912), select(isIce, vec3(0.62, 0.69, 0.74), select(isGlass, glassPaint, own))), layer)).toVar(), kind = varying(vec4(row.xyz, row.w)).toVar();
   const windowOptics = varying(optical).toVar();
+  const onLand = varying(mask.b.mul(255).round().mod(2));
   // How much settled snow there is, shelter, roughness, and the light behind a window.
   const facts = varying(vec4(select(upright, 0, mask.r), mask.g, rough, select(isGlass, tint.a, 0))).toVar(), c = texture(colour, uv()).depth(paint.w.add(0.5).toInt()).toVar(), shade = c.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).mul(kind.w).toVar();
   const material = new StructureMaterial({ name: SIMPLE_STRUCTURE }), textured = mix(c.rgb.mul(paint.rgb), paint.rgb.mul(mix(float(1), shade, kind.z)), kind.y), built = mix(paint.rgb, textured, kind.x);
   const cosine = cameraPosition.sub(positionWorld).normalize().dot(N).abs();
   const attenuation = mix(float(1), glazingTransmission(cosine), windowOptics);
   const snow = smoothstep(0.42, 0.58, facts.x.add(shade.sub(1).mul(0.12).mul(kind.x))).mul(smoothstep(0.3, 0.55, N.y));
-  material.colorNode = mix(built.mul(attenuation), vec3(0.888, 0.90, 0.912), snow); material.roughnessNode = mix(facts.z, 0.9, snow);
+  const haze = condensationCoverage(condensation, windowOptics.mul(onLand), float(0.5), float(0.5), float(0));
+  material.colorNode = mix(mix(built.mul(attenuation), vec3(0.62, 0.66, 0.68), haze), vec3(0.888, 0.90, 0.912), snow); material.roughnessNode = mix(mix(facts.z, 0.42, haze), 0.9, snow);
   material.glazed = windowOptics.mul(snow.oneMinus()); material.metalnessNode = varying(id.equal(INDEX['brushed-stainless']).toFloat()).mul(snow.oneMinus()); material.aoNode = facts.y; material.receivedShadowPositionNode = shadowPosition;
-  material.emissiveNode = vec3(1, 0.62, 0.30).mul(facts.w).mul(attenuation).mul(420).mul(exposure); material.userData.exposure = exposure;
+  material.emissiveNode = vec3(1, 0.62, 0.30).mul(facts.w).mul(attenuation).mul(haze.mul(0.5).oneMinus()).mul(420).mul(exposure); material.userData.exposure = exposure; material.userData.condensation = condensation;
   return material;
 }

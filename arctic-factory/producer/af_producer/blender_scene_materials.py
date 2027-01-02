@@ -112,7 +112,10 @@ def rgba(values):
 
 
 class Library:
-    def __init__(self, package, clay=False):
+    def __init__(self, package, clay=False, glazing_condensation=0.0):
+        if not math.isfinite(glazing_condensation) or not 0 <= glazing_condensation <= 1:
+            raise ValueError('glazing_condensation must be in [0, 1]')
+        self.glazing_condensation = glazing_condensation
         self.package, self.clay, self.made, self.images = package, clay, {}, {}
         self.specs, self.surfaces, self.snow_map = {}, {}, None
         for asset_id, path in package.roles("material-table"):
@@ -327,7 +330,7 @@ class Library:
         settled = n.split(mask)[0]
         normal = n.new("ShaderNodeNewGeometry", output="Normal")
         if name == "glass":
-            return backed_glazing(n, mask, colour, paint, wear), None
+            return backed_glazing(n, mask, colour, paint, wear, self.glazing_condensation), None
         if name == "snow":
             white, rough, height = self.snow_look(n)
             return principled(n, white, rough, bumped(n, n.mul(height, 0.5)), subsurface=(0.25, (0.03, 0.045, 0.06))), None
@@ -420,7 +423,15 @@ def glazing_edge_coverage(n, distance, short_side, corner, grain, needles, cold)
     return n.mul(n.mul(n.mul(fade, fade), n.add(0.5, n.mul(unit(needles), 0.5))), n.mul(exposure, 0.45))
 
 
-def glazing_frost(n, mask, width, wear, optical):
+def glazing_condensation_coverage(n, amount, eligible, lower, grain, frost):
+    """Match the runtime's bounded optional moisture-film control."""
+    def unit(value):
+        return n.math("MAXIMUM", 0.0, n.math("MINIMUM", 1.0, value))
+    return n.mul(n.mul(n.mul(unit(amount), unit(eligible)), n.add(0.35, n.mul(unit(lower), 0.65))),
+                 n.mul(n.mul(n.add(0.6, n.mul(unit(grain), 0.4)), n.math("SUBTRACT", 1.0, unit(frost))), 0.18))
+
+
+def glazing_weather(n, mask, width, wear, optical, condensation):
     """Decode pane-local coordinates from the imported contract UV and AFMASK."""
     # The importer flips V: recover glTF coordinates before decoding 16 m cells.
     uv = n.new("ShaderNodeUVMap", uv_map="UVMap")
@@ -442,10 +453,13 @@ def glazing_frost(n, mask, width, wear, optical):
     needles = n.math("SUBTRACT", 1.0, n.math("ABSOLUTE", n.add(n.mul(n.noise(0.34, 3, offset=1.37), 2), -1)))
     coverage = glazing_edge_coverage(n, n.math("MINIMUM", edge_x, edge_y),
                                      n.math("MINIMUM", width, height), corner, grain, needles, cold)
-    return n.mul(coverage, optical)
+    frost = n.mul(coverage, optical)
+    lower = n.add(n.math("DIVIDE", y, n.math("MAXIMUM", height, 0.01)), 0.5)
+    haze = glazing_condensation_coverage(n, condensation, n.mul(optical, land), lower, grain, frost)
+    return frost, haze
 
 
-def backed_glazing(n, mask, encoded, paint, wear):
+def backed_glazing(n, mask, encoded, paint, wear, condensation=0.0):
     """Reflective dielectric over the contract's encoded backing, retaining lamps and blinds.
 
     Most generated windows have no modeled room behind their face. True BSDF
@@ -481,12 +495,13 @@ def backed_glazing(n, mask, encoded, paint, wear):
 
     glow = n.tree.nodes.new("ShaderNodeGroup")
     glow.node_tree = bpy.data.node_groups[LAMPS]
-    frost = glazing_frost(n, mask, width, wear, optical)
-    strength = n.mul(n.mul(n.mul(wear, glow.outputs[0]), attenuation), n.add(1.0, n.mul(frost, -0.6)))
+    frost, haze = glazing_weather(n, mask, width, wear, optical, condensation)
+    strength = n.mul(n.mul(n.mul(n.mul(wear, glow.outputs[0]), attenuation), n.add(1.0, n.mul(frost, -0.6))), n.add(1.0, n.mul(haze, -0.5)))
     light_colour = n.mix(signal, rgba((1, 0.62, 0.30)), paint)
     colour = n.mix(optical, n.grey(0.12, paint), n.grey(attenuation, backing))
     colour = n.mix(frost, colour, rgba((0.74, 0.78, 0.82)))
-    roughness = n.blend(frost, n.blend(optical, 0.03, 0.07), 0.65)
+    colour = n.mix(haze, colour, rgba((0.62, 0.66, 0.68)))
+    roughness = n.blend(haze, n.blend(frost, n.blend(optical, 0.03, 0.07), 0.65), 0.42)
     return principled(n, colour, roughness, None,
                       emission=(light_colour, strength), ior=n.blend(optical, 1.9, GLASS_IOR))
 
