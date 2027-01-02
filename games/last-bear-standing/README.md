@@ -24,7 +24,7 @@ Open http://localhost:8091, enter a name and open a room. Send the link to other
 | `npm run test:browser` | Backends, two players, loss of the graphics device, results; needs a build |
 
 ## How it plays
-W A S D moves, Space jumps and climbs out of the water, Shift walks, mouse or arrows look around, C looks ahead, M turns the sound off. Escape opens a menu while the game goes on. Ice that is going to break shows dark cracks first. Swimming takes strength and so does every jump; standing gives it back, but less and less as the match goes on. Fish give strength. After five minutes it is over. Once every player is out, the host can go straight to the results with Enter (Y on a gamepad); the computer bears then play the rest at once.
+W A S D moves, Space jumps and climbs out of the water, Shift walks, mouse or arrows look around, C looks ahead, M turns the sound off. Escape opens a menu while the game goes on. Ice that is going to break shows dark cracks first. Swimming takes strength and so does every jump; standing gives it back, but less and less, and after two minutes the cold takes strength on the ice too. Fish give strength, so late in a match they decide who lasts. After five minutes it is over. Once every player is out, the host can go straight to the results with Enter (Y on a gamepad); the computer bears then play the rest at once.
 
 ## Where things are
 Rules in `src/sim`, words and drawing of this game in `src/main.ts`, the rest in [`arctic-engine/client`](../../arctic-engine/client/README.md).

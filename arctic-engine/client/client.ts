@@ -77,7 +77,7 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
   // The picture.
   /** Pictures that may be on their way to the screen at once, how many are, and the time since the last one was begun. */
   const AHEAD = 3; let waiting = 0, undrawn = 0;
-  let last = performance.now(), due = 0, wet: boolean[] = [], shownFor: object | null = null;
+  let last = performance.now(), due = 0, wet: boolean[] = [], flying: boolean[] = [], pulls: number[] = [], shownFor: object | null = null;
   const pace = new Pace(), ratio = () => Math.max(0.6, Math.min(devicePixelRatio, 1.5) * 0.8 ** pace.level), quality = () => 0.75 ** pace.level;
   function resize() { hud.resize(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); if (graphics) { graphics.renderer.setPixelRatio(ratio()); graphics.renderer.setSize(innerWidth, innerHeight, false); } }
   addEventListener('resize', resize); resize();
@@ -102,9 +102,13 @@ export function run<W extends World, T, S, R>(game: Game<W, T, S, R>) {
       const id = `${n}:${a.size}:${n === mine}`; let v = views.get(id); if (!v) { for (const [k, o] of views) if (k.startsWith(`${n}:`)) { stage!.scene.remove(o.root); o.dispose(); views.delete(k); } v = new BearView((a.cub && models!.cub) || models!.bear, a.size, n === mine || (!live && n === 0)); views.set(id, v); stage!.scene.add(v.root); }
       v.root.visible = !a.hidden; if (a.hidden) return; const w = a.walker, p = poseOf(n), near = clamp(1.2 - Math.hypot(p.x - camera.position.x, p.z - camera.position.z) / 34, 0, 1);
       v.update(w, p, lift(w), a.climbs, seconds);
+      // The others are softer than your own bear, and on their side.
+      const heard = (name: 'step' | 'land' | 'stroke') => (n === mine ? sound.play(name, near) : sound.play(name, near ** 2 * 0.6, side(p.x, p.z)));
       stage!.tracks.follow(v, w, a.size, stage!.ice, field, tick, seconds);
-      if (v.stepped && w.mode === 'ground') { if (n === mine) sound.play('step', near); if (Math.hypot(w.vx, w.vz) > 4 && near > 0.3) stage!.bursts.add(p.x, TOP + 0.03, p.z, 0.22, true); }
+      if (v.stepped && w.mode === 'ground') { heard('step'); if (Math.hypot(w.vx, w.vz) > 4 && near > 0.3) stage!.bursts.add(p.x, TOP + 0.03, p.z, 0.22, true); }
       const inWater = w.mode === 'swim' || w.mode === 'out'; if (inWater && wet[n] === false) { stage!.splash(p.x, 0, p.z, 0.95 * a.size); sound.play('splash', near, side(p.x, p.z)); } wet[n] = inWater;
+      if (flying[n] && w.mode === 'ground') { heard('land'); stage!.bursts.add(p.x, TOP + 0.03, p.z, 0.3, true); } flying[n] = w.mode === 'air';
+      if (w.mode === 'swim' && now > (pulls[n] ?? 0)) { pulls[n] = now + 0.75; if (Math.hypot(w.vx, w.vz) > 0.5) heard('stroke'); }
     });
     for (const [k, v] of views) if (Number(k.split(':')[0]) >= all.length) { stage.scene.remove(v.root); v.dispose(); views.delete(k); }
 

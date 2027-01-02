@@ -35,7 +35,17 @@ test('pickup capture is restricted to eight fixed camera views', () => {
   assert.equal(part.pictures, 8);
   assert.deepEqual(part.names, ['truck.png', 'side.png', 'rear.png', 'rear-above.png', 'pickup-front.png', 'pickup-overhead.png', 'pickup-front-detail.png', 'pickup-wheel-detail.png']);
   assert.ok(part.run.includes('--backend=webgpu'));
-  assert.ok(part.run.includes('--only=truck,side,rear,rear-above,pickup-front,pickup-overhead,pickup-front-detail,pickup-wheel-detail'));
+  assert.ok(part.run.includes('--only=VIEWS'));
+  assert.deepEqual(part.views.map((v) => v + '.png'), part.names);
   const script = read('games/charge-rage/e2e/check.mjs');
   for (const name of part.names) assert.ok(script.includes(`  ${name.replace('.png', '')}: () =>`) || script.includes(`  '${name.replace('.png', '')}': () =>`));
+});
+
+test('a part is divided into no more shares than it has views, and its script is told which', () => {
+  const { parts } = JSON.parse(readFileSync(new URL('../../docs/programme/baselines/views.json', import.meta.url), 'utf8'));
+  for (const [name, part] of Object.entries(parts)) {
+    const told = JSON.stringify([part.env, part.run]).includes('VIEWS');
+    assert.equal(told, Array.isArray(part.views), name);
+    if (part.shares !== undefined) assert.ok(Number.isInteger(part.shares) && part.shares > 1 && part.shares <= part.views.length, name);
+  }
 });

@@ -38,9 +38,9 @@ export class BearCoat {
   }
 
   /** Light that comes up from the snow, and how much of it reaches the bear. */
-  lit(strength: number, ground: Color) { this.ground.copy(ground); weather.snow.copy(ground).multiplyScalar(strength * SHARE); }
+  lit(strength: number, ground: Color) { this.ground.copy(ground); (weather.snow ??= new Color()).copy(ground).multiplyScalar(strength * SHARE); }
   /** For checks: the strength is worked out from what the coat really has. */
-  lightingInput() { return { strength: weather.snow.r / (this.ground.r * SHARE), ground: this.ground.toArray() }; }
+  lightingInput() { return { strength: (weather.snow?.r ?? 0) / (this.ground.r * SHARE), ground: this.ground.toArray() }; }
 
   /** Water and snow in the hair, as `CoatHistory` has followed them with the rules. */
   weather({ wet, line, snow, coatSnow }: Weathering) {

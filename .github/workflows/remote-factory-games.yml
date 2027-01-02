@@ -1,5 +1,5 @@
 name: Remote Factory games capture
-# One part of the fixed views of the five games (docs/programme/baselines/views.json), asked for through
+# One part of the fixed views of the seven games (docs/programme/baselines/views.json), asked for through
 # the Remote Factory. Review pictures for development; no acceptance, and nothing about speed.
 run-name: ${{ inputs.ref_correlation != '' && format('REF {0}', inputs.ref_correlation) || 'Remote Factory games capture' }}
 on:
@@ -12,7 +12,7 @@ on:
       part:
         description: Part of views.json
         type: choice
-        options: [arctic-leap, arctic-leap-light, ice-race-pack-ice, ice-race-harbour, ice-race-slalom, ice-race-passage, ice-race-fjell, last-bear-standing, arctic-rescue, last-ice-1, last-ice-2, charge-rage-pickup]
+        options: [arctic-leap, arctic-leap-light, ice-race-pack-ice, ice-race-harbour, ice-race-slalom, ice-race-passage, ice-race-fjell, last-bear-standing, arctic-rescue, last-ice-1, last-ice-2, charge-rage-pickup, bear-left-rally]
       ref_correlation:
         description: Filled in by the gateway (request ID and a random number); a label, no permission
         type: string
@@ -34,22 +34,51 @@ defaults:
   run:
     shell: bash
 jobs:
+  plan:
+    name: Divide the views over runners
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.divide.outputs.jobs }}
+      shared: ${{ steps.divide.outputs.shared }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          sparse-checkout: docs/programme/baselines
+      - id: divide
+        run: |
+          set -euo pipefail
+          # A commit from before `shares` draws its part on one runner. A pull request tries one view of a game, and a part in shares.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then PART=charge-rage-pickup; fi
+          [[ "$PART" =~ ^[a-z0-9-]+$ ]]
+          jobs="$(jq -ec --arg part "$PART" --arg event "$GITHUB_EVENT_NAME" '
+            (.parts[$part].shares // 1) as $n |
+            (if $n > 1 then [range(1; $n + 1) | {part: $part, share: "\(.)/\($n)", at: .}] else [{part: $part, share: "", at: 0}] end) +
+            (if $event == "pull_request" then [{part: "last-bear-standing", share: "", at: 0}] else [] end)' docs/programme/baselines/views.json)"
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
+          echo "shared=$(jq -r 'any(.share != "")' <<< "$jobs")" >> "$GITHUB_OUTPUT"
   capture:
     name: Build the game and draw its views
+    needs: plan
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      # A pull request leaves more runners to the other checks.
+      max-parallel: ${{ github.event_name == 'pull_request' && 4 || 8 }}
       matrix:
-        part: ${{ github.event_name == 'pull_request' && fromJSON('["last-bear-standing","charge-rage-pickup"]') || fromJSON('["dispatch"]') }}
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     env:
-      PART: ${{ inputs.part || matrix.part }}
+      PART: ${{ matrix.part }}
+      SHARE: ${{ matrix.share }}
     steps:
       - name: Check the inputs
         id: names
         run: |
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$PART" =~ ^[a-z0-9-]+$ ]]
+          [[ "$PART" =~ ^[a-z0-9-]+$ && "$SHARE" =~ ^([0-9]+/[0-9]+)?$ ]]
           [[ -z "$CORRELATION" || "$CORRELATION" =~ ^rf-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}:[0-9a-f]{32}$ ]]
           echo "artifact=ref-games-$([[ -n "$CORRELATION" ]] && echo "${CORRELATION%%:*}" || echo "$GITHUB_RUN_ID")" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
@@ -102,7 +131,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           folder="$(jq -er '.parts[env.PART].folder' docs/programme/baselines/views.json)"
           case "$folder" in
-            games/arctic-leap/game|games/ice-race|games/last-bear-standing|games/arctic-rescue|games/last-ice|games/charge-rage) ;;
+            games/arctic-leap/game|games/ice-race|games/last-bear-standing|games/arctic-rescue|games/last-ice|games/charge-rage|games/bear-left-rally) ;;
             *) exit 1 ;;
           esac
           printf 'folder=%s\n' "$folder" >> "$GITHUB_OUTPUT"
@@ -205,34 +234,27 @@ jobs:
         run: |
           set -euo pipefail
           start=$SECONDS
-          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$PART" == last-bear-standing ]]; then
-            # A routine 3D smoke does not need the entire photographic capture
-            # font catalogue. Test the actual pinned browser on this runner
-            # instead of downloading every optional Playwright host package.
-            npx --no-install playwright install chromium
-            probe() {
-              timeout 45s xvfb-run -a -s '-screen 0 1920x1080x24' node --input-type=module -e '
-                import { launch } from "../../arctic-engine/e2e/on-foot.mjs";
-                const browser = await launch(false);
-                try {
-                  const page = await browser.newPage();
-                  await page.goto("about:blank");
-                } finally {
-                  await browser.close();
-                }
-              '
-            }
-            if probe; then
-              echo "PR browser host: existing runner dependencies sufficient for launch" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "PR browser host: installing Playwright dependencies after failed launch" >> "$GITHUB_STEP_SUMMARY"
-              npx --no-install playwright install-deps chromium
-              probe
-            fi
-          elif npx playwright install-deps chromium --dry-run; then
-            npx playwright install chromium
+          # Test the actual pinned browser on this runner instead of
+          # downloading every optional Playwright host package.
+          npx --no-install playwright install chromium
+          probe() {
+            timeout 45s xvfb-run -a -s '-screen 0 1920x1080x24' node --input-type=module -e '
+              import { launch } from "../../arctic-engine/e2e/on-foot.mjs";
+              const browser = await launch(false);
+              try {
+                const page = await browser.newPage();
+                await page.goto("about:blank");
+              } finally {
+                await browser.close();
+              }
+            '
+          }
+          if probe; then
+            echo "Browser host: existing runner dependencies sufficient for launch" >> "$GITHUB_STEP_SUMMARY"
           else
-            npx playwright install --with-deps chromium
+            echo "Browser host: installing Playwright dependencies after failed launch" >> "$GITHUB_STEP_SUMMARY"
+            npx --no-install playwright install-deps chromium
+            probe
           fi
           echo "Chromium cache hit: ${BROWSER_CACHE_HIT:-false}; browser setup: $((SECONDS-start)) s" >> "$GITHUB_STEP_SUMMARY"
           echo "Preparation after checkout: $(( $(date +%s) - $(cat "$RUNNER_TEMP/ref-preparation-start") )) s" >> "$GITHUB_STEP_SUMMARY"
@@ -259,7 +281,7 @@ jobs:
           jq -r '.pictures[0].phases | to_entries[] | "\(.key): \(.value)"' "$out/record.json" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Draw and check
         if: github.event_name == 'workflow_dispatch' || env.PART == 'charge-rage-pickup'
-        run: xvfb-run -a -s '-screen 0 1920x1080x24' node docs/programme/baselines/baseline.mjs take "$RUNNER_TEMP/views" "$PART"
+        run: xvfb-run -a -s '-screen 0 1920x1080x24' node docs/programme/baselines/baseline.mjs take "$RUNNER_TEMP/views" "$PART" ${SHARE:+"--share=$SHARE"}
       - name: Save bounded verified build
         continue-on-error: true
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true' && steps.prepared.outputs.save == 'true'
@@ -270,6 +292,43 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: ${{ matrix.share != '' && format('games-share-{0}-{1}', github.run_id, matrix.at) || github.event_name == 'pull_request' && format('pr-smoke-{0}-{1}', github.run_id, env.PART) || steps.names.outputs.artifact }}
+          path: |
+            ${{ runner.temp }}/views/${{ env.PART }}/*.png
+            ${{ runner.temp }}/views/${{ env.PART }}/*.json
+          if-no-files-found: error
+          retention-days: ${{ matrix.share != '' && 1 || 14 }}
+  # The Remote Factory reads one archive per request, with one list of its pictures.
+  gather:
+    name: One set of all shares
+    needs: [plan, capture]
+    if: needs.plan.outputs.shared == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PART: ${{ inputs.part || 'charge-rage-pickup' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+          sparse-checkout: |
+            docs/programme/baselines
+            arctic-engine
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: games-share-${{ github.run_id }}-*
+          path: ${{ runner.temp }}/shares
+      - id: names
+        run: |
+          set -euo pipefail
+          node docs/programme/baselines/baseline.mjs gather "$RUNNER_TEMP/views" "$PART" "$RUNNER_TEMP"/shares/*/
+          echo "artifact=ref-games-$([[ -n "$CORRELATION" ]] && echo "${CORRELATION%%:*}" || echo "$GITHUB_RUN_ID")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
           name: ${{ github.event_name == 'pull_request' && format('pr-smoke-{0}-{1}', github.run_id, env.PART) || steps.names.outputs.artifact }}
           path: |
             ${{ runner.temp }}/views/${{ env.PART }}/*.png
@@ -279,7 +338,7 @@ jobs:
   wake:
     name: Tell the Remote Factory
     # The gateway gets no event when a run that it started ends, so the run says so itself.
-    needs: capture
+    needs: [capture, gather]
     if: always() && github.event_name == 'workflow_dispatch' && startsWith(inputs.ref_correlation, 'rf-')
     runs-on: ubuntu-24.04
     timeout-minutes: 3

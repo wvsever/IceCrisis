@@ -78,3 +78,18 @@ Merged #1452 passed Arctic Factory and Large files at head `e2abedf9a0f57258b9d6
 The original road paint is visibly uniform in those captures and uses the generic moulded-plastic texture. Add a dedicated neutral dielectric `road-paint` texture with restrained directional abrasion, mineral-scale roughness and submillimetre relief. Values are artistic estimates, not measured coating specifications. Keep broad wear resolved at fixture scale and attenuate microdetail as it becomes sub-texel. No literal holes, retroreflectivity, wet-road effect or simulation of road grip. Geometry keeps the same tint, width, dash positions and depth clearance. Only the road generator switches to this recipe; parking markings remain unchanged pending matched parking evidence.
 
 Append surface index 20, retain every previous index, and introduce the `road-paint-v1` layout marker for the expanded material package. Existing historical material packages retain their exact prefixes; the CPU Cycles material builder already consumes the shared texture manifests. Add seeded CPU recipe/channel tests, update carriageway regression tests and verify runtime manifest compatibility. No physical GPU requirement or new renderer. CI and matched original road captures remain to be verified; no visual acceptance is claimed.
+
+## Increment 7 — matched road paint review and broad resurfacing tones
+
+Merged #1496 passed Large files, Arctic Factory and Remote Factory landscape capture. [Run 53333528633](https://github.com/wvsever/IceCrisis/actions/runs/53333528633), artifact 18479638387, archive SHA-256 `5a26c924c5ff1b8d88872cf427890dcd1db8ea5a42c522a21ef46aa60af399a0`. Verified exact clean commit `155c0c7b85acda2424794e3341e62687062c356e`, scene AF-LANDSCAPE-007, revision `r-74834e78316825bf6805d79e5f5c2574`. All four 1920x1080 software WebGPU PNG and receipt hashes matched captures.json:
+
+| Camera | PNG SHA-256 |
+| --- | --- |
+| road-pedestrian | `9dfb245a0d8c12d0e6f8bc8f092a5e3c06e9686debeb9c1c1c2e1841cf00b64a` |
+| road-driver | `72d612b8942e267831977d0f44988fbd4507a9f99e91025f8cb4379f032888c1` |
+| road-detail | `bc6d6c215e6e1dfe6d379e41607068fd01b43043ba6513c0dd74ff1a6131b378` |
+| road-overhead | `d000440a194d85245451649674102817b74c543f47ddfa8fcbcd69f14926bd04` |
+
+Compared the four original views against #1419's same camera and light set in a resized contact sheet, without enhancement. Marking mottling is visible in the close-up; no obvious clipping in these views. This is a qualitative assessment of the combined marking changes, not isolated attribution or proof against flicker at all distances. The dry road still reads as broadly uniform; shoulder snow remains abrupt. CPU Cycles and dedicated parking review remain outstanding.
+
+Introduce restrained, sparse resurfacing bands using a continuous survey-chainage tint field. They are procedural visual estimates, not measured repair locations. The field is independent of texture repetition and is shared between pieces, with smooth transitions, modest darkening, and a scale suitable for the existing mesh resolutions. Apply it only to surveyed carriageway asphalt vertices, leaving paint, shoulders, normals, geometry, UVs, wear and snow channels unchanged. No added patch polygons, materials, physics or collision. The nearest-section assignment and vertex interpolation approximate the common field at each LOD; fine crack repairs and lane-local patches remain future separate work. Regression tests exercise the field and the actual Kit geometry at all three LODs, including a transformed frame. New PR test and matched-capture results are not yet verified.

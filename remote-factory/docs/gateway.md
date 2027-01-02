@@ -19,11 +19,11 @@ The branch `remote-factory/responses` holds everything that must be remembered. 
 
 ## Limits
 
-In `limits` of the registry, and `budget` for each operation. The budget is what a run reserves; `measured` names the run it was derived from.
+In `limits` of the registry, and `budget` for each operation. The budget is what a run reserves; `measured` names the run it was derived from. Runners and artifacts cost nothing while the repository is public. The limits only keep enough of the 20 runners of GitHub Free for the checks of pull requests; until 2 January 2027 they were so low that 25 of the first 55 requests were refused and the others waited about 40 minutes in the middle case.
 
-- 24 requests a day are accepted. The next one is rejected with `DAILY_REQUEST_LIMIT`.
-- 240 runner minutes a day and 2 GB of artifacts that GitHub still keeps. A capture of Frost reserves 40 minutes and 80 MB; the measured one took 12 minutes and 52 MB. A landscape view reserves 20 minutes and 20 MB; the measured one took 6 minutes and 3 MB. A part of the views of the games reserves 40 minutes and 30 MB; the slowest of five measured took 18 minutes (Last Ice), the largest 9 MB.
-- One capture at a time for each game, two in total, and none while more than 100 runs wait at GitHub. A request that finds no room waits, and expires after a day.
+- 120 requests a day are accepted. The next one is rejected with `DAILY_REQUEST_LIMIT`.
+- 1200 runner minutes a day and 20 GB of artifacts that GitHub still keeps. A capture of Frost reserves 40 minutes and 80 MB; the measured one took 12 minutes and 52 MB. A landscape view reserves 20 minutes and 20 MB; the measured one took 6 minutes and 3 MB. A part of the views of the games reserves 60 minutes and 30 MB; the slowest of five measured took 18 minutes on one runner (Last Ice), the largest 9 MB. The workflow divides the slow parts over runners (`shares` in `views.json`) and makes one archive of them, so they are ready sooner for somewhat more minutes.
+- Three captures at a time of each operation, five in total, and none while more than 100 runs wait at GitHub. A request that finds no room waits, and expires after a day.
 - A run that has not finished six hours after its start was asked is cancelled.
 
 ## What can go wrong
