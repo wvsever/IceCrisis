@@ -19,9 +19,10 @@ export interface Scene<W, R> {
   /** A word at a place in the world; `keep` holds it on the screen when the place is not. */ tag(id: string, text: string, x: number, y: number, z: number, look?: 'goal' | 'alarm' | '', keep?: boolean, /** Of the player it is about. */ color?: string): void;
   big(text: string, seconds: number, less?: boolean, alarm?: boolean): void;
 }
+export interface Choice { readonly id: string; readonly name: string; readonly text: string }
 export interface Meter { name: string; value: number; low: boolean }
 export interface Game<W extends World, T, S, R> {
-  id: string; title: string; lead: string; /** Key and what it does, besides moving. */ keys: readonly (readonly [string, string])[]; least: number; most: number; model: Model<W, T, S>;
+  id: string; title: string; lead: string; /** Key and what it does, besides moving. */ keys: readonly (readonly [string, string])[]; least: number; most: number; /** What the host can choose to play: the `choices` of the server, with their words. */ choices?: readonly Choice[]; model: Model<W, T, S>;
   sun: Vector3; field(w: W): Field;
   /** Bears of players first, in their order, then others. */ actors(w: W): Actor[]; storm(w: W): number;
   /** The scene behind the menu. */ demo(): W; look: { at: Vector3; far: number; high: number };

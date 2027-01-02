@@ -1,4 +1,4 @@
-import { SPECTRAL_GRID, SPECTRAL_PATCH_METRES } from './ocean-spectrum';
+import { SPECTRAL_GRID, SPECTRAL_PATCH_METRES } from '../../../../../arctic-engine/water/ocean-spectrum.ts';
 
 // Experimental 32x32 inverse FFT. One invocation owns one complete line in
 // private storage. This bounded serial-per-line implementation is a correctness

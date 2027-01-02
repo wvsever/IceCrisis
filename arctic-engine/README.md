@@ -2,7 +2,7 @@
 
 Shared runtime modules for the 3D games of this repository: TypeScript on Three.js, native WebGPU and TSL.
 
-**Status, 1 January 2027:** All six games use Arctic Engine modules. Ice Race, Last Bear Standing and Arctic Rescue share the graphics modules and multiplayer core; [`client/`](client/README.md) runs the two games on foot. Last Ice and Arctic Leap adopt the modules that preserve their own look and behaviour, with justified game-specific implementations retained. Bear Left Rally uses shared car, ground, road and pace-note simulation, snowy terrain, sky and picture modules. See [INT-01](../docs/programme/reports/INT-01.md) for the original five games and the [rally checks](../games/bear-left-rally/README.md#checks) for the sixth. Software rendering does not establish physical-GPU speed or final photographic quality.
+**Status, 2 January 2027:** All seven games use Arctic Engine modules. Ice Race, Last Bear Standing and Arctic Rescue share the graphics modules and multiplayer core; [`client/`](client/README.md) runs the two games on foot. Last Ice and Arctic Leap adopt the modules that preserve their own look and behaviour, with justified game-specific implementations retained. Bear Left Rally uses shared car, ground, road and pace-note simulation, snowy terrain, sky and picture modules. Charge Rage uses the same car, ground, sky and picture, and the bears' coat and movement. See [INT-01](../docs/programme/reports/INT-01.md) for the original five games and the [rally checks](../games/bear-left-rally/README.md#checks) and [those of Charge Rage](../games/charge-rage/README.md) for the last two. Software rendering does not establish physical-GPU speed or final photographic quality.
 
 - [Architecture and modules](docs/architecture.md)
 - [Instructions for agents](AGENTS.md)
@@ -18,5 +18,5 @@ It is a set of modules, not a framework. A game picks the modules it needs, keep
 
 - [`e2e/`](e2e/README.md) is what the browser checks of the games share. It is not for the games themselves.
 - One folder for each module, with a short `README.md`. Tests are in `tests/<module>/`.
-- [`tests/boundaries.test.ts`](tests/boundaries.test.ts) says who may import what: the layers, rules without drawing or clocks, no legacy rendering, and no imports between games. [`tests/known.ts`](tests/known.ts) records no remaining cross-game source imports and six internal layer exceptions at the reviewed revision. Remove exceptions as they are resolved; add none.
+- [`tests/boundaries.test.ts`](tests/boundaries.test.ts) says who may import what: the layers, rules without drawing or clocks, no legacy rendering, and no imports between games. [`tests/known.ts`](tests/known.ts) holds the lists of exceptions; both are empty. Add none.
 - TypeScript that Node can strip: no `enum`, no parameter properties, and `import type` for types.

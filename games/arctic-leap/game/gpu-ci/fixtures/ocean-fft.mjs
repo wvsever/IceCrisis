@@ -1,5 +1,5 @@
 import { WebGPUGraphics } from '../../src/rendering/webgpu-graphics.ts';
-import { createOceanSpectrum, referenceOceanSample, SEA_STATES, SPECTRAL_GRID as N } from '../../src/rendering/ocean-spectrum.ts';
+import { createOceanSpectrum, referenceOceanSample, SEA_STATES, SPECTRAL_GRID as N } from '../../../../../arctic-engine/water/ocean-spectrum.ts';
 import { OCEAN_EVOLVE_WGSL, oceanInverseFftWgsl, OCEAN_SURFACE_MAP_WGSL } from '../../src/rendering/ocean-fft-shaders.ts';
 import { referenceSurfaceTexel } from '../../src/rendering/ocean-surface-map.ts';
 

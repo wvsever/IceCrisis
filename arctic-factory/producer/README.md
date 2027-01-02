@@ -129,6 +129,18 @@ blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blen
 
 Compare original paired images of the same office and maritime packages using identical cameras, lighting, quality settings and resolution. Inspect exposed stainless railings, galvanized metal, painted or coated aluminium and partially snow-covered surfaces. The graph regression checks the material separation and ORM wiring; it does not establish photographic acceptance or CPU render performance.
 
+### AFR-23: closed CPU water absorption medium
+
+The shared Cycles sea builder uses a closed, consistently outward-facing water boundary instead of one open quad. It preserves the sea-level surface and its 40 km half-extent, adding only distant sides and an artificial bottom 4 km below sea level. The existing water material, absorption coefficients, wave shading and shadow-ray approximation remain unchanged. The closure is a numerical rendering boundary, not measured bathymetry. Actual terrain and submerged asset geometry still come from the scene package. Whole-scene render receipts record these water bounds.
+
+From `producer/`, run:
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P af_producer/tests/test_blender_water_volume.py
+```
+
+Compare original paired fjord, harbour and iceberg images using identical packages, cameras, lighting, quality and resolution. Inspect submerged geometry, waterline colour, distant reflections and grazing-angle boundaries; include a submerged camera if available. The topology regression checks a closed, outward-oriented mesh and its volume, not optical accuracy. The water still approximates backscatter at its surface and does not model volumetric scattering or refractive caustics.
+
 ## Structures
 
 **AFR-17 — fictional station interior proxies (DEV):** `structures/interior_proxy.py` replaces

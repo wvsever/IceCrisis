@@ -148,7 +148,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("response", type=Path)
     parser.add_argument("--case", required=True)
-    parser.add_argument("--backend", choices=("webgpu", "webgl2"), required=True)
+    parser.add_argument("--backend", choices=("webgpu", "webgl2", "cycles"), required=True)
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--cache", type=Path, help="private disposable local PNG cache")

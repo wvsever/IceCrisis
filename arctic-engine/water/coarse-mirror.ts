@@ -9,6 +9,7 @@ import {
 } from 'three';
 import { NodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
 import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, exp, float, Fn, length, mix, positionWorld, texture, uniform, varying, vec2, vec4 } from 'three/tsl';
+import { smooth as soft } from '../core/rolling.ts';
 import { aside } from '../gpu/three-internals.ts';
 import type { Releasable } from '../contracts/memory.ts';
 import { reflectionProjection, type Reflections } from './reflections.ts';
@@ -23,7 +24,6 @@ const BRIGHTEST = 2.5;
 /** Metres of a floating thing under the water that count for its reflection. */
 const DRAUGHT = 4;
 const NOTHING = new Color(0), SNOW: Rgb = [0.8, 0.85, 0.9];
-const soft = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** What a thing looks like from far. The game says this for each of its things. */
 export interface Coarse {

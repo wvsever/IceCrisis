@@ -1,10 +1,10 @@
 # Arctic Engine: architecture and modules
 
-Status, 1 January 2027: the shared runtime is used by six games. See the [engine README](../README.md) for current adoption. The historical "Comes from" column describes migration sources at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4).
+Status, 2 January 2027: the shared runtime is used by all seven games. See the [engine README](../README.md) for current adoption. The historical "Comes from" column describes migration sources at [`72fa4e0f`](https://github.com/wvsever/IceCrisis/tree/72fa4e0f7b3b9b0f67a2b40d84239fbb7f4657f4).
 
 ## What it is
 
-All six games use `WebGPURenderer` and TSL on Three.js 0.188.0. The original migration consolidated existing code; Bear Left Rally adds shared vehicle, road and ground simulation under [decision 0008](../../docs/architecture/decisions/0008-a-rally-game.md). The [inventory](../../docs/programme/inventory.md) describes the historical starting point.
+All seven games use `WebGPURenderer` and TSL on Three.js 0.188.0. The original migration consolidated existing code; Bear Left Rally adds shared vehicle, road and ground simulation under [decision 0008](../../docs/architecture/decisions/0008-a-rally-game.md). The [inventory](../../docs/programme/inventory.md) describes the historical starting point.
 
 - **Modules, not a framework.** A game calls functions and small classes. It keeps its own frame loop, world and rules.
 - **Source, not a package.** Relative imports, no build step ([decision 0002](../../docs/architecture/decisions/0002-engine-as-source-modules.md)).
@@ -45,7 +45,7 @@ A module may use its own layer and the layers below it. Two exceptions make the 
 | `visibility/` | AE-10 | Levels of detail, culling, spatial index | `arctic-factory/runtime/src/lod.js` (as a new TypeScript version), Arctic Leap `lod.ts`, `brash-cull-index.ts` |
 | `debug/` | AE-10 | Timer for each pass, frame statistics, adaptive resolution, fixed-view capture with a check for flat pictures | Arctic Leap `gpu-timer.ts`, `webgpu-frame-timing.ts`; Ice Race `e2e/speed.mjs`, `scenery.mjs`; `games/common/view/pace.ts`, `e2e/browser.mjs` |
 | `assets/` | AE-09 | Loading a package by ID and hash, levels, sharing and releasing, streaming when a game needs it | `games/common/content.ts`, `view/assets.ts`; Arctic Leap `assets/` |
-| `client/` | GM-04 | Optional: runs a multiplayer game on foot that describes itself as one object. Four games do not use it | `games/common/view/` |
+| `client/` | GM-04 | Optional: runs a multiplayer game on foot that describes itself as one object. Only Last Bear Standing and Arctic Rescue are run by it; others take single files | `games/common/view/` |
 | `audio/`, `input/`, `camera/` | AE-09 | Sound synthesis and mixing; keys, pointer and pad; camera obstruction and smoothing | `games/common/view/sound.ts`; Arctic Leap `audio/`, `camera/obstruction.ts`; Ice Race `pad.ts` |
 
 "Comes from" records historical migration candidates, including removed `games/common/` paths. For implemented files, consumers and remaining limitations, use each current module README and the engine source.
@@ -63,7 +63,7 @@ The one real incompatibility today: Ice Race materials end with a finished colou
 - Light recipes from the Arctic Factory are in lux and cd/m². The game converts them once, when it loads them.
 
 ### Frame inputs
-Sun direction and light, wind, time and water height are values that the game owns and passes to modules. A module keeps no global of its own for them. Ice Race's `NOW` is such a global; it moved along at first and is to be replaced.
+Sun direction and light, wind, time and water height are values that the game owns and passes to modules. A module keeps no global of its own for them. `NOW` in `tsl/light-now.ts` is such a global; it came from Ice Race and is to be replaced.
 
 ### Units and axes
 Metres, seconds, radians, Y up, right-handed. Forward is −Z in landscapes. Character files face +Z; the loader turns them, so nobody else has to know.

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { compactionLayout, indirectTemplate, MAX_COMPACTION_INSTANCES } from '../src/rendering/native-compaction';
+import { compactionLayout, indirectTemplate, MAX_COMPACTION_INSTANCES } from '../../gpu/compute/native-compaction.ts';
 
 test('compaction storage is bounded and handles partial and empty groups', () => {
   expect(compactionLayout(0)).toEqual({ groups: 0, slots: 1, blocks: 1, reservedBytes: 16 });

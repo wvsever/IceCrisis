@@ -29,7 +29,9 @@ W A S D moves, Space jumps and climbs out of the water, Shift walks, holding E c
 ## Where things are
 Rules in `src/sim`, words and drawing of this game in `src/main.ts`, the rest in [`arctic-engine/client`](../../arctic-engine/client/README.md).
 
-The one mission is The Lost Cub. The cub has a model of its own, `polar-bear-young` of the 3D Factory: a large round head, short muzzle and short legs. It sits while it waits, and walks and runs in short high steps of its own. Computer bears finish in 3:20 to 5:35, less than the 8 to 12 minutes that were planned; how long people take has not been measured.
+The host chooses the mission in the lobby: **The Lost Cub**, or **Whiteout**, in which a storm blows from the start, the cub calls only every 25 seconds and the cold makes the shelters on the way home matter. Until the cub is seen, a bear that stands still and holds E for two seconds hears where it is, more exactly the nearer it is. Missions are data in `src/missions/mission.ts`. In Whiteout computer bears needed 3:28 to 4:50 in twelve runs and stopped with the cub in a shelter for 17 to 32 seconds.
+
+ The cub has a model of its own, `polar-bear-young` of the 3D Factory: a large round head, short muzzle and short legs. It sits while it waits, and walks and runs in short high steps of its own. Computer bears finish in 3:20 to 5:35, less than the 8 to 12 minutes that were planned; how long people take has not been measured.
 
 ## Documents
 - [Photographic visuals, shared plan](../../docs/programme/photographic-visuals.md)

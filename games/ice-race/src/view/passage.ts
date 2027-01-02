@@ -21,9 +21,9 @@ import type { Setting } from './setting.ts';
 import { Brash } from './brash.ts';
 import { Smoke } from './smoke.ts';
 import { Wash } from './wash.ts';
+import { smooth } from '../../../../arctic-engine/core/rolling.ts';
 
 const { bank, between, LENGTH, movingAt, nearest, pointAt } = PASSAGE;
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** 1 in a part of the lap, which may lie across the start, 0 outside it, with soft ends. */
 const within = (s: number, from: number, to: number, soft = 9) => { const half = ((to - from) * LENGTH) / 2; return 1 - smooth(half - soft, half + soft, Math.abs(between(((from + to) / 2) * LENGTH, s))); };
 const inPart = (s: number, side: number, [from, to, way]: readonly [number, number, number]) => (side === way ? within(s, from, to) : 0);
