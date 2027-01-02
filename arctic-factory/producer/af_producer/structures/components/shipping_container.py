@@ -1,11 +1,14 @@
 """ISO shipping container with folded sheet walls, corner castings and door gear: component `shipping-container`."""
-from ..design import Choice, Flag, Material, Text, component
-from ..harbour import BLACK, GALV, _corrugated, _letters, _lod, _recess
+import numpy as np
+from ..design import Choice, Colour, Finish, Flag, Material, Text, component
+from ..harbour import BLACK, GALV, GLYPHS, _corrugated, _letters, _lod, _recess
+from ..platforms import bars, boxes
 
+LABEL = "^[" + "".join(GLYPHS).replace("!", "") + "]{0,14}$"
 LENGTH = {10: 2.991, 20: 6.058, 40: 12.192}                     # feet: metres
 
 
-def draw(k, tint, key, wear=.24, feet=20):
+def draw(k, tint, key, wear=.24, feet=20, doors=None):
     """ISO container on the ground, long side along Z, doors at -Z."""
     L, W, H, d = LENGTH[feet], 2.438, 2.591, k.detail; dark = tuple(c * .85 for c in tint); steel = "painted-steel"; low = min(wear + .15, .7)
     if d == 2:
@@ -44,7 +47,7 @@ def draw(k, tint, key, wear=.24, feet=20):
             k.panel((-W / 2 + .06, .1, -.08), (W / 2 - .06, .1, -.08), (-W / 2 + .06, H - .05, -.08), "moulded", BLACK, .3)
             for s in (-1, 1):
                 with k.at((s * .558, .175, -.045)), k.using(shift=(1.0, 1.49)):      # welds fall between the door fields
-                    _container_leaf(k, s, 1.09, H - .285, tint, wear, key, feet)
+                    _container_leaf(k, s, 1.09, H - .285, doors or tint, wear, key, feet)
 
 
 def _corrugated_side(k, length, H, tint, wear, key):
@@ -101,11 +104,52 @@ def _container_leaf(k, s, w, h, tint, wear, key, feet):
         k.box((.0, 1.23, -.013), (.2, .14, .012), "metal", (.8, .8, .78), .3)
 
 
-@component("shipping-container", feet=Choice(10, 20, 40, default=20), finish=Material("paint"), worn=Flag(False), icicles=Flag(False), key=Text("", r"^[a-z0-9-]{0,40}$"))
+def _reefer(k, L, finish):
+    """Insulated box with its cooling machine in the end at +Z."""
+    W, H, d = 2.438, 2.591, k.detail; white = ("painted-steel", (.86, .87, .86), .2)
+    if d == 2:
+        return
+    with k.at((0, 0, L / 2)):
+        k.box((0, 1.3, -.02), (W - .24, H - .32, .1), *white); k.box((0, 1.72, .05), (1.5, .95, .06), "metal", (.55, .57, .58), .35)
+        for x in (-.37, .37):
+            k.cylinder((x, 1.72, .07), (x, 1.72, .1), .31, "moulded", (.10, .11, .12), .3, _lod(k, 20, 8))
+        k.box((0, .68, .05), (W - .5, .7, .07), "painted-steel", (.42, .44, .45), .35); k.box((.72, 1.05, .1), (.32, .42, .08), "painted-steel", (.20, .32, .44), .3)
+
+
+def _tank(k, L, finish, band):
+    """Tank in a frame of the size of a container."""
+    W, H, d = 2.438, 2.591, k.detail; frame = ("painted-steel", tuple(.55 * q for q in finish.tint), .35); n = _lod(k, 32, 14, 8); R = 1.12; a = np.linspace(0, np.pi / 2, _lod(k, 6, 3, 2)); z = L / 2 - .62
+    dome = [(R * np.cos(t), .42 * np.sin(t)) for t in a]; dome[-1] = (0, .42)
+    k.lathe([(r, -z - h) for r, h in dome[::-1]] + [(r, z + h) for r, h in dome], *finish, n, (0, H / 2, 0), (0, 0, 1), crease=40)
+    if band:
+        k.lathe([(R + .012, -.28 * L), (R + .012, .28 * L)], *band, n, (0, H / 2, 0), (0, 0, 1))
+    x = W / 2 - .07; y0, y1 = .07, H - .07; e = L / 2 - .07; corner = [(-x, y0), (x, y0), (x, y1), (-x, y1)]
+    bars(k, [((a_, b_, s * e), (c_, d_, s * e)) for s in (-1, 1) for (a_, b_), (c_, d_) in zip(corner, corner[1:] + corner[:1])] + [((u, v, -e), (u, v, e)) for u, v in (corner if L > 5 else corner[:2])], .13, frame, 4)
+    bars(k, [((u * .99, H / 2 + v, s * e), (u * .25, H / 2 + v * .1, s * (e - .25))) for s in (-1, 1) for u in (-x, x) for v in (-1.1, 1.1)], .09, frame, 4, to=1)
+    boxes(k, [(0, H - .06, 0, .5, .03, L - .5)], ("metal", GALV, .35), to=1); bars(k, [((.3, H - .1, .3), (.3, H + .1, .3)), ((0, H - .15, -.6), (0, H + .05, -.6))], .42, ("metal", GALV, .35), 14, caps=True, to=0)
+
+
+@component("shipping-container", feet=Choice(10, 20, 40, default=20), kind=Choice("dry", "reefer", "open-top", "tank", default="dry"), finish=Material("paint"), worn=Flag(False), icicles=Flag(False), doors=Material(None), band=Material(None),
+           cover=Material(None), wordmark=Text("", LABEL), lettering=Colour((.88, .88, .86)), key=Text("", r"^[a-z0-9-]{0,40}$"))
 def shipping_container(k, c, materials):
-    """`worn`: its wear is left to chance, from .28 to .42. `key` of its chance, if it is not to follow from the ID."""
-    key, L = c.key or c.id, LENGTH[c.feet]
-    draw(k, c.finish.tint, key, .28 + .14 * k.rand(key + "w") if c.worn else c.finish.wear, c.feet)
+    """`worn`: its wear is left to chance, from .28 to .42. `key` of its chance, if it is not to follow from the ID. `wordmark` goes on both sides, `band` round the middle."""
+    key, L = c.key or c.id, LENGTH[c.feet]; W, H = 2.438, 2.591; wear = .28 + .14 * k.rand(key + "w") if c.worn else c.finish.wear
+    if c.kind == "tank":
+        return _tank(k, L, c.finish._replace(wear=wear), c.band)
+    draw(k, c.finish.tint, key, wear, c.feet, c.doors.tint if c.doors else None)
+    if c.kind == "reefer":
+        _reefer(k, L, c.finish)
+    if c.band:                                                 # a painted field over the folds: a thin plate at their crests
+        k.box((0, .2 + (H - .36) / 2, 0), (W - .004, H - .36, .26 * L), c.band.surface, c.band.tint, c.band.wear, skip="+y-y+z-z")
+    if c.kind == "open-top":                                   # tarpaulin over bows
+        t = c.cover or Finish("moulded", (.16, .28, .42), .45); q = np.linspace(-1, 1, _lod(k, 7, 5, 3)); z = np.linspace(L / 2 + .03, -L / 2 - .03, _lod(k, max(8, int(L * 2)), max(4, int(L / 1.5)), 2)); sag = .05 * np.cos(z * 2 * np.pi / 1.2) * (k.detail == 0)
+        x = np.concatenate([[-W / 2 - .03], q * (W / 2 + .02), [W / 2 + .03]])[::-1]; y = np.concatenate([[H - .42], H + .14 * (1 - q ** 2) + .03, [H - .42]])
+        k.grid(np.stack(np.broadcast_arrays(x, y + sag[:, None] * (np.abs(x) < W / 2), z[:, None]), -1)[::-1], *t, 50, both=True)
+    if c.wordmark and k.detail < 2:
+        h = min(1.15, (L - 1.4) * 4 / (len(c.wordmark) * 2.9 - .9)); wide = (len(c.wordmark) * 2.9 - .9) * h / 4
+        for s in (-1, 1):
+            with k.at((s * W / 2, 0, 0), 90 * s):
+                _letters(k, c.wordmark, -wide / 2, 1.38 - h / 2, h, c.lettering, z=.012)
     if c.icicles and k.detail == 0:
         for s in (-1, 1):
             k.icicles((s * 1.215, 2.50, .179 - L / 2), (s * 1.215, 2.50, L / 2 - .179), .26, f"{key}{s}", .13, .55)

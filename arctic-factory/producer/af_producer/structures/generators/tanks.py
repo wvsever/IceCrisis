@@ -1,9 +1,10 @@
 """Storage tanks: an upright tank with a stair round its shell, in a bund or on a ring beam, and a row of lying tanks on saddles."""
 import numpy as np
 from ..components.piping import flange, valve
-from ..design import Choice, Finish, Flag, Group, List, Material, Number, Text, Whole, generator
+from ..components.plant import BANDS, banded
+from ..design import Choice, Colour, Finish, Flag, Group, List, Material, Number, Text, Whole, generator
 from ..harbour import BLACK, CONC, GALV, GLYPHS, RUST, YELLOW, _bar, _ladder, _letters, _lod, _ribbon
-from ..platforms import ladder
+from ..platforms import bars, ladder
 
 SIGN = (.78, .60, .12)
 LABEL = "^[" + "".join(GLYPHS).replace("!", "") + "]{0,8}$"      # the letters that _letters can paint
@@ -30,16 +31,19 @@ def _upright_fits(p, components, materials):
     for pipe in p.pipes:
         if abs(pipe.x) > p.radius * .6:
             yield f"the pipe at x {pipe.x} misses the shell"
+    if p.wordmark and (len(p.wordmark.text) * 2.9 - .9) * p.wordmark.size / 4 > 2.6 * p.radius:
+        yield f"wordmark {p.wordmark.text} is too long for a shell of radius {p.radius}"
 
 
 @generator("storage-tank", check=_upright_fits,
            parameters=dict(
-               radius=Number(1.5, 16), height=Number(3, 18), roof=Group(type=Choice("cone", "dome", default="cone"), rise=Number(.2, 4, .62)),
+               radius=Number(1.5, 16), height=Number(3, 18), roof=Group(form=Choice("cone", "dome", "flat", "floating", default="cone"), rise=Number(.2, 4, .62), finish=Material(None)),
                courses=Whole(2, 12, 6), bund=Group(optional=True, half=Number(3, 24, 6.9), wall=Number(.4, 2.2, .97)),
                stair=Group(optional=True, start=Number(0, 360, 96, "degrees"), slope=Number(22, 48, 35.5, "degrees"), sweep=Number(30, 330, None, "degrees; instead of slope")),
                band=Group(optional=True, low=Number(.5, 17), high=Number(.5, 17)),
                pipes=List(Group(x=Number(-8, 8), radius=Number(.03, .3, .11), finish=Material("pipe")), most=6, default=()),
-               manholes=List(Number(0, 360, unit="degrees"), most=4, default=()), fittings=Flag(True), label=Text("", LABEL)),
+               manholes=List(Number(0, 360, unit="degrees"), most=4, default=()), fittings=Flag(True), label=Text("", LABEL),
+               bands=BANDS, rings=Whole(0, 12, 0), wordmark=Group(optional=True, text=Text(pattern="^[" + "".join(GLYPHS).replace("!", "") + "]{1,16}$"), size=Number(.4, 5, 1.6), at=Number(.1, .95, .6, "share of the height"), yaw=Number(0, 360, 180, "degrees"), paint=Colour((.16, .30, .42)))),
            materials=dict(shell=Finish("painted-steel", (.80, .81, .78), .24), band=Finish("painted-steel", (.16, .30, .42), .28),
                           concrete=Finish("concrete", CONC, .3), pipe=Finish("painted-steel", (.52, .54, .54), .35)))
 def storage_tank(k, p, components, materials):
@@ -58,14 +62,31 @@ def storage_tank(k, p, components, materials):
     k.lathe([(R + .32, -.1 if p.bund else -3.0), (R + .30, y0), (0, y0)], *conc, n)
     rows = np.linspace(y0, H, _lod(k, p.courses + 1, 3, 2))
     k.lathe([(R + .05, y0), (R + .05, y0 + .03), (R, y0 + .03)] + [(R, y) for y in rows[1:]] if d == 0 else [(R, y) for y in rows], steel, tint, wear, n)
-    if p.roof.type == "cone":
-        k.lathe([(R + .02, H), (R * .55, H + rise * 16 / 31), (0, H + rise)], steel, tint, worn, n)
+    top = p.roof.finish or (steel, tint, worn)
+    if p.roof.form == "cone":
+        k.lathe([(R + .02, H), (R * .55, H + rise * 16 / 31), (0, H + rise)], *top, n)
+    elif p.roof.form == "flat":
+        rise = .08; k.lathe([(R + .02, H), (0, H + rise)], *top, n)
+    elif p.roof.form == "floating":                            # open above, with the roof afloat on what is in the tank
+        rise = -min(H * .35, max(.6, p.roof.rise)); k.lathe([(R, H), (R - .06, H), (R - .06, H + rise - .1)], steel, tint, worn, n); k.lathe([(R - .06, H + rise), (R * .82, H + rise), (R * .82, H + rise - .18), (0, H + rise - .12)], *top, n)
+        bars(k, [((0, H + rise, 0), (0, H + rise + .25, 0))], .8, (steel, tint, worn), 12, caps=True, to=1); stairs_to = [(-(R - .1) * .98, H, 0), (0, H + rise + .1, 0)]; bars(k, [stairs_to], .7, ("metal", GALV, .35), 4, .12, to=1)
     else:
-        a = np.linspace(0, np.pi / 2, _lod(k, 7, 4, 3)); k.lathe([(R + .02, H)] + [(R * np.cos(x), H + rise * np.sin(x)) for x in a[1:-1]] + [(0, H + rise)], steel, tint, worn, n)
-    up = (lambda r: H + rise - r / R * (rise - .07)) if p.roof.type == "cone" else (lambda r: H + rise * np.sqrt(max(0, 1 - (r / R) ** 2)))
+        a = np.linspace(0, np.pi / 2, _lod(k, 7, 4, 3)); k.lathe([(R + .02, H)] + [(R * np.cos(x), H + rise * np.sin(x)) for x in a[1:-1]] + [(0, H + rise)], *top, n)
+    up = (lambda r: H + rise - r / R * (rise - .07)) if p.roof.form in ("cone", "flat") else (lambda r: H + rise) if p.roof.form == "floating" else (lambda r: H + rise * np.sqrt(max(0, 1 - (r / R) ** 2)))
     if d < 2:
         for y, w in ((H - .06, .1), (H - 1.15, .09)):           # top angle and wind girder
             k.lathe([(R - .01, y - .05), (R + w, y - .05), (R + w, y + .05), (R - .01, y + .06)], steel, tint, .3, n)
+    banded(k, p.bands, R, y0, H, n)
+    if p.rings and d < 2:                                      # stiffeners round the shell
+        for y in np.linspace(y0, H - 1.15, p.rings + 2)[1:-1]:
+            if p.wordmark and abs(y - y0 - (H - y0) * p.wordmark.at) < p.wordmark.size * .5 + .15:
+                continue                                       # not through the letters
+            k.lathe([(R - .01, y - .05), (R + .1, y - .05), (R + .1, y + .05), (R - .01, y + .06)], steel, tint, .3, n)
+    if p.wordmark and d < 2:
+        w = p.wordmark; h = w.size; width = (len(w.text) * 2.9 - .9) * h / 4
+        for i, ch in enumerate(w.text):                        # letter by letter round the shell
+            with k.at((0, y0 + (H - y0) * w.at - h / 2, 0), w.yaw + np.degrees((-width / 2 + i * 2.9 * h / 4 + h / 4) / R)), k.at((0, 0, R + .02)):
+                _letters(k, ch, -h / 4, 0, h, w.paint, z=(h / 4) ** 2 / (2 * R) * .2 + .02)
     if p.band:
         k.lathe([(R + .017, p.band.low), (R + .017, p.band.high)], *materials.band, n)
     on = lambda a, r, y: (r * np.sin(np.radians(a)), y, r * np.cos(np.radians(a)))
@@ -179,16 +200,21 @@ def _lying_fits(p, components, materials):
 @generator("lying-tanks", check=_lying_fits,
            parameters=dict(
                radius=Number(.5, 2, 1.05), length=Number(1.6, 7, 2.75, "metres; half of the straight shell"), spacing=Number(1.5, 6, 3.1),
-               tanks=List(Group(finish=Material(), label=Text("", LABEL)), 1, 6), catwalk=Flag(True), dispenser=Flag(True), rail=Flag(True)),
+               tanks=List(Group(finish=Material(), label=Text("", LABEL), band=Material(None), ends=Material(None)), 1, 6), ends=Choice("dished", "round", "flat", default="dished"), catwalk=Flag(True), dispenser=Flag(True), rail=Flag(True)),
            materials=dict(concrete=Finish("concrete", CONC, .3), pipe=Finish("painted-steel", (.55, .42, .12), .35), cabinet=Finish("painted-steel", (.62, .62, .58), .3)))
 def lying_tanks(k, p, components, materials):
     d = k.detail; R, L = p.radius, p.length; y = R + .57; n = _lod(k, 32, 14, 8); count = len(p.tanks); wide = (count - 1) * p.spacing; conc = materials.concrete
     k.box((0, -1.42, 0), (wide + 2 * R + 1.4, 3.1, 2 * L + 1.4), *conc)
     for i, tank in enumerate(p.tanks):
-        x = (i - (count - 1) / 2) * p.spacing; steel, tint, wear = tank.finish; out = .42 * R / 1.05
+        x = (i - (count - 1) / 2) * p.spacing; steel, tint, wear = tank.finish; out = {"dished": .42 * R / 1.05, "round": .9 * R, "flat": .1}[p.ends]
         dome = [(R * np.cos(a), out * np.sin(a)) for a in np.linspace(0, np.pi / 2, _lod(k, 6, 3, 2))]; dome[-1] = (0, out)
         body = [(r, -L - h) for r, h in dome[::-1]] + ([(R, z) for z in np.linspace(-L, L, 5)[1:-1]] if d == 0 else []) + [(r, L + h) for r, h in dome]
         k.lathe(body, steel, tint, wear, n, (x, y, 0), (0, 0, 1), crease=40)
+        if tank.band:                                          # round the middle
+            k.lathe([(R + .012, -.3 * L), (R + .012, .3 * L)], *tank.band, n, (x, y, 0), (0, 0, 1))
+        if tank.ends:
+            for s in (-1, 1):
+                k.lathe([(r + .012, h + .012) for r, h in dome[:-1]] + [(0, out + .012)], *tank.ends, n, (x, y, s * L), (0, 0, s))
         half = R / 1.05
         for z in ((1.0 - L), (L - 1.0)) if L < 4 else (1.0 - L, 0.0, L - 1.0):
             arc = [(x + (R + .02) * np.sin(a), y - (R + .02) * np.cos(a)) for a in np.linspace(-1.0, 1.0, _lod(k, 9, 4, 2))]

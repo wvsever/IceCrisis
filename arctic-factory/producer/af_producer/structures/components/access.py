@@ -5,8 +5,8 @@ from . import worn
 
 
 def steel_stairs(k, x, z, top, looks, wide=1.15, steps=24, going=.245):
-    """Open steel flight that runs down from (x, top, z) towards -X. `looks` has `string` and `tread`, which the rails share."""
-    n = steps; rise, run = top / n, going; tread = looks["tread"]; rail = worn(tread, .2)
+    """Open steel flight that runs down from (x, top, z) towards -X. `looks` has `string` and `tread`, and an optional separate `rail`."""
+    n = steps; rise, run = top / n, going; tread = looks["tread"]; rail = worn(looks.get("rail", tread), .2)
     for s in (-wide / 2, wide / 2):
         k.beam((x, top - .2, z + s), (x - n * run, -.25, z + s), .06, .26, *looks["string"])
     for i in range(0, n, (1, 3, 8)[k.detail]):

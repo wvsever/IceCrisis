@@ -169,7 +169,7 @@ def terrace(k, p):
     for c, s in (((0, T + .06, -BACK), (2 * HALF + .16, .16, .24)), ((HALF, T + .06, (NEAR - BACK) / 2), (.24, .16, NEAR + BACK)), ((-HALF, T + .06, (NEAR - BACK) / 2), (.24, .16, NEAR + BACK))):
         k.box(c, s, *f["terrace-edge"])
     if d < 2:
-        steel = worn(f["steel"], .15)
+        steel = worn(f["railing"], .15)
         k.rail([(HALF, T + .14, NEAR - .1), (HALF, T + .14, -BACK), (-HALF, T + .14, -BACK)], p.rail, 1.75, *steel, 6, .02)
         X, Z = np.meshgrid(np.linspace(-HALF + .1, HALF - .1, (60, 14)[d]), np.linspace(NEAR, -BACK + .1, (22, 5)[d]))
         lie = .10 + .30 * noise(k, "ter", X / 2.6 + 50, Z / 2.1 + 50) + .05 * noise(k, "ter2", X / .5 + 50, Z / .5 + 50) + .35 * smooth(NEAR - 1.6, NEAR, Z)
@@ -180,7 +180,7 @@ def terrace(k, p):
     for c in p.on("terrace"):
         x, _, z = c.position
         if c.type == "steel-stairs":
-            steel_stairs(k, x, z, T, {"string": f["stair-string"], "tread": f["steel"]}, c.width, c.steps)
+            steel_stairs(k, x, z, T, {"string": f["stair-string"], "tread": f["steel"], "rail": f["railing"]}, c.width, c.steps)
         elif c.type == "kamado":
             with k.at((x, T, z)):
                 kamado(k)
@@ -277,12 +277,14 @@ def draw(k, p):
 
 
 SLOTS = {"brick": "brick",
-         "moulded": "plaster cladding cladding-joint gable-joint entrance-wall rain-pipe window-frame window-shutter band-frame blind-dark blind-light round-frame garage-wall shutter shutter-guide shutter-casing",
+         "moulded": "plaster cladding cladding-joint gable-joint entrance-wall rain-pipe window-shutter blind-dark blind-light garage-wall shutter shutter-guide shutter-casing",
          "roofing": "entrance-roof",
          "painted-steel": "roof flashing vent-pipe garage-door garage-joint terrace-edge stair-string",
          "concrete": "window-sill drive canopy terrace-floor paving paving-joint",
          "glass": "glass-dark glass-lit band-glass",
-         "metal": "steel"}
+         "metal": "steel",
+         "coated-aluminium": "window-frame band-frame round-frame",
+         "brushed-stainless": "railing"}
 _HOLE = dict(width=Number(.2, 12), height=Number(.2, 5))
 _SHARE = Number(0, 1, unit="share")
 COMPONENTS = (

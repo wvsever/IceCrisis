@@ -1,0 +1,24 @@
+# Three houses of the colonial time, drawn by chance.
+schemaVersion: 1
+id: greenland-colonial-houses
+title: House of the colonial time
+extends: greenland-colonial-house
+variants:
+  count: 3
+  seed: 2106
+  fields:
+    parameters.width: {min: 9.6, max: 13, step: 0.2}
+    parameters.depth: {min: 6.2, max: 7.6, step: 0.2}
+    parameters.foundation: {min: 0.6, max: 1.1, step: 0.05}
+    parameters.roof.pitch: {min: 44, max: 54, step: 1}
+    parameters.cladding: {choices: [vertical, logs], weights: [2, 1]}
+    parameters.gableCladding: {choices: [vertical, horizontal]}
+    materials.facade: {choices: [black-tar, tarred]}
+    materials.gable: {choices: [barn-red, black-tar, madder-red, mustard]}
+    materials.trim: {choices: [butter, chalk, oxide-red]}
+    materials.shutters: {choices: [bottle-green, madder-red, dusk-blue, chalk]}
+    materials.roof: {choices: [red-sheet, dark-sheet, red-felt]}
+    components.front-windows.shutters: {choices: [true, false], weights: [2, 1]}
+    components.chimney.along: {min: -3, max: 3, step: 0.2}
+    look: {palette: weathered-looks}
+    shape.mirror: {choices: [true, false]}

@@ -1,0 +1,43 @@
+# Log house with a turf roof and standing boards in its gables, as on the farms of the inland valleys.
+schemaVersion: 1
+id: norwegian-log-house
+title: Norwegian log house
+generator: house
+part: {asset: AF-HOUSE-002}
+parameters:
+  ridge: left-right
+  width: 8.4
+  depth: 5.8
+  floors: 1
+  floorHeight: 2.5
+  kneeWall: 0.4
+  foundation: 0.5
+  wind: [0.45, -1]
+  cladding: logs
+  gableCladding: vertical
+  casing: slim
+  roof: {pitch: 30, eaves: 0.55, verge: 0.5, thickness: 0.16, cover: turf}
+  snow: {cover: [0.5, 0.75], depth: 0.16}
+materials:
+  facade: tarred
+  trim: oxide-red
+  gable: tarred
+  roof: winter-turf
+  foundation: dark-rubble
+  door: green-door
+components:
+  - {id: front-door, type: door, host: main.front, at: -0.2, width: 1, height: 1.9, planks: true, glazing: 0}
+  - {id: front-windows, type: windows, host: main.front, spacing: 2.8, sill: 0.8, width: 1, height: 1, rows: 3}
+  - {id: back-windows, type: windows, host: main.back, spacing: 4, sill: 0.9, width: 0.8, height: 0.9}
+  - {id: right-windows, type: windows, host: main.right, spacing: 4, sill: 0.8, width: 0.9, height: 1, rows: 3}
+  - {id: gable-windows, type: gable-windows, width: 0.6, height: 0.7}
+  - {id: chimney, type: chimney, host: main, across: 0.1, along: 0.9, size: [0.8, 0.9], pots: 0, surface: masonry, colour: [0.55, 0.54, 0.52]}
+  - {id: front-entrance, type: entrance, door: front-door, stair: out, width: 1.8, depth: 1, rail: none, planks: grey-wood}
+  - {id: lamp, type: lamp, door: front-door, offset: 0.85}
+  - {id: antlers, type: antlers, host: main.left, at: 0}
+  - {id: firewood, type: firewood, host: main.back, at: -0.6, length: 2.4, height: 1.2}
+  - {id: skis, type: skis, host: main.front, at: 0.95}
+  - {id: shovel, type: shovel, host: main.front, at: -0.95}
+  - {id: drifts, type: drifts, height: 0.7, reach: 1.4}
+provenance:
+  source: original-design

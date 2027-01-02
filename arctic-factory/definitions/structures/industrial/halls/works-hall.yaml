@@ -1,0 +1,32 @@
+schemaVersion: 1
+id: works-hall
+title: Works hall
+extends: industrial-hall
+parameters: {length: 30, width: 18, eaves: 6, roof: {form: sawtooth, pitch: 22, teeth: 3}, plinth: 0.9}
+materials: {facade: {surface: brick, tint: [0.62, 0.33, 0.25], wear: 0.35}, gable: {surface: brick, tint: [0.62, 0.33, 0.25], wear: 0.35}, accent: sheet-ochre, trim: steel-offwhite, door: sheet-green}
+components:
+  - {id: gate, type: roller-door, host: front, position: [-10, 0, 0], width: 4.4, height: 4.2, style: boards, trim: [0.8, 0.8, 0.76]}
+  - {id: windows, type: window-band, host: front, position: [-3.6, 1.4, 0], width: 3, height: 3, pane: 0.6, rows: 5, lit: 0.4, trim: [0.8, 0.8, 0.76], repeat: {count: 3, step: [4, 0, 0]}}
+  - {id: office, type: annex, host: front, position: [11, 0, 0], width: 7, depth: 5, height: 3.6, windows: 3, door: true, form: flat, finish: accent}
+  - {id: tower, type: annex, host: right, position: [3, 0, 0], width: 6, depth: 3, inset: 2.5, height: 11.5, windows: 1, form: flat, finish: accent}
+variations:
+  barrel:
+    title: Works hall with a barrel roof
+    parameters: {roof: {form: barrel, pitch: 24}, bands: [{low: 4, high: 4.8}], ribs: frames}
+    materials: {facade: sheet-light, gable: sheet-light, accent: band-red, roof: sheet-green}
+  gambrel:
+    title: Works hall with a gambrel roof
+    parameters: {roof: {form: gambrel, pitch: 20}, bays: {every: 2}}
+    materials: {facade: sheet-green, gable: sheet-green, accent: sheet-light}
+  monitor:
+    title: Works hall with a raised ridge
+    parameters: {roof: {form: monitor, pitch: 14}, mix: 0.3, lay: level}
+    materials: {facade: industrial-sheet-blue, gable: industrial-sheet-blue, accent: sheet-light}
+  hip:
+    title: Works hall with a hipped roof
+    parameters: {roof: {form: hip, pitch: 24, overhang: 0.7}}
+  ridge:
+    title: Works hall with an uneven gable
+    parameters: {roof: {form: gable, pitch: 24, ridge: 0.45}, bands: [{low: 0, high: 2.2, finish: {surface: concrete, tint: [0.7, 0.7, 0.68], wear: 0.3}}]}
+    materials: {facade: sheet-ochre, gable: sheet-ochre, accent: sheet-slate}
+provenance: {source: original-design}

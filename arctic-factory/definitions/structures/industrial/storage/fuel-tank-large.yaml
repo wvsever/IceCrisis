@@ -7,7 +7,7 @@ parameters:
   radius: 4.5
   height: 8
   courses: 6
-  roof: {type: cone, rise: 0.62}
+  roof: {form: cone, rise: 0.62}
   bund: {half: 6.9, wall: 0.97}
   stair: {start: 96, sweep: 126}
   band: {low: 5.75, high: 6.25}

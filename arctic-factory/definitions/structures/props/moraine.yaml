@@ -11,12 +11,16 @@ components:
   - {id: stone-b, type: boulder, size: 1, shape: slab, stock: true}
   - {id: stones, type: scatter, stock: [stone-a, stone-b], count: 26, area: [6.5, 4.8], size: [0.22, 0.95], small: 2.2, gap: 1, hollow: 0.25, lean: 20}
 variants:
-  count: 4
+  count: 6
   seed: 2027
   fields:
     parameters.scale: {min: 0.85, max: 1.3, step: 0.05}
-    components.erratic.shape: {choices: [broken, worn, slab, tall], weights: [3, 2, 1, 1]}
+    components.erratic.shape: {choices: [broken, worn, slab, tall, table, split, stepped, pyramid], weights: [3, 2, 1, 1, 2, 2, 2, 1]}
     components.erratic.size: {min: 1.8, max: 3.6, step: 0.1}
+    components.erratic.high: {min: 0.75, max: 1.35}
+    components.erratic.faces: {min: 9, max: 18}
+    components.neighbour.shape: {choices: [slab, broken, split, stepped]}
+    components.stone-a.shape: {choices: [broken, worn, pyramid]}
     components.neighbour.position.0: {min: 1.8, max: 3}
     components.neighbour.present: {choices: [true, false], weights: [3, 1]}
     components.stones.count: {min: 16, max: 36}

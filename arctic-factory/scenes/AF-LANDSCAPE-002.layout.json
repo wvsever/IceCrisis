@@ -41,7 +41,7 @@
     "maxGroundRangeMetres": 5.8,
     "onlyPlaced": ["AF-HOUSE-001", "AF-HOUSE-002"],
     "collections": [
-      {"id": "house", "collection": "greenland-settlement", "seed": 3, "y": "ground", "fill": "ground_house",
+      {"id": "house", "collection": "greenland-settlement", "seed": 178, "y": "ground", "fill": "ground_house",
         "sites": [
           {"x": 528.4, "z": -3034.2, "yawDegrees": 79.0},
           {"x": 542.4, "z": -3054.9, "yawDegrees": 77.0},

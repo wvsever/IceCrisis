@@ -292,7 +292,7 @@ class OfficeTest(unittest.TestCase):
         for detail in (0, 1, 2):
             k = Kit(11, detail, "street-band")
             offices.fixture(k, hq, band)
-            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+            frames = [c for c in k.chunks if c[4][0] == INDEX["coated-aluminium"]
                       and np.allclose(c[3][0, :3], hq.finishes["band-frame"].tint)]
             # Each close-up box emits five faces; flat LOD profiles emit one.
             per_profile = 5 if detail == 0 else 1
@@ -318,7 +318,7 @@ class OfficeTest(unittest.TestCase):
         for detail in (0, 1, 2):
             k = Kit(11, detail, "office-round")
             offices.fixture(k, hq, hq.components["round-1"])
-            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+            frames = [c for c in k.chunks if c[4][0] == INDEX["coated-aluminium"]
                       and np.allclose(c[3][0, :3], hq.finishes["round-frame"].tint)]
             self.assertGreaterEqual(len(frames), 2)
             c = frames[0]
@@ -611,6 +611,37 @@ class ChargerTest(unittest.TestCase):
             (.20 * .15 - 2 * .006 ** 2) * 1.32, places=6)
 
 
+class YardLampTest(unittest.TestCase):
+    def test_optical_aperture_and_service_access_across_lods(self):
+        from af_producer.structures import landmark as lm
+        counts = []
+        for detail in (0, 1, 2):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "yard_lamp")
+                lm.yard_lamp(k)
+                self.assertTrue(all(np.isfinite(c[0]).all() and np.isfinite(c[1]).all()
+                                    for c in k.chunks))
+                points = np.concatenate([c[0] for c in k.chunks])
+                self.assertLessEqual(float(points[:, 1].min()), lm.LOW + 1e-6)
+                glass = [c for c in k.chunks if c[4][0] == INDEX["glass"]]
+                self.assertEqual(len(glass), 1)
+                lens = glass[0]
+                self.assertTrue(np.all(lens[1][:, 1] < -.99))
+                self.assertTrue(np.allclose(lens[5], 0))
+                self.assertAlmostEqual(float(np.ptp(lens[0][:, 0])), .184 if detail < 2 else .20, places=6)
+                self.assertAlmostEqual(float(np.ptp(lens[0][:, 2])), .424 if detail < 2 else .42, places=6)
+                self.assertTrue(np.allclose(lens[0][:, 1], lm.LAMP_HEIGHT - (.013 if detail < 2 else .009)))
+                service = [c for c in k.chunks if np.allclose(c[3][0, :3], lm.LAMP_SERVICE)]
+                self.assertEqual(bool(service), detail < 2)
+                if service:
+                    p = np.concatenate([c[0] for c in service])
+                    self.assertGreater(float(p[:, 2].max()), .05)
+                    self.assertAlmostEqual(float(np.ptp(p[:, 1])), .30, places=6)
+                counts.append(sum(len(c[6]) for c in k.chunks))
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
+
 DRAWN = tuple(asset for asset in MODULES if asset not in (*ITEMS, *DEFINED))  # test_items and test_definitions build the others
 
 
@@ -633,6 +664,52 @@ class ChosenTest(unittest.TestCase):
         for wrong in ("AF-HOUSE-001/castle", "AF-SHIP-001/trawler"):
             with self.assertRaisesRegex(ValueError, "there is no part"):
                 chosen((HOUSES, PROPS), [wrong])
+
+
+class ShipWinchTest(unittest.TestCase):
+    def test_winding_is_continuous_and_fits_between_flange_faces(self):
+        from af_producer.structures.ships import winch_winding
+        # Small rescue-boat windlass through the largest supply-ship drum.
+        for w, r in ((.4, .14), (.5, .16), (.42, .15), (1.15, .55),
+                     (1.265, .42), (1.65, .42), (2.2, .42), (2.6, .75), (2, .55)):
+            with self.subTest(w=w, r=r):
+                points, cable = winch_winding(w, r)
+                self.assertTrue(np.isfinite(points).all())
+                self.assertTrue(np.array_equal(points, winch_winding(w, r)[0]))
+                self.assertGreater(cable, 0)
+                self.assertLessEqual(len(points), 641)
+                self.assertEqual((len(points) - 1) % 16, 0)
+                self.assertTrue((np.diff(points[:, 0]) > 0).all())
+                self.assertGreaterEqual(points[0, 0] - cable, -w / 2 + .03)
+                self.assertLessEqual(points[-1, 0] + cable, w / 2 - .03)
+                radial = np.linalg.norm(points[:, 1:] - (1.5 * r, 0), axis=1)
+                np.testing.assert_allclose(radial + cable, .72 * r, atol=1e-12)
+                pitch = points[16, 0] - points[0, 0]
+                self.assertGreaterEqual(pitch, 2 * cable - 1e-12)
+                self.assertLessEqual(pitch, 3 * cable + 1e-12)
+
+    def test_winch_mesh_is_deterministic_and_distant_lods_stay_smaller(self):
+        from af_producer.structures.ships import winch
+        levels = []
+        for detail in (0, 1, 2):
+            k = Kit(3, detail, "winch")
+            winch(k, (0, 0, 0), w=2.6, r=.75)
+            p = np.concatenate([c[0] for c in k.chunks])
+            self.assertTrue(np.isfinite(p).all())
+            levels.append(sum(len(c[6]) for c in k.chunks))
+            # All winding is within the original flange radius; the
+            # motor, base and supports define the unchanged overall bounds.
+            self.assertLessEqual(p[:, 1].max(), 2.5 * .75 + 1e-6)
+        self.assertGreater(levels[0], levels[1])
+        self.assertGreater(levels[1], levels[2])
+        self.assertLess(levels[0], 12000)
+        a, b = Kit(3, 0, "winch"), Kit(3, 0, "winch")
+        for k in (a, b):
+            winch(k, (0, 0, 0), w=2.6, r=.75)
+        self.assertEqual(len(a.chunks), len(b.chunks))
+        for x, y in zip(a.chunks, b.chunks):
+            self.assertTrue(np.array_equal(x[0], y[0]))
+            self.assertTrue(np.array_equal(x[6], y[6]))
 
 
 class AssetTest(unittest.TestCase):
@@ -679,6 +756,21 @@ class AssetTest(unittest.TestCase):
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_architectural_metals_have_distinct_pbr_channels(self):
+        from af_producer.structures.textures import build_surface
+        self.assertEqual(INDEX["coated-aluminium"], 17)
+        self.assertEqual(INDEX["brushed-stainless"], 18)
+        for size in (128, 512):
+            with self.subTest(size=size):
+                for name, metallic in (("coated-aluminium", 0), ("brushed-stainless", 255)):
+                    maps = build_surface(name, size, 11, 4.0)
+                    self.assertTrue(np.all(maps["orm"][..., 2] == metallic))
+                    self.assertEqual(int(maps["paint"].min()), 255)
+                    self.assertGreater(int(maps["normal"][..., 2].min()), 250)
+                    for key, pixels in build_surface(name, size, 11, 4.0).items():
+                        np.testing.assert_array_equal(pixels, maps[key])
+
+
     def test_facade_coating_is_a_clean_dielectric(self):
         from af_producer.structures.textures import build_surface
         from af_producer.structures.textures_recipes import Grid, facade_coating
