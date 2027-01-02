@@ -406,6 +406,44 @@ def srgb_to_linear(n, colour):
     return n.new("ShaderNodeCombineColor", channels)
 
 
+def glazing_edge_coverage(n, distance, short_side, corner, grain, needles, cold):
+    """Same bounded edge-band arithmetic as the runtime glazing optics."""
+    def unit(value):
+        return n.math("MAXIMUM", 0.0, n.math("MINIMUM", 1.0, value))
+    band = n.mul(n.add(0.008, n.mul(unit(corner), 0.045)), n.add(0.7, n.mul(unit(grain), 0.6)))
+    band = n.math("MINIMUM", band, n.mul(n.math("MAXIMUM", 0.0, short_side), 0.12))
+    exposure = unit(cold)
+    reach = n.mul(band, exposure)
+    ratio = n.math("DIVIDE", n.math("MAXIMUM", distance, 0.0), n.math("MAXIMUM", reach, 1e-6))
+    fade = n.math("SUBTRACT", 1.0, unit(ratio))
+    return n.mul(n.mul(n.mul(fade, fade), n.add(0.5, n.mul(unit(needles), 0.5))), n.mul(exposure, 0.45))
+
+
+def glazing_frost(n, mask, width, wear, optical):
+    """Decode pane-local coordinates from the imported contract UV and AFMASK."""
+    # The importer flips V: recover glTF coordinates before decoding 16 m cells.
+    uv = n.new("ShaderNodeUVMap", uv_map="UVMap")
+    xyz = n.new("ShaderNodeSeparateXYZ", (uv,)).node.outputs
+    u, v = xyz[0], n.math("SUBTRACT", 1.0, xyz[1])
+    cell = [n.math("FLOOR", n.mul(coord, 1 / 16)) for coord in (u, v)]
+    x, y = [n.add(coord, n.mul(n.add(c, 0.5), -16)) for coord, c in zip((u, v), cell)]
+    packed = n.math("ROUND", n.mul(n.split(mask)[2], 255))
+    height = n.mul(n.math("FLOOR", n.mul(packed, 0.5)), PANE / 127)
+    land = n.math("MODULO", packed, 2)
+    edge_x, edge_y = [n.math("MAXIMUM", 0.0, n.add(n.mul(size, 0.5), n.mul(n.math("ABSOLUTE", coord), -1)))
+                      for size, coord in ((width, x), (height, y))]
+    bottom = n.math("MAXIMUM", 0.0, n.add(n.mul(height, 0.5), n.mul(y, -1)))
+    corner = n.math("EXPONENT", n.mul(n.add(edge_x, bottom), -9))
+    chance = n.math("FRACT", n.mul(n.math("SINE", n.add(n.add(n.mul(cell[0], 127.1), n.mul(cell[1], 311.7)), 6)), 43758.5453))
+    cold = n.mul(n.mul(n.math("SUBTRACT", 1.0, n.mul(wear, 5), clamp=True), n.add(0.3, n.mul(chance, 0.7))), land)
+    # Cycles uses its own procedural grain rather than the runtime noise texture.
+    grain = n.noise(0.34, 3, offset=0.37)
+    needles = n.math("SUBTRACT", 1.0, n.math("ABSOLUTE", n.add(n.mul(n.noise(0.34, 3, offset=1.37), 2), -1)))
+    coverage = glazing_edge_coverage(n, n.math("MINIMUM", edge_x, edge_y),
+                                     n.math("MINIMUM", width, height), corner, grain, needles, cold)
+    return n.mul(coverage, optical)
+
+
 def backed_glazing(n, mask, encoded, paint, wear):
     """Reflective dielectric over the contract's encoded backing, retaining lamps and blinds.
 
@@ -442,10 +480,13 @@ def backed_glazing(n, mask, encoded, paint, wear):
 
     glow = n.tree.nodes.new("ShaderNodeGroup")
     glow.node_tree = bpy.data.node_groups[LAMPS]
-    strength = n.mul(n.mul(wear, glow.outputs[0]), attenuation)
+    frost = glazing_frost(n, mask, width, wear, optical)
+    strength = n.mul(n.mul(n.mul(wear, glow.outputs[0]), attenuation), n.add(1.0, n.mul(frost, -0.6)))
     light_colour = n.mix(signal, rgba((1, 0.62, 0.30)), paint)
     colour = n.mix(optical, n.grey(0.12, paint), n.grey(attenuation, backing))
-    return principled(n, colour, n.blend(optical, 0.03, 0.07), None,
+    colour = n.mix(frost, colour, rgba((0.74, 0.78, 0.82)))
+    roughness = n.blend(frost, n.blend(optical, 0.03, 0.07), 0.65)
+    return principled(n, colour, roughness, None,
                       emission=(light_colour, strength), ior=n.blend(optical, 1.9, GLASS_IOR))
 
 
