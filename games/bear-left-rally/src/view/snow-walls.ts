@@ -16,13 +16,13 @@ function surface() {
   const big = texture(map, vec2(along.mul(0.021), up.mul(0.05))).toVar(), pits = texture(map, vec2(along.mul(0.34), up.mul(0.52))).toVar(), cuts = texture(map, vec2(along.mul(0.9), up.mul(0.07))).toVar(), fine = texture(map, vec2(along.mul(1.7), up.mul(2.1))).toVar(), flat = texture(map, positionWorld.xz.mul(0.21)).toVar();
   // Each bed is the snow of one storm; where it lay open for weeks dust has gathered. The beds lie a little askew and are broken here and there.
   const bed = up.mul(0.55).add(big.z.sub(0.5).mul(0.9)).add(pits.z.sub(0.5).mul(0.12)), layer = texture(map, vec2(along.mul(0.004).add(0.3), bed.mul(0.41))).z.toVar(), line = smoothstep(0.055, 0, bed.mul(1.35).fract().sub(0.5).abs()).mul(smoothstep(0.42, 0.62, big.z.mul(0.5).add(pits.z.mul(0.5)))).toVar();
-  const foot = smoothstep(0.75, 0.02, up.add(pits.z.sub(0.5).mul(0.9)).add(fine.z.sub(0.5).mul(0.3))).mul(face).toVar(), hollow = pits.z.sub(0.5).mul(-1.1).add(cuts.z.sub(0.5).mul(-0.5)).mul(face).clamp(-0.2, 0.6).toVar();
-  const clean = mix(vec3(0.86, 0.89, 0.92), vec3(0.6, 0.76, 0.89), hollow.add(layer.sub(0.5).mul(0.7).mul(face)).clamp(0, 1)), grey = vec3(0.5, 0.5, 0.49);
-  m.colorNode = mix(mix(clean, grey, line.mul(0.34).mul(face).add(smoothstep(0.55, 0.75, flat.z).mul(face.oneMinus()).mul(0.1))), vec3(0.2, 0.175, 0.145), foot.mul(0.8).mul(fine.z.mul(0.8).add(0.5)).min(0.85)).mul(fine.z.mul(0.1).add(0.95));
+  const foot = smoothstep(0.75, 0.02, up.add(pits.z.sub(0.5).mul(0.9)).add(fine.z.sub(0.5).mul(0.3))).mul(face).toVar(), hollow = pits.z.sub(0.5).mul(-1.1).add(cuts.z.sub(0.5).mul(-0.9)).mul(face).clamp(-0.2, 0.6).toVar();
+  const clean = mix(vec3(0.86, 0.89, 0.92), vec3(0.6, 0.76, 0.89), hollow.add(layer.sub(0.5).mul(1.3).mul(face)).clamp(0, 1)), grey = vec3(0.5, 0.5, 0.49);
+  m.colorNode = mix(mix(clean, grey, line.mul(0.5).mul(face).add(smoothstep(0.55, 0.75, flat.z).mul(face.oneMinus()).mul(0.1))), vec3(0.2, 0.175, 0.145), foot.mul(0.8).mul(fine.z.mul(0.8).add(0.5)).min(0.85)).mul(fine.z.mul(0.1).add(0.95));
   m.roughnessNode = float(0.82).sub(smoothstep(0.5, 0.75, pits.z).mul(0.25).mul(face)).add(foot.mul(0.1));
   // Light that has gone through the snow comes out blue: most in the hollows, and near the edge where it is thin.
   m.emissiveNode = vec3(0.012, 0.03, 0.048).mul(hollow.max(0).add(smoothstep(0.7, 1, share).mul(0.4))).mul(face);
-  const lean = (t: Node<'vec4'>) => t.xy.mul(2).sub(1.004), p = lean(pits).mul(0.75).add(vec2(lean(cuts).x.mul(0.45), 0)).add(lean(fine).mul(0.3)).toVar(), n = normalWorldGeometry, top = lean(flat).mul(0.25);
+  const lean = (t: Node<'vec4'>) => t.xy.mul(2).sub(1.004), p = lean(pits).mul(0.95).add(vec2(lean(cuts).x.mul(0.8), line.mul(0.5))).add(lean(fine).mul(0.3)).toVar(), n = normalWorldGeometry, top = lean(flat).mul(0.25);
   m.normalNode = transformNormalToView(n.sub(vec3(n.z.mul(p.x), p.y, n.x.negate().mul(p.x)).mul(face)).sub(vec3(top.x, 0, top.y).mul(face.oneMinus())).normalize()); return m;
 }
 /** How far the face stands out from its plane. It stays within a hand of what a car hits. */
