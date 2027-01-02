@@ -97,7 +97,8 @@ class Office(unittest.TestCase):
             "office-vegetation-spruce-crown": ("spruce-6", 6., 10.),
             "office-vegetation-young": ("young-spruce-3", 5., 10.),
             "office-vegetation-hedge": ("hedge-4", 2.5, 5.),
-            "office-vegetation-beech": ("beech", 3., 7.),
+            # The beech uses a distant, narrow-FOV viewpoint for clearance.
+            "office-vegetation-beech": ("beech", 25., 30.),
         }
         for camera, (part, minimum, maximum) in expected.items():
             with self.subTest(camera=camera):
@@ -112,7 +113,14 @@ class Office(unittest.TestCase):
                 self.assertGreater(position[1], centre[1])
                 self.assertGreater(target[1], centre[1])
                 self.assertGreater(np.linalg.norm(position - target), 1.)
-                self.assertTrue(30 <= c["verticalFovDegrees"] <= 55)
+                if camera == "office-vegetation-beech":
+                    self.assertTrue(16 <= c["verticalFovDegrees"] <= 20)
+                    # Bound the target-plane framing as well as the camera distance.
+                    frame_height = (2 * np.linalg.norm(position - target)
+                                    * np.tan(np.deg2rad(c["verticalFovDegrees"]) / 2))
+                    self.assertTrue(7. <= frame_height <= 11.)
+                else:
+                    self.assertTrue(30 <= c["verticalFovDegrees"] <= 55)
                 self.assertTrue(0 < c["near"] < c["far"])
         self.assertGreater(cameras["office-vegetation-spruce-crown"]["target"][1],
                            self.parts["spruce-6"]["y"] + 10.)
