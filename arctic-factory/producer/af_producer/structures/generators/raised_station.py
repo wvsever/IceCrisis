@@ -2,7 +2,8 @@
 
 The parameters describe the main hall, which lies along X, a `hall` another one and a `link` the corridor between two of them. Every hall
 has the hosts front (-Z), back, left, right and roof, in its own frame. On a wall `x` runs from its middle to the right as seen from
-outside; on a roof `position` is [x, height above it, z]. The first floor lies at clearance + underBevel.rise.
+outside; on a roof `position` is [x, height above it, z]. The first floor lies at clearance + underBevel.rise. `leg.base` is how far the
+piers under the feet go down: a scene sets the station on the highest point of rough rock, and from 2 m they are of concrete.
 """
 from types import SimpleNamespace
 import numpy as np
@@ -157,7 +158,10 @@ def legs(k, h, p, looks):
         for s in (-1, 1):
             top, foot = np.array([x, y0 + .15, s * z0]), np.array([x, .10, s * (z0 + p.leg.splay)]); mid = foot + (top - foot) * .52
             k.cylinder(mid, top, r * 1.3, *looks["leg"], n); k.cylinder(foot - (0, .05, 0), mid, r, *w.STEEL, n, caps=False)
-            k.box((foot[0], .0, foot[2]), (r * 8, .26, r * 8), *looks["leg"]); k.cylinder((foot[0], -1.3, foot[2]), (foot[0], 0, foot[2]), r * 1.6, *looks["leg"], n)
+            k.box((foot[0], .0, foot[2]), (r * 8, .26, r * 8), *looks["leg"])
+            k.cylinder((foot[0], -p.leg.base, foot[2]), (foot[0], 0, foot[2]), r * 1.6, *looks["leg"], n)
+            if p.leg.base > 2:                                              # cast in concrete as wide as the foot: it stands free where the rock falls away
+                k.box((foot[0], -p.leg.base / 2 - .06, foot[2]), (r * 8, p.leg.base - .12, r * 8), *looks["foundation"], skip="+y-y")
             if d < 2:
                 way = (top - foot) / np.linalg.norm(top - foot); k.cylinder(mid - way * .16, mid + way * .16, r * 1.55, *looks["collar"], n)
                 k.cylinder((x, y0 - .10, s * z0), (x, y0, s * z0), r * 2.2, *looks["leg"], n); pillow(k, (foot[0], .13, foot[2]), (r * 7, r * 7), .10, f"foot{x:.1f}{s}")
@@ -177,12 +181,12 @@ def flight(k, x, z, top, looks, wide, steps):
         k.beam((x, top - .16, z), (x - steps * .245, -.16, z), wide - .1, .05, *looks["tread"])
 
 
-def stairs(k, o, looks):
+def stairs(k, o, looks, base=1.0):
     """A grating landing before a door and a steel flight down, in the frame of the wall."""
     y, wide, out, d = o.y, 1.15, 1.45, k.detail; side = o.w / 2 + .45; n = max(3, int(np.ceil(y / STAIR))); finish = {"string": looks["leg"], "tread": w.STEEL}
     k.box((o.u, y - .05, out / 2), (2 * side, .09, out), *w.STEEL)
     for q in (-1, 1):
-        k.cylinder((o.u + q * (side - .07), -1, out - .08), (o.u + q * (side - .07), y - .08, out - .08), .055, *looks["leg"], (10, 5, 3)[d])
+        k.cylinder((o.u + q * (side - .07), -base, out - .08), (o.u + q * (side - .07), y - .08, out - .08), .055, *looks["leg"], (10, 5, 3)[d])
         if d < 2:
             k.pipe([(o.u + q * (side - .07), y - 1.0, out - .08), (o.u + q * (side - .07), y - .1, .05)], .03, *looks["leg"], (6, 3)[d])
     way = o.c.stair; z = out - wide / 2 - .04
@@ -231,7 +235,7 @@ def link(k, c, a, b, looks):
 
 @generator("raised-station", parameters=dict(
     **HALL, storeyHeight=Number(2.5, 4, 3.0), clearance=Number(1, 8, 3.0), underBevel=Group(inset=Number(.05, 3, 1.1), rise=Number(.1, 3, .8)), topBevel=Group(inset=Number(.05, 3, .7), rise=Number(.1, 3, .5)),
-    leg=Group(radius=Number(.1, .6, .2), splay=Number(0, 2, .35)), panels=Number(0, 6, 1.5), wind=Point((-.6, -.8), 2), snow=Group(roof=Number(0, .6, .12), drifts=Number(0, 2.5, .7))),
+    leg=Group(radius=Number(.1, .6, .2), splay=Number(0, 2, .35), base=Number(.3, 8, 1.3)), panels=Number(0, 6, 1.5), wind=Point((-.6, -.8), 2), snow=Group(roof=Number(0, .6, .12), drifts=Number(0, 2.5, .7))),
     materials=dict(facade=Finish("facade-coating", (.56, .10, .07), .15), belly=Finish("painted-steel", (.30, .32, .34), .25), crown=Finish("facade-coating", (.80, .81, .81), .15), foundation=Finish("concrete", (.58, .58, .57), .3),
                    frame=Finish("moulded", (.13, .14, .15), .15), trim=Finish("painted-steel", (.16, .17, .18), .15), door=Finish("painted-steel", (.82, .83, .82), .2), accent=Finish("facade-coating", (.84, .845, .84), .12),
                    spandrel=Finish("moulded", (.12, .14, .16), .1), ledge=Finish("painted-steel", (.34, .35, .36), .15), roof=Finish("painted-steel", (.46, .48, .49), .25), plant=Finish("painted-steel", (.70, .72, .73), .2),
@@ -252,7 +256,7 @@ def raised_station(k, parameters, components, materials):
                 for o in wall.openings:
                     if o.c.type == "door":
                         with wall.frame(k):
-                            stairs(k, o, looks)
+                            stairs(k, o, looks, p.leg.base if p.leg.base > 2 else 1.0)
         if p.snow.drifts:                                                   # what the wind drops behind the legs, along the sheltered side
             n = np.array(h.world(0, 1)) - np.array(h.world(0, 0)); lee = -1 if n @ np.array(p.wind) > 0 else 1; away = h.b + .4 + .5 * p.clearance
             line = [(*h.world(x * h.h, lee * (away + q)),) for x, q in ((-.9, .9), (-.3, 0), (.35, .5), (.95, 1.3))]

@@ -12,7 +12,7 @@ export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structu
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
 export const SURFACES = [['painted-boards', true], ['timber', true], ['painted-steel', true], ['corrugated', true], ['concrete', true],
   ['roofing', true], ['masonry', true], ['metal', true], ['moulded', true], ['glass', false], ['snow', false], ['ice', false],
-  ['brick', true], ['solar', true], ['foliage', true], ['asphalt', true], ['facade-coating', true]];
+  ['brick', true], ['solar', true], ['foliage', true], ['asphalt', true], ['facade-coating', true], ['coated-aluminium', true], ['brushed-stainless', true]];
 /** Surfaces without a set lie in the middle of the table; the layers of the textures go on behind them. */
 const PLAIN = SURFACES.filter(([, textured]) => !textured).length, BEHIND = SURFACES.findLastIndex(([, textured]) => !textured);
 const INDEX = Object.fromEntries(SURFACES.map(([name], i) => [name, i]));
@@ -28,16 +28,17 @@ const MAPS = ['baseColor', 'normal', 'orm', 'paint'];
 const LOOK = {
   'painted-boards': { pieces: [0, 28], jitter: 0.15, paint: 0.58, show: 0.42 }, timber: { pieces: [0, 26], jitter: 0.22 },
   'painted-steel': { pieces: [2, 3], jitter: 0.09, paint: 0.42, show: 0.06 }, corrugated: { pieces: [4, 2], jitter: 0.10, paint: 0.46, show: 0.15 },
-  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {}, asphalt: {}, 'facade-coating': {},
+  concrete: { pieces: [2, 3], jitter: 0.10 }, roofing: { pieces: [0, 4], jitter: 0.14 }, masonry: {}, metal: {}, moulded: {}, glass: {}, snow: {}, ice: {}, brick: {}, solar: {}, foliage: {}, asphalt: {}, 'facade-coating': {}, 'coated-aluminium': {}, 'brushed-stainless': {},
 };
 
 /** Validates the surface table: every textured surface once, at its index, all of one resolution. */
 export function normalizeSurfaces(json) {
   const list = json.materials, full = SURFACES.filter(([, textured]) => textured);
-  // Older immutable DEV packages predate the appended facade coating. Only the exact old prefix is allowed.
-  if (json.surfaceLayout !== undefined && json.surfaceLayout !== 'facade-coating-v1') throw new Error('Unknown surface layout');
-  const legacy = json.surfaceLayout === undefined && list?.length === full.length - 1;
-  const wanted = legacy ? full.slice(0, -1) : full;
+  // Immutable older packages keep the exact historical prefix and marker.
+  const layout = json.surfaceLayout;
+  const count = layout === undefined ? 13 : layout === 'facade-coating-v1' ? 14 : layout === 'architectural-metals-v1' ? 16 : 0;
+  if (!count) throw new Error('Unknown surface layout');
+  const wanted = full.slice(0, count);
   if (!Array.isArray(list) || list.length !== wanted.length) throw new Error(`Surface table needs ${wanted.length} surfaces`);
   const sorted = [...list].sort((a, b) => a.surfaceIndex - b.surfaceIndex);
   sorted.forEach((s, i) => {
@@ -229,7 +230,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
         const sunny = smoothstep(-0.3, 0.9, N.dot(SOUTH)).toVar(), open = smoothstep(0.45, 0.9, mask.g).toVar();
         const splash = smoothstep(0.75, 0, height.add(grimeAt.g.sub(0.5).mul(0.6))).mul(smoothstep(-1.2, -0.1, height).mul(0.6).add(0.4)).mul(land).mul(wall).toVar();
         // Each board, plate or sheet has faded in its own way.
-        const coating = is('facade-coating').toVar();
+        const coating = is('facade-coating').add(is('coated-aluminium')).add(is('brushed-stainless')).toVar();
         const vary = chance.sub(0.5).mul(piece.z).mul(smoothstep(1, 0.75, spread)).add(patchy.sub(0.5).mul(0.20)).add(large.sub(0.5).mul(0.16)).mul(mix(float(1), float(0.22), coating)).toVar();
         const shade = c.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).div(stats.x).toVar();
         // Roofs that a person could climb: grit and dust grey their covering. A spire sheds both and stays as dark as its slate.
@@ -283,7 +284,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
           If(land.greaterThan(0.5), () => {
             // On land the foot of a wall is damp from drifts and thaw. Algae like the side that the sun does not dry.
             damp.assign(smoothstep(0.38, 0.05, height.add(patchy.sub(0.5).mul(0.3)).add(fine.r.sub(0.5).mul(0.12))).mul(wall));
-            const green = splash.max(sheltered.mul(0.5)).mul(sunny.oneMinus()).mul(steel.add(is('metal')).oneMinus().saturate()).mul(smoothstep(0.35, 0.6, fine.g.mul(0.5).add(patchy.mul(0.5)))).mul(0.45).mul(mix(float(1), float(0.20), coating));
+            const green = splash.max(sheltered.mul(0.5)).mul(sunny.oneMinus()).mul(steel.add(is('metal')).add(is('brushed-stainless')).oneMinus().saturate()).mul(smoothstep(0.35, 0.6, fine.g.mul(0.5).add(patchy.mul(0.5)))).mul(0.45).mul(mix(float(1), float(0.20), coating));
             now.assign(mix(now.mul(damp.mul(-0.28).add(1)), vec3(0.085, 0.10, 0.055), green));
             bloom.assign(stone.mul(smoothstep(0.62, 0.8, fine.a.mul(0.5).add(grimeAt.r.mul(0.5)))).mul(0.14));
             now.assign(mix(now, vec3(0.66, 0.67, 0.66), bloom));
@@ -318,7 +319,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
           const wet = slime.max(damp.mul(0.45)).max(mask.b.mul(land.oneMinus()).mul(flat)).toVar();
           albedo.assign(mix(now, vec3(0.80, 0.82, 0.84), rime).mul(mix(float(1), float(0.7), wet)));
           rough.assign(mix(mix(filtered, float(0.9), rime), mix(float(0.25), float(0.55), slime), wet));
-          metallic.assign(is('metal').mul(cover.max(rime).oneMinus()).mul(dirt.mul(0.6).oneMinus()).mul(0.8));
+          metallic.assign(is('metal').mul(0.8).add(is('brushed-stainless')).mul(cover.max(rime).oneMinus()).mul(dirt.mul(0.6).oneMinus()));
         });
       };
 
@@ -379,7 +380,7 @@ export function createSimpleStructureMaterial({ colour, relief }, { shadowPositi
   const facts = varying(vec4(select(upright, 0, mask.r), mask.g, rough, select(isGlass, tint.a, 0))).toVar(), c = texture(colour, uv()).depth(paint.w.add(0.5).toInt()).toVar(), shade = c.rgb.dot(vec3(0.2126, 0.7152, 0.0722)).mul(kind.w).toVar();
   const material = new MeshStandardNodeMaterial({ name: SIMPLE_STRUCTURE }), textured = mix(c.rgb.mul(paint.rgb), paint.rgb.mul(mix(float(1), shade, kind.z)), kind.y), built = mix(paint.rgb, textured, kind.x);
   const snow = smoothstep(0.42, 0.58, facts.x.add(shade.sub(1).mul(0.12).mul(kind.x))).mul(smoothstep(0.3, 0.55, N.y));
-  material.colorNode = mix(built, vec3(0.888, 0.90, 0.912), snow); material.roughnessNode = mix(facts.z, 0.9, snow); material.metalnessNode = float(0); material.aoNode = facts.y; material.receivedShadowPositionNode = shadowPosition;
+  material.colorNode = mix(built, vec3(0.888, 0.90, 0.912), snow); material.roughnessNode = mix(facts.z, 0.9, snow); material.metalnessNode = varying(id.equal(INDEX['brushed-stainless']).toFloat()).mul(snow.oneMinus()); material.aoNode = facts.y; material.receivedShadowPositionNode = shadowPosition;
   material.emissiveNode = vec3(1, 0.62, 0.30).mul(facts.w).mul(420).mul(exposure); material.userData.exposure = exposure;
   return material;
 }
