@@ -10,6 +10,11 @@ on:
       - 'arctic-factory/contracts/**'
       - 'arctic-factory/sources/**'
       - '!arctic-factory/**/*.md'
+      # Neither a producer test nor the fixture build reads these. arctic-factory.yml tests them.
+      - '!arctic-factory/scenes/tests/**'
+      - '!arctic-factory/scenes/review_*.py'
+      - '!arctic-factory/scenes/benchmark_*.py'
+      - '!arctic-factory/scenes/af_scenes/settlement_*.py'
       # The lamps and the light are compared with the viewer, and the fixture build makes a package with its tools.
       - 'arctic-factory/runtime/src/lighting.js'
       - 'arctic-factory/runtime/src/yard-lights.js'
