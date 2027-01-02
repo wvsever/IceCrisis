@@ -99,8 +99,9 @@ jobs:
           tests 'structure tests' test_structures test_items test_landmark_green & b=$!
           tests 'definition tests' test_definitions test_harbour test_offices_stations test_ships & c=$!
           tests 'house tests' test_houses & d=$!
+          tests 'industrial and other tests' test_industrial test_weathering test_spruce test_survey test_snow_mesh test_render_quality test_png_memory test_blur_memory test_front_optics test_game_front test_game_ice & e=$!
           failed=0
-          for job in $a $b $c $d; do wait "$job" || failed=1; done
+          for job in $a $b $c $d $e; do wait "$job" || failed=1; done
           cat "$RUNNER_TEMP"/*tests.log
           exit "$failed"
       - name: Build the fixture landscape twice

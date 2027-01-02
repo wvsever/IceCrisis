@@ -37,7 +37,7 @@ The README files in the reserved directories document their boundaries; they are
 | docs/ | Specifications and acceptance requirements |
 | workstreams/ | Scoped parallel workstream briefs |
 | contracts/ | Machine-readable schemas, validators, stage guards and fixtures |
-| definitions/ | Declarative YAML structure source (planned loader; see specification) |
+| definitions/ | What structures look like, in YAML: [how to use it](definitions/README.md) |
 | sources/ | Dataset provenance receipts, not bulk third-party data |
 | producer/ | Offline Blender and terrain tooling |
 | development/ | Isolated immutable DEV and TST revisions |
