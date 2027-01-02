@@ -1,0 +1,57 @@
+{
+  "assetId": "rally-car",
+  "dependencies": [],
+  "exporter": "3d-factory/producer/rally_car.py",
+  "files": [
+    {
+      "bytes": 1095,
+      "commit": "ac82787e1cf3c59808a8b5b76ffc2c503268fd86",
+      "path": "3d-factory/development/assets/rally-car/a2f52e052e600aca21fb20a9fab74fdbd1cf7fa2d72ca3944db9bacad40ec385/manifest.json",
+      "role": "manifest",
+      "sha256": "dcbaa7ad68a072ec3b13a112c109248edebfec857abc47bea66d8395a04a7c32"
+    },
+    {
+      "bytes": 687,
+      "commit": "ac82787e1cf3c59808a8b5b76ffc2c503268fd86",
+      "path": "3d-factory/development/assets/rally-car/a2f52e052e600aca21fb20a9fab74fdbd1cf7fa2d72ca3944db9bacad40ec385/master.json",
+      "role": "manifest",
+      "sha256": "c4c0e320616b554d29c122aa2edd0c0d5494c81c20466408813bdb922c937acb"
+    },
+    {
+      "bytes": 1706300,
+      "commit": "ac82787e1cf3c59808a8b5b76ffc2c503268fd86",
+      "path": "3d-factory/development/assets/rally-car/a2f52e052e600aca21fb20a9fab74fdbd1cf7fa2d72ca3944db9bacad40ec385/rally-car.glb",
+      "role": "runtime-glb",
+      "sha256": "a2f52e052e600aca21fb20a9fab74fdbd1cf7fa2d72ca3944db9bacad40ec385"
+    }
+  ],
+  "kind": "model",
+  "licence": {
+    "attribution": "IceCrisis 3D Factory",
+    "name": "Proprietary - IceCrisis project"
+  },
+  "limitations": [
+    "Plain colours without textures: the livery, the number, dirt and snow are the work of the game that draws it.",
+    "The doors do not open. The driver is made to be seen through glass: of the bear only what shows above the doors is there, and it moves only its arms. Its skin holds the way of the hair, and the game makes the coat.",
+    "It shows no damage.",
+    "About 128000 triangles with its four wheels, before the game simplifies them; its speed on a real graphics card is not measured."
+  ],
+  "outside": [
+    {
+      "bytes": 2681390,
+      "manifest": "3d-factory/development/assets/rally-car/a2f52e052e600aca21fb20a9fab74fdbd1cf7fa2d72ca3944db9bacad40ec385/master.json",
+      "role": "editable-master",
+      "sha256": "6285295b1104a72f7cbc40bdfd75434be7101205774d0a17e641b7dbce8c2aa4"
+    }
+  ],
+  "provenance": "Made by 3d-factory/producer/rally_car.py with NumPy: an invented small hatchback on wide arches, with the polar bear of this factory at the wheel (3d-factory/producer/rally_bear.py seats the registered model polar-bear-cub). Every other shape is made by this code, without badge or name of a real car. No geometry, textures or photographs of others.",
+  "rig": {
+    "animations": "none",
+    "version": "parts body, wheel, driver and steering"
+  },
+  "schemaVersion": 1,
+  "title": "Rally car of Bear Left Rally",
+  "revision": "38be49e006ed6ce0362d4376f019ad6bd5b02ef4a9916e26254ccdf69ef5c4e5",
+  "stage": "DEV",
+  "stageReceipt": null
+}

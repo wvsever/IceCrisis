@@ -1,15 +1,16 @@
 /**
  * What stands beside the road, and what happens to a car that hits it. One list for the rules and for the picture, so what is seen is what is hit. Pure.
- * Heaps of ice, gates, rocks, trees, cabins, cairns, racks and the railings of bridges stop a car. Poles, signs and cloths fall over and lie there for the rest of the run.
+ * Heaps of ice, gates, rocks, trees, cabins, cairns, racks and the railings of bridges and the walls of a tunnel stop a car. Poles, signs and cloths fall over and lie there for the rest of the run.
  */
 import { smooth } from '../../../../arctic-engine/core/rolling.ts';
 import { RALLY_CAR, type Car } from '../../../../arctic-engine/sim/car.ts';
 import type { Ground } from '../../../../arctic-engine/sim/ground.ts';
+import { ARM, BORE, CAVE } from './vallavik.ts';
 import type { Note } from '../../../../arctic-engine/sim/pace-notes.ts';
 import type { Road } from '../../../../arctic-engine/sim/road.ts';
 import { Solid as SolidOf, strike as hit, type Blow as Hit, type Body as Standing, type Fall } from '../../../../arctic-engine/sim/solid.ts';
 
-export type Kind = 'pole' | 'arrow' | 'cloth' | 'ice' | 'gate' | 'rock' | 'tree' | 'cabin' | 'cairn' | 'rack' | 'rail';
+export type Kind = 'pole' | 'arrow' | 'cloth' | 'ice' | 'gate' | 'rock' | 'tree' | 'cabin' | 'cairn' | 'rack' | 'rail' | 'wall';
 /** One of them, as the engine lets a car hit it. */
 export interface Body extends Standing { readonly kind: Kind; /** Place on the stage, and metres to the right of the road. */ readonly s: number; readonly side: number; /** Counts the bodies of a kind, and for signs the way they point. */ readonly n: number; readonly way: 'left' | 'right' }
 /** What falls over: the share of its speed that the car loses, and how hard that counts for what breaks. */
@@ -25,13 +26,13 @@ const some = (n: number, salt: number) => { let h = Math.imul(n + 1, 374761393) 
 
 export const Solid = SolidOf<Body>;
 export type Solid = SolidOf<Body>;
-export interface Places { road: Road; ground: Pick<Ground, 'height'>; notes: readonly Note[]; /** Metres from the middle of the road to the foot of its bank. */ edge: number; /** Metres from one heap of ice along the road to the next. */ every: number; /** Rocks where there would be heaps of ice. */ stones: boolean; start: number; splits: readonly number[]; finish: number; /** From and to along the road, and metres from the middle to the railings. */ bridges: readonly (readonly [from: number, to: number])[]; rail: number }
+export interface Places { road: Road; ground: Pick<Ground, 'height'>; notes: readonly Note[]; /** Metres from the middle of the road to the foot of its bank. */ edge: number; /** Metres from one heap of ice along the road to the next. */ every: number; /** Rocks where there would be heaps of ice. */ stones: boolean; start: number; splits: readonly number[]; finish: number; /** From and to along the road, and metres from the middle to the railings. */ bridges: readonly (readonly [from: number, to: number])[]; rail: number; /** Where the road lies in a mountain. */ tunnel: { readonly from: number; readonly to: number; dug(x: number, z: number): number } | null }
 /** Something that a stage has besides, in the order of its list. `along`: half its length along the road, where it is not round. */
 export interface Extra { kind: Kind; s: number; side: number; r: number; high: number; along?: number }
 /** Everything beside the road. `more`: what the land brings with it. `clear` says whether nothing stands within so many metres. */
-export function solidOf({ road, ground, notes, edge, every, stones, start, splits, finish, bridges, rail }: Places, more?: (clear: (x: number, z: number, far: number) => boolean) => readonly Extra[]): Solid {
+export function solidOf({ road, ground, notes, edge, every, stones, start, splits, finish, bridges, rail, tunnel }: Places, more?: (clear: (x: number, z: number, far: number) => boolean) => readonly Extra[]): Solid {
   const all: Body[] = [], add = (kind: Kind, s: number, side: number, r: number, high: number, n: number, along = 0, across = 0, way: 'left' | 'right' = 'left') => { const p = road.pointAt(s, side); all.push({ id: all.length, kind, x: p.x, z: p.z, ax: p.tx * along - p.tz * across, az: p.tz * along + p.tx * across, r, top: ground.height(p.x, p.z) + high, s, side, n, way }); };
-  const sharp = notes.filter((n) => n.kind === 'bend').filter((n) => n.grade <= 3), gates = [start, ...splits, finish], held = (s: number) => bridges.some(([a, b]) => s > a - 4 && s < b + 4);
+  const sharp = notes.filter((n) => n.kind === 'bend').filter((n) => n.grade <= 3), gates = [start, ...splits, finish], held = (s: number) => bridges.some(([a, b]) => s > a - 4 && s < b + 4) || (!!tunnel && s > tunnel.from - 9 && s < tunnel.to + 9);
   // Poles every 25 metres: even ones left, odd ones right.
   for (let s = 12, n = 0; s < road.length - 8; s += 25, n++) if (!held(s)) for (const way of [0, 1] as const) add('pole', s, (way ? 1 : -1) * (edge + 1.9 + Math.sin(n * 2.7 + way) * 0.25), 0.05, 1.7, n * 2 + way);
   // Arrows on the outside of sharp bends.
@@ -54,7 +55,27 @@ export function solidOf({ road, ground, notes, edge, every, stones, start, split
     const many = Math.ceil((b - a + 2 * RUN) / 6), long = (b - a + 2 * RUN) / many, out = (s: number) => rail + (edge + 0.85 - rail) * smooth(2, 22, Math.max(a - s, s - b));
     for (let k = 0; k < many; k++) for (const way of [-1, 1]) { const s = a - RUN + k * long, from = out(s), to = out(s + long); add('rail', s + long / 2, (way * (from + to)) / 2, 0.1, 1.15, n++, long / 2, (way * (to - from)) / 2); }
   }
+  if (tunnel) walls(road, tunnel, (x, z, ax, az, r, high, s, side) => all.push({ id: all.length, kind: 'wall', x, z, ax, az, r, top: ground.height(x, z) + high, s, side, n: n++, way: 'left' }));
   return new Solid(all);
+}
+
+/** The walls of a tunnel and of the cavern in it, the pillar, and the barriers before the closed tunnel. */
+function walls(road: Road, { from, to, dug }: { from: number; to: number; dug(x: number, z: number): number }, add: (x: number, z: number, ax: number, az: number, r: number, high: number, s: number, side: number) => void) {
+  const THICK = 0.3, BOX = 42, near = (x: number, z: number) => Math.max(Math.abs(x - CAVE.x), Math.abs(z - CAVE.z)) < BOX, long = 4;
+  for (let s = from; s < to; s += long) for (const way of [-1, 1]) { const side = way * (BORE + THICK), a = road.pointAt(s, side), b = road.pointAt(Math.min(to, s + long), side); if (!near(a.x, a.z) || !near(b.x, b.z)) add((a.x + b.x) / 2, (a.z + b.z) / 2, (b.x - a.x) / 2, (b.z - a.z) / 2, THICK, 7, s + long / 2, side); }
+  // Where the tunnels run into the cavern the wall is the line at which nothing was dug any more, found square by square.
+  const edge = (x: number, z: number) => dug(x, z) - THICK, cut = (p: readonly [number, number, number], q: readonly [number, number, number]) => { const u = p[2] / (p[2] - q[2]); return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u] as const; };
+  for (let i = -BOX; i < BOX; i += 2) for (let j = -BOX; j < BOX; j += 2) {
+    const c = ([[0, 0], [2, 0], [2, 2], [0, 2]] as const).map(([a, b]) => { const x = CAVE.x + i + a, z = CAVE.z + j + b; return [x, z, edge(x, z)] as const; }), ends = c.flatMap((p, k) => { const q = c[(k + 1) % 4]!; return p[2] < 0 !== q[2] < 0 ? [cut(p, q)] : []; });
+    for (let k = 0; k + 1 < ends.length; k += 2) { const [p, q] = [ends[k]!, ends[k + 1]!], x = (p[0] + q[0]) / 2, z = (p[1] + q[1]) / 2, { s, side } = road.locate(x, z); add(x, z, (q[0] - p[0]) / 2, (q[1] - p[1]) / 2, THICK, 7, s, side); }
+  }
+  // The concrete on both sides of each mouth.
+  for (const s of [from, to]) for (const way of [-1, 1]) { const side = way * (BORE + 4.6), p = road.pointAt(s, side); add(p.x, p.z, -p.tz * 4, p.tx * 4, THICK, 7, s, side); }
+  // The signs at the end of the first tunnel: the post on the left at which one keeps right, and that on the right.
+  let s = from; while (Math.hypot(road.pointAt(s).x - CAVE.x, road.pointAt(s).z - CAVE.z) > CAVE.r + 4) s++;
+  for (const side of [-4.7, 4.9]) { const p = road.pointAt(s, side); add(p.x, p.z, 0, 0, 0.12, 3, s, side); }
+  const at = road.locate(CAVE.x, CAVE.z); add(CAVE.x, CAVE.z, 0, 0, CAVE.foot, 9, at.s, at.side);
+  const x = CAVE.x + ARM.tx * (CAVE.r + 7), z = CAVE.z + ARM.tz * (CAVE.r + 7), p = road.locate(x, z); add(x, z, -ARM.tz * (BORE + 2), ARM.tx * (BORE + 2), 0.35, 1, p.s, p.side);
 }
 
 /** A blow softer than this, in metres a second, is no blow: the car leans against something. Nobody hears or sees it. */

@@ -40,7 +40,7 @@ concurrency:
 env:
   HEAD_SHA: ${{ inputs.commit || github.event.pull_request.head.sha }}
   SCENE: ${{ inputs.scene || 'AF-LANDSCAPE-006' }}
-  CASE: ${{ github.event_name == 'pull_request' && 'office-overview:clear-daylight,office-front:clear-daylight,office-gable:clear-daylight,office-street:clear-daylight,office-chargers:clear-daylight' || format('{0}:{1}', inputs.camera, inputs.lighting) }}
+  CASE: ${{ github.event_name == 'pull_request' && 'office-overview:clear-daylight,office-front:clear-daylight,office-gable:clear-daylight,office-street:clear-daylight,office-chargers:clear-daylight,office-terrace:clear-daylight,office-west:clear-daylight,office-roof:clear-daylight,office-entry:clear-daylight,office-basement:clear-daylight,office-garage:clear-daylight' || format('{0}:{1}', inputs.camera, inputs.lighting) }}
   CORRELATION: ${{ inputs.ref_correlation }}
   PYTHONDONTWRITEBYTECODE: '1'
 defaults:
@@ -50,10 +50,10 @@ jobs:
   capture:
     name: Build the landscape and draw requested views
     runs-on: ubuntu-24.04
-    # PR review renders five full-resolution software WebGPU views. Keep the
-    # single-view REF dispatch budget unchanged; allow slow runner setup plus
-    # all five captures on PRs (run 53180678327 hit the former 20-minute limit).
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 35 || 20 }}
+    # PR review renders eleven full-resolution software WebGPU views.
+    # Keep the single-view REF dispatch budget and allowlist unchanged;
+    # build the shared package once for the complete architectural review.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 55 || 20 }}
     env:
       BLENDER_VERSION: '4.5.14'
       BLENDER_SHA256: '9ba871ff2ecd36526b77432745980b7e6664ecd0c7ca11c48849073dcfe06da3'
@@ -117,7 +117,7 @@ jobs:
         run: |
           set -euo pipefail
           IFS=, read -ra views <<< "$CASE"
-          [[ "${#views[@]}" -ge 1 && "${#views[@]}" -le 5 ]]
+          [[ "${#views[@]}" -ge 1 && "${#views[@]}" -le 11 ]]
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then [[ "${#views[@]}" == 1 ]]; fi
           for view in "${views[@]}"; do
             case "$SCENE:$view" in

@@ -36,6 +36,32 @@ class Office(unittest.TestCase):
         self.assertLess(camera["position"][0], self.parts["young-spruce-4"]["x"] - 2)
         self.assertLess(camera["target"][0], camera["position"][0])
 
+    def test_architectural_review_camera_coverage(self):
+        cameras = {c["id"]: c for c in LAYOUT["cameras"]}
+        expected = {"office-overview", "office-front", "office-gable",
+                    "office-street", "office-chargers", "office-terrace",
+                    "office-west", "office-roof", "office-entry",
+                    "office-basement", "office-garage"}
+        self.assertTrue(expected <= cameras.keys())
+        self.assertEqual(len(cameras), len(LAYOUT["cameras"]))
+        office = self.parts["office"]
+        x, y, z = (office[a] for a in ("x", "y", "z"))
+        for key in expected:
+            c = cameras[key]
+            self.assertTrue(np.isfinite(c["position"]).all())
+            self.assertTrue(np.isfinite(c["target"]).all())
+            self.assertGreater(np.linalg.norm(np.subtract(c["position"], c["target"])), 1)
+            self.assertGreater(c["near"], 0)
+            self.assertGreater(c["far"], c["near"])
+        self.assertLess(cameras["office-west"]["position"][0], x - landmark.HALF)
+        self.assertGreater(cameras["office-roof"]["position"][1], y + landmark.RIDGE)
+        self.assertGreater(cameras["office-entry"]["position"][0], x + 1)
+        self.assertGreater(cameras["office-entry"]["target"][2], z + landmark.BACK)
+        self.assertLess(cameras["office-basement"]["position"][2], z - landmark.BACK)
+        self.assertLess(cameras["office-basement"]["target"][1], y + landmark.FOOT)
+        self.assertGreater(cameras["office-garage"]["position"][0], x + landmark.HALF)
+        self.assertAlmostEqual(cameras["office-garage"]["target"][2], z + landmark.LANE["z"])
+
     def test_chargers(self):
         rows = np.reshape(numbers("CHARGERS"), (-1, 3))
         for n, (x, z, turned) in enumerate(rows, 1):

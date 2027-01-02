@@ -3,7 +3,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { WebGPURenderer } from 'three/webgpu';
 import { comb, Fur, FUR } from '../../../../arctic-engine/creatures/simulated-fur.ts';
 import { diffuseBounceVisibility } from '../../../../arctic-engine/tsl/indirect.ts';
-import { GameLights, lightOpen, printSun } from './light-shade';
+import { aroundBones, GameLights, lightOpen, printSun } from './light-shade';
 import { diffuseColor, dot, Fn, max, mix, uniform, vec3, type N } from './tsl';
 
 /** 0 to 1: how much of the light around her has come through blue ice. Snow in the caves is tinted the same way (see materials.ts); without it she would look yellow there. */
@@ -28,7 +28,7 @@ export class Locks {
   /** `root`: what the model stands in, and `size`: how large it is in there. `reach`: metres from the eye within which the locks are drawn. */
   constructor(root: Object3D, size: number, mine: boolean, private readonly reach: number) {
     let skin!: SkinnedMesh; root.traverse((o) => { if (!(o instanceof SkinnedMesh)) return; const { name } = o.material as MeshStandardMaterial; if (name === 'bear-coat') skin = o; if (name === 'bear-coat' || name === 'bear-fur') this.instead.push(o); });
-    const fur = this.fur = new Fur(root, skin, size, mine, true), below = fur.below!; fur.mesh.visible = below.visible = false; below.castShadow = true;
+    const fur = this.fur = new Fur(root, skin, size, mine, true), below = fur.below!; fur.mesh.visible = below.visible = false; below.castShadow = true; below.userData.whereabouts = aroundBones(below as unknown as SkinnedMesh);
     light(fur.mesh.material as Material); light(below.material as Material);
   }
   /** Call it when the bear has its pose, before `combLocks`. */

@@ -20,6 +20,10 @@ const VIEWS = {
   car: () => { rally.put(520, 18); rally.drive(50); rally.look(4.2, 2.4, 0.5); },
   // The bear behind the wheel, in a turn.
   driver: () => { rally.put(520, 14); rally.drive(50); rally.drive(14, { given: { gas: 0.6, wheel: 1 } }); rally.look(1.7, -2.1, 0.75); },
+  face: () => { rally.put(520, 14); rally.drive(50); rally.look(1.35, 2.3, 0.85); },
+  // Paint, shut lines and handle of a door, and the lamps.
+  door: () => { rally.put(520, 14); rally.drive(50); rally.look(2.3, 0.1, 0.5); },
+  lamps: () => { rally.put(520, 14); rally.drive(50); rally.look(0.9, 3.1, 0.6); },
   tail: () => { rally.put(1400, 24); rally.drive(90); rally.look(-4.4, -2.2, 0.9); },
   tracks: () => { rally.put(1960, 15); rally.drive(90); rally.look(-9, 3.4, 2.4); },
   cabin: () => { const b = rally.stage.solid.all.find((o) => o.kind === 'cabin'); rally.put(b ? b.s - 34 : 600, 8); rally.drive(20); },
@@ -29,6 +33,11 @@ const VIEWS = {
   // Heaps of ice behind a bend, a car that runs over the signs into one, and one that lies on its roof.
   heap: () => { const b = rally.stage.solid.all.find((o) => (o.kind === 'ice' || o.kind === 'rock') && o.s > 1000 && Math.abs(o.side) < 11); rally.put(b.s - 26, 16); rally.drive(20); },
   crash: () => { const b = rally.stage.solid.all.find((o) => (o.kind === 'ice' || o.kind === 'rock') && o.s > 1000 && Math.abs(o.side) < 11), c = rally.run.car; rally.put(b.s - 5, 0); const x = b.x - c.x, z = b.z - c.z, l = Math.hypot(x, z); Object.assign(c, { yaw: Math.atan2(x, z), vx: (x / l) * 15, vz: (z / l) * 15 }); rally.drive(50, { given: { gas: 1 } }); },
+  // What a hit leaves on the car: the nose into a heap of ice, seen from before it, and then from the side and behind.
+  broken: () => { rally.put(520, 14); rally.drive(50); rally.hurt(0.6, 1.9, 11); rally.hurt(-0.8, -0.1, 7); rally.hurt(0.5, -1.86, 9); rally.look(4.2, 2.4, 0.5); },
+  nose: () => rally.look(3.4, -1.3, 0.35),
+  flank: () => rally.look(0.4, 4, 0.6),
+  stern: () => rally.look(-4, -1.6, 0.5),
   roof: () => { rally.put(700, 14); Object.assign(rally.run.car, { wr: 6, vy: 3 }); rally.drive(110, { given: {} }); rally.look(5, 3.4, 1.4); },
   // The ghost is a little braver, so it is ahead after some seconds. The film shows the same run from beside the road.
   ghost: () => { rally.rival(0.74); rally.drive(182 + 560, { brave: 0.5, every: 30 }); },
@@ -45,6 +54,13 @@ const VIEWS = {
   // The open sea, from beside the road: waves on the rocks, and the nearest ferry; only where there is one.
   ferry: () => { const { car } = rally.run, { ferries } = rally.world.sea; rally.put(1290, 0); const near = () => ferries.ships.reduce((a, b) => (Math.hypot(a.x - car.x, a.z - car.z) < Math.hypot(b.x - car.x, b.z - car.z) ? a : b)), s = near(); rally.from([s.x + s.fx * 95 + s.fz * 70, 16, s.z + s.fz * 95 - s.fx * 70], [s.x, 7, s.z]); },
   surf: () => { rally.put(1290, 0); const c = rally.run.car, r = rally.world.sea.shore.rocks.filter((k) => k.much > 0.75).reduce((a, b) => (Math.hypot(a.x - c.x, a.z - c.z) < Math.hypot(b.x - c.x, b.z - c.z) ? a : b)); rally.drive(120); rally.from([r.x - r.tx * 16 - r.tz * 34, 5, r.z - r.tz * 16 + r.tx * 34], [r.x, 1.5, r.z], 5); },
+  // The tunnel: its mouth, in it, before the roundabout, around the pillar, and out again; only where there is one.
+  portal: () => { rally.put(rally.stage.tunnel.from - 62, 18); rally.drive(40); },
+  tunnel: () => { rally.put(rally.stage.tunnel.from + 60, 24); rally.drive(60); },
+  giveway: () => { rally.put(rally.stage.tunnel.from + 176, 12); rally.drive(20); },
+  roundabout: () => { rally.put(rally.stage.tunnel.from + 222, 9); rally.drive(50); },
+  pillar: () => { rally.put(rally.stage.tunnel.from + 250, 9); rally.drive(50); rally.look(-9, 5, 1.1, 62); },
+  out: () => { rally.put(rally.stage.tunnel.to - 46, 20); rally.drive(40); },
   finish: () => { rally.put(rally.stage.finish - 190, 26); rally.drive(150); },
 };
 /** Waits for the graphics card first: in software it is far behind. */
@@ -56,14 +72,14 @@ const whole = async () => { const end = await page.evaluate(() => { rally.begin(
 let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); };
 try {
   await witness(page); listen(page, (p) => errors.push(p)); const first = o.stage ?? COURSES[0].id, opened = await open(first); console.log(`${first}: ${opened.backend} on ${opened.gpu}`);
-  const bridged = await page.evaluate(() => rally.stage.bridges.length > 0), receipt = { opened, land: await page.evaluate(() => rally.land), views: {} };
+  const bridged = await page.evaluate(() => rally.stage.bridges.length > 0), tunnelled = await page.evaluate(() => !!rally.stage.tunnel), receipt = { opened, land: await page.evaluate(() => rally.land), views: {} };
   if (!o.only) await picture('menu');
   // From the menu. In software the numbers mean nothing; that there are some does.
   if (!o.only || o.only.split(',').includes('speed')) {
     await page.setViewportSize({ width: 160, height: 90 }); receipt.speed = await page.evaluate(async () => { await rally.measure(4); return document.getElementById('speed-words').textContent; }); console.log(receipt.speed); if (backend === 'webgpu' && !/the snow takes/.test(receipt.speed)) fail('the speed was not measured'); await page.setViewportSize({ width, height }); await page.waitForFunction((w) => innerWidth === w && document.getElementById('view').width === w, width);
   }
   for (const [name, run] of Object.entries(VIEWS)) {
-    if ((o.only && !o.only.split(',').includes(name)) || (['approach', 'crest', 'bridge', 'low', 'ferry', 'surf'].includes(name) && !bridged)) continue; const t = Date.now();
+    if ((o.only && !o.only.split(',').includes(name)) || (['approach', 'crest', 'bridge', 'low', 'ferry', 'surf'].includes(name) && !bridged) || (['portal', 'tunnel', 'giveway', 'roundabout', 'pillar', 'out'].includes(name) && !tunnelled)) continue; const t = Date.now();
     if (name !== 'start') await page.evaluate(() => { if (rally.phase !== 'run') rally.begin(); }); await page.evaluate(run); await picture(name); receipt.views[name] = await page.evaluate(() => ({ s: rally.run.s, tick: rally.run.tick, x: rally.run.car.x, z: rally.run.car.z, resets: rally.run.resets })); console.log(name, JSON.stringify(receipt.views[name]), `${((Date.now() - t) / 1000).toFixed(1)} s`);
   }
   // With real keys and the clock of the page, in a small window and without the ground, which software draws too slowly to drive on.

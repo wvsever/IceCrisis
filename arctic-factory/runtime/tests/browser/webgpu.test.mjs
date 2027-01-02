@@ -1,5 +1,6 @@
 // Real browser, real backend. Needs Chromium and a display: xvfb-run -a npm run test:browser
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,16 +32,38 @@ const open = async (kind, query, use) => {
   } finally { await browser.close(); }
 };
 
-test('native WebGPU renders the verified package and writes a complete receipt', { timeout: 300000 }, async () => {
+test('native WebGPU renders distinct waterline and coast views with complete original receipts', { timeout: 600000 }, async () => {
   const out = join(work, 'webgpu');
-  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases', 'fjord-waterline:clear-daylight', '--size', '320x180', '--no-build']), dist });
-  assert.deepEqual(summary.cases.map(c => c.problems), [[]]);
-  const record = JSON.parse(await readFile(join(out, 'fjord-waterline--clear-daylight.json'))), { receipt } = record;
-  assert.equal(receipt.backend.actual, 'webgpu'); assert.equal(receipt.backend.reversedDepth, true); assert.equal(receipt.backend.rendererRevision, '188');
-  assert.equal(receipt.package.scene.revision, scene.revision); assert.equal(receipt.package.assets.length, 4);
-  assert.ok(receipt.frame.triangles > 0 && receipt.lod.instances.length === scene.instances.length);
-  assert.deepEqual([record.image.width, record.image.height, record.commit], [320, 180, COMMIT]);
-  assert.deepEqual([record.packageProducer, summary.packageProducer], Array(2).fill({ commits: ['0'.repeat(40)], workingTreeDirty: false }));
+  const cameras = ['fjord-waterline', 'fjord-coast'], profile = 'clear-daylight';
+  const cases = cameras.map(camera => camera + ':' + profile).join(',');
+  const ids = cameras.map(camera => camera + '--' + profile);
+  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases', cases, '--size', '320x180', '--no-build']), dist });
+  assert.equal(summary.passed, true);
+  assert.deepEqual(summary.expected, ids);
+  assert.deepEqual(summary.missing, []);
+  assert.deepEqual(summary.cases.map(c => c.caseId), ids);
+  assert.deepEqual(summary.cases.map(c => c.problems), [[], []]);
+  const hashes = new Set();
+  for (const [i, id] of ids.entries()) {
+    const bytes = await readFile(join(out, id + '.json'));
+    const record = JSON.parse(bytes), { receipt } = record;
+    const png = await readFile(join(out, id + '.png'));
+    const hash = createHash('sha256').update(png).digest('hex');
+    assert.equal(record.passed, true);
+    assert.equal(receipt.backend.actual, 'webgpu'); assert.equal(receipt.backend.reversedDepth, true); assert.equal(receipt.backend.rendererRevision, '188');
+    assert.equal(receipt.camera.id, cameras[i]); assert.equal(receipt.lighting.id, profile);
+    assert.equal(receipt.package.scene.revision, scene.revision); assert.equal(receipt.package.assets.length, 4);
+    assert.ok(receipt.frame.triangles > 0 && receipt.lod.instances.length === scene.instances.length);
+    assert.deepEqual([record.image.width, record.image.height, record.commit], [320, 180, COMMIT]);
+    assert.deepEqual([record.packageProducer, summary.packageProducer], Array(2).fill({ commits: ['0'.repeat(40)], workingTreeDirty: false }));
+    assert.equal(record.image.bytes, png.length);
+    assert.equal(record.image.sha256, hash);
+    assert.equal(summary.cases[i].imageSha256, hash);
+    assert.equal(summary.cases[i].receiptSha256, createHash('sha256').update(bytes).digest('hex'));
+    assert.equal(summary.cases[i].backend, 'webgpu');
+    hashes.add(hash);
+  }
+  assert.equal(hashes.size, ids.length, 'different cameras must not reuse the same PNG');
 });
 
 test('forced WebGPU fails, and draws nothing, when WebGPU is disabled', { timeout: 300000 }, () =>
@@ -82,4 +105,25 @@ test('a corrupted package never reaches the renderer', { timeout: 120000 }, asyn
   const good = server; server = await serve({ dist, packageDir: bad });
   try { await open('webgpu', { mode: 'forceWebGPU' }, async (_, receipt) => { assert.equal(receipt.failure, 'hash-mismatch'); assert.equal(receipt.backend, null); }); }
   finally { await server.close(); server = good; }
+});
+
+test('shared software WebGPU scene captures two cameras and rejects a failed switch', { timeout: 400000 }, async () => {
+  const out = join(work, 'shared');
+  const summary = await capture({ ...parseArguments(['--package', packageDir, '--out', out, '--cases', 'fjord-waterline:clear-daylight,fjord-overview:neutral-overcast', '--size', '320x180', '--no-build', '--reuse-scene']), dist });
+  assert.equal(summary.captureMode, 'shared-scene');
+  assert.equal(summary.passed, true, JSON.stringify(summary.cases));
+  const records = await Promise.all(summary.expected.map(async id => JSON.parse(await readFile(join(out, id + '.json')))));
+  assert.deepEqual(records.map(r => r.receipt.captureSequence), [1, 2]);
+  assert.deepEqual(records.map(r => r.receipt.camera.id), ['fjord-waterline', 'fjord-overview']);
+  assert.deepEqual(records.map(r => r.receipt.lighting.id), ['clear-daylight', 'neutral-overcast']);
+  assert.equal(records[0].receipt.packageLoadMs, records[1].receipt.packageLoadMs);
+  assert.notEqual(records[0].image.sha256, records[1].image.sha256);
+  await open('webgpu', { mode: 'forceWebGPU', camera: 'fjord-waterline', profile: 'clear-daylight' }, async (page, receipt) => {
+    assert.equal(receipt.state, 'ready');
+    await page.evaluate(() => { window.__afCaptureNext('unknown-camera', 'clear-daylight'); });
+    await page.waitForFunction(() => window.__afReceipt.state === 'failed');
+    const failed = await page.evaluate(() => window.__afReceipt);
+    assert.equal(failed.captureSequence, 1);
+    assert.match(failed.errors.join('; '), /Unknown camera/);
+  });
 });

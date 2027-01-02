@@ -80,3 +80,10 @@ def describe(profile) -> Light:
         haze=tuple(v * t for v, t in zip(mix(scaled["zenith"], scaled["horizon"], low), tint)),
         haze_sunward=tuple(v * t for v, t in zip(mix(scaled["zenith"], mix(scaled["horizon"], scaled["sunward"], HAZE_SUNWARD), low), tint)),
         haze_per_metre=haze["densityPerMetre"], haze_height=haze.get("heightFalloffMetres") or 1e7)
+
+
+def stops(middle, bright):
+    """Stops to brighten a picture by, from log2 of its average light and of its brightest parts. It goes part of the way to middle
+    grey, so dusk stays darker than noon, and never so far that sunlit snow loses its drawing."""
+    wanted = 0.65 * (math.log2(0.18) - middle)
+    return round(max(-1.0, min(wanted, 2.0, max(0.0, 1.0 - bright))), 2)

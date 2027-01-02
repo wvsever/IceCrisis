@@ -141,7 +141,8 @@
                       "luminanceScale": {"$ref": "#/$defs/positive"}, "zenithScale": {"$ref": "#/$defs/positive"},
                       "horizonScale": {"$ref": "#/$defs/positive"}, "sunwardScale": {"$ref": "#/$defs/positive"},
                       "cloudCover": {"type": "number", "minimum": 0, "maximum": 1}, "cloudLuminance": {"type": "number", "minimum": 0},
-                      "glow": {"type": "number", "minimum": 0, "maximum": 1}
+                      "glow": {"type": "number", "minimum": 0, "maximum": 1},
+                      "groundAlbedo": {"type": "number", "minimum": 0, "maximum": 1}
                     }
                   }
                 }

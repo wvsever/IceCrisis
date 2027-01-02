@@ -9,8 +9,9 @@ export const VIEWS = ['behind', 'bonnet'] as const; export type ViewName = (type
 const aim = new Vector3(), { lerp, clamp } = MathUtils;
 export class RallyCamera {
   view: ViewName = 'behind'; private yaw = 0; private high = 0; private cut = true; private time = 0; private readonly shake = new Shake({ most: 1, fade: 2.6, reach: 0.12, pace: [51, 67] });
-  private readonly camera: PerspectiveCamera; private readonly height: (x: number, z: number) => number; private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
-  constructor(camera: PerspectiveCamera, height: (x: number, z: number) => number) { this.camera = camera; this.height = height; }
+  private readonly camera: PerspectiveCamera; private readonly height: (x: number, z: number) => number; private readonly free: (x: number, z: number) => boolean; private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
+  /** `free`: whether the eye can be at a place, and not in the rock beside a tunnel. */
+  constructor(camera: PerspectiveCamera, height: (x: number, z: number) => number, free: (x: number, z: number) => boolean = () => true) { this.camera = camera; this.height = height; this.free = free; }
   /** The next picture does not follow from the last. */
   jump() { this.cut = true; this.shake.stop(); }
   follow(at: Shown, car: Car, seconds: number) {
@@ -25,7 +26,7 @@ export class RallyCamera {
       const s = Math.sin(at.yaw), c = Math.cos(at.yaw), up = Math.sin(at.pitch); camera.position.set(at.x + s * 0.35 + sx * 0.3, at.y + 0.74 + up * 0.35 + sy * 0.3, at.z + c * 0.35);
       aim.set(camera.position.x + s * 10, camera.position.y + up * 10 - 0.9, camera.position.z + c * 10); camera.lookAt(aim); camera.rotateZ(turn(at.roll) * 0.8); return;
     }
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), back = 5.3 + fast * 1.1, x = at.x - s * back, z = at.z - c * back; camera.position.set(x + sx, Math.max(this.high + 1.42, this.height(x, z) + 0.7) + sy, z);
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), whole = 5.3 + fast * 1.1; let back = whole; while (back > 2.2 && !this.free(at.x - s * back, at.z - c * back)) back -= 0.3; const x = at.x - s * back, z = at.z - c * back; camera.position.set(x + sx, Math.max(this.high + 1.42, this.height(x, z) + 0.7) + sy, z);
     aim.set(at.x + s * 5, this.high + 0.45, at.z + c * 5); camera.lookAt(aim);
   }
   /** From a place beside the road, `up` metres over the snow, for the menu and the film: it looks at the car as it passes. */

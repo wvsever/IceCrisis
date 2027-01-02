@@ -8,6 +8,30 @@ addEventListener('error', e => note(e.message));
 addEventListener('unhandledrejection', e => note(e.reason?.message ?? e.reason));
 
 let runtime = null, pkg = null;
+let captureSequence = 0;
+
+async function draw(camera, profile, time) {
+  const previousErrors = [...receipt.errors];
+  await runtime.ready(camera, profile, time);
+  const report = runtime.report();
+  // Retain errors reported outside the runtime as well as GPU diagnostics.
+  const errors = [...new Set([...previousErrors, ...receipt.errors, ...report.errors])];
+  Object.assign(receipt, report, { errors, package: pkg.receipt, timeSeconds: time, captureSequence: ++captureSequence });
+  status.textContent = '';
+}
+
+// Only the local, isolated capture page exposes this data-only camera switch.
+// Mark loading synchronously so the caller cannot mistake the previous frame for a new one.
+function nextCapture(camera, profile) {
+  if (receipt.state !== 'ready' || runtime.state !== 'ready') throw new Error('capture runtime is not ready');
+  receipt.state = 'loading';
+  void draw(camera, profile, Number(query.get('time') ?? 0)).catch(e => {
+    note(e.message);
+    receipt.state = runtime.state === 'lost' ? 'lost' : 'failed';
+    receipt.failure = e.code ?? 'error';
+    status.textContent = `This view could not render.\n${e.message}`;
+  });
+}
 async function start() {
   const canvas = document.createElement('canvas');
   canvas.id = 'view'; document.getElementById('view').replaceWith(canvas);
@@ -19,15 +43,14 @@ async function start() {
   });
   receipt.backend = runtime.backend;
   const time = Number(query.get('time') ?? 0);
-  await runtime.ready(query.get('camera') ?? runtime.cameras[0], query.get('profile') ?? runtime.profiles[0], time);
-  Object.assign(receipt, runtime.report(), { package: pkg.receipt, timeSeconds: time });
-  status.textContent = '';
+  await draw(query.get('camera') ?? runtime.cameras[0], query.get('profile') ?? runtime.profiles[0], time);
 }
 try {
   const t = performance.now();
   pkg = await loadScenePackage(query.get('package') ?? '/package/', { buildKind: 'isolated' });
   receipt.packageLoadMs = Math.round(performance.now() - t);
   await start();
+  window.__afCaptureNext = nextCapture;
   window.__afTest = {
     loseDevice: () => runtime.backend.actual === 'webgpu' ? runtime.renderer.backend.device.destroy() : runtime.renderer.backend.gl.getExtension('WEBGL_lose_context').loseContext(),
     device: () => runtime.renderer.backend.device,

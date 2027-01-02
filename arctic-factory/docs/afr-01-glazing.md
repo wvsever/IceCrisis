@@ -35,3 +35,16 @@ Use the existing REF evidence retrieval; verify and inspect the originals before
 Numerical checks: normal and grazing incidence endpoints, finite clamped energy partition, neutral clear-glass attenuation, monotonic grazing reflection, zero frost/condensation defaults and bounded nonzero effects. Test sign/visibility for circular and rectangular panels, no missing colour attributes, unchanged existing lamp/ship semantics, and existing geometry/collision regression suite. Exercise actual WebGPU shader compilation and draw on software adapter; verify the reported backend, no fallback, and unchanged geometry and camera layout. Compare matched original PNGs and record measured observations; test Blender Cycles CPU separately when a compatible reference scene exists.
 
 No shader changes, local builds, new completed captures or photographic improvements are claimed by this increment. Continue with the first rendering candidate once the fresh original baseline has been inspected.
+
+## Iteration 1 — clear-pane backing and angular transmission
+
+Before modifying the shader, retrieved and inspected original exact-baseline front captures from other successful REF requests resolved to source `01e98b0d3157df5b2ad52fc6856b3cc368484f9c`, scene revision `r-e4836f1fdb021179d9f1eb72395bcdad`, layout SHA-256 `bdd30710e42bcaf08bc47abd7b5bcba8f639e30b48cdd268ac7c25996ad7553a`. Both 1920×1080 originals and archive hashes verified:
+
+| Lighting | Receipt | PNG SHA-256 |
+| --- | --- | --- |
+| Clear daylight | [REF](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-31b7e9a1-84c6-4f20-9b2d-ff11ec903001.json) | `16ef36837aebdb40b70b3d00f34a688934d5c363368325a95921008597f51264` |
+| Neutral overcast | [REF](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-8b519762-4bdb-4af7-839a-4f90ad5d4c61.json) | `f6f08a70961e4ae9efec9d3667c72dbf47aaed484122e19c273696041d8ec5b2` |
+
+Both views show uniformly dark clear panes and a brown lit backing. Candidate: raise only the clear-room backing luminance toward neutral (linear floor 0.12, blend 0.85; artistic trial), then attenuate that room proxy with the existing engine's four-interface Schlick model. Preserve curtain classification, signal colours, full-size no-room sentinel, geometry, masks and frost. Keep the existing specular override and normal tilt for this isolated iteration; avoid changing lighting while comparing. This remains an opaque proxy and does not guarantee exact energy conservation in Three's full BRDF. The distant simple material and Cycles rendering are unchanged.
+
+The code branch starts from `0e22edd0846c86bb713015b23f13719bb8ff7404`. Intervening scene/lighting changes can confound comparison; capture the same cameras at both that parent and candidate where necessary, and isolate the window regions. No new visual quality or full WebGPU compilation claim until original candidate captures are verified. Numeric tests exercise the same scalar expressions as the TSL path but cannot replace a rendered frame.
