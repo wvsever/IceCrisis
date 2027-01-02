@@ -1,6 +1,7 @@
 """Solar roofs, their trim and rain pipes."""
 import numpy as np
 from ..houses_snow import cut, noise, smooth
+from . import worn
 
 
 def solar_modules(k, long, way, columns, rows, length, frame):
@@ -33,7 +34,7 @@ def solar_roof(k, x0, x1, middle, run, eave, ridge, columns, rows, length, cover
             long = x1 - x0; lower = slope + .22
             k.box((0, -.02, lower / 2), (long, .16, lower), *covering)
             if k.detail < 2:
-                k.box((0, .02, lower + .05), (long, .14, .12), *trim.worn(.1))       # gutter
+                k.box((0, .02, lower + .05), (long, .14, .12), *worn(trim, .1))       # gutter
             solar_modules(k, long, way, columns, rows, length, trim)
             m = ((84, 26), (26, 9), (9, 4))[k.detail]; X, Z = np.meshgrid(np.linspace(-long / 2, long / 2, m[0]), np.linspace(lower + .1, 0, m[1]))
             big, mid = noise(k, f"roof{way}", X / 3.3 + 50, Z / 2.6 + 50), noise(k, f"roofs{way}", X / .8 + 50, Z / .7 + 50)

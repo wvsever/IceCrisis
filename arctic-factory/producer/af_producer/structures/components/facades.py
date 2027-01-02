@@ -1,6 +1,7 @@
 """Walls, their joints and what the wind leaves against them."""
 import numpy as np
 from ..houses_snow import cut, noise
+from . import shaded
 
 
 def clad_wall(k, half, low, top, finish, holes=()):
@@ -22,7 +23,7 @@ def gable_outline(run, low, eave, ridge):
 def staggered_joints(run, low, eave, ridge, upright, level, width):
     """The outlines of cladding joints on a gable, cut to its edge.
 
-    The layout is in shares of the width and of the full height: `upright` has (u, from, to), where `to` may be None for
+    The layout is in shares of the width and of the full height: `upright` has (u, from, to), or (u, from) for
     up to the roof, and `level` has (from, to, v).
     """
     def u(q):
@@ -45,7 +46,7 @@ def staggered_joints(run, low, eave, ridge, upright, level, width):
                 result.append(tuple(a[j] + t * (b[j] - a[j]) for j in range(2)))
         return result
     half = width / 2
-    lines = [(u(q), v(a), u(q), roof(u(q)) if b is None else v(b)) for q, a, b in upright]
+    lines = [(u(q), v(a), u(q), v(b[0]) if b else roof(u(q))) for q, a, *b in upright]
     lines += [(u(a), v(q), u(b), v(q)) for a, b, q in level]
     slope = (ridge - eave) / run
     edges = (lambda a: a[0] + run, lambda a: run - a[0], lambda a: a[1] - low,
@@ -79,7 +80,7 @@ def masonry_wall(k, name, half, low, foot, top, brick, plaster, windows=(), squa
     k.box((0, foot, .02), (2 * half, .05, .045), *plaster, skip="-z")
     k.box((0, top - .28, .016), (2 * half, .11, .036), *brick, skip="-z")
     for u, y, w, h in (x for x in windows if x[1] > foot):
-        k.box((u, y + h + .115, .010), (w + .24, .22, .024), *brick.shaded(.96), along="y", skip="-z")
+        k.box((u, y + h + .115, .010), (w + .24, .22, .024), *shaded(brick, .96), along="y", skip="-z")
     n = (int(half * 14), int(half * 4))[d]; U, Y = np.meshgrid(np.linspace(-half, half, n), np.linspace(-.15, 1.0, (20, 8)[d])); far = lambda a, b, e: noise(k, f"{name}{e}", U / a + 50, Y / b + 50)
     hold = .10 + .75 * far(1.9, 9, "tongue") ** 1.6 + .34 * (far(.34, .5, "tear") - .5) + .10 * (far(.10, .12, "crumb") - .5) - Y
     for u, y, w, h in (x for x in windows if x[1] < foot):

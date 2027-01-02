@@ -1,6 +1,6 @@
 # Reusable structure components
 
-Parts of buildings that draw with the [Kit](../kit.py) in the frame of their host: u to the right, y up, +z outwards. They take dimensions and a `Finish` (surface, colour, wear) as arguments and know no particular building; the caller reads those from a [definition](../../../../definitions/README.md).
+Parts of buildings that draw with the [Kit](../kit.py) in the frame of their host: u to the right, y up, +z outwards. They take dimensions and a `Finish` (surface, tint, wear) as arguments and know no particular building; the caller reads those from a [definition](../../../../definitions/README.md).
 
 | Module | Draws |
 | --- | --- |

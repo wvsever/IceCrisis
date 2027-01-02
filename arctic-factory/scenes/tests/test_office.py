@@ -97,10 +97,10 @@ class Office(unittest.TestCase):
     def test_terrace(self):
         text = (RULES / "yard.ts").read_text(encoding="utf-8")
         x, up, z = map(float, re.search(r"EGG = \[(-?[\d.]+), LEVEL \+ ([\d.]+), ([\d.]+)\]", text).groups())
-        self.assertAlmostEqual(x, HQ.components["cooker"]["position"][0]); self.assertAlmostEqual(z, self.office + HQ.components["cooker"]["position"][1]); self.assertAlmostEqual(up, HQ.terrace)
-        for name, place in (("TABLE", HQ.components["table"]["position"]), ("CRATE", HQ.components["crates"]["position"])):
+        self.assertAlmostEqual(x, HQ.components["cooker"].position[0]); self.assertAlmostEqual(z, self.office + HQ.components["cooker"].position[2]); self.assertAlmostEqual(up, HQ.terrace)
+        for name, place in (("TABLE", HQ.components["table"].position), ("CRATE", HQ.components["crates"].position)):
             at = numbers(name, "meal.ts")
-            self.assertAlmostEqual(at["x"], place[0]); self.assertAlmostEqual(at["z"], self.office + place[1])
+            self.assertAlmostEqual(at["x"], place[0]); self.assertAlmostEqual(at["z"], self.office + place[2])
 
 
 if __name__ == "__main__":

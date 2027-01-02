@@ -2,28 +2,27 @@
 
 The office is an artistic reading of a real one, drawn from written proportions and never from measurements, and it bears no name, number or sign.
 Its long front faces -Z to the car park, the white gable stands over the end at +X, and the street with the entrance lies at +Z.
-What it looks like stands in definitions/structures/buildings/aguilonius-headquarters.yaml, and how it is made in offices.py.
+What it looks like stands in definitions/structures/buildings/aguilonius-headquarters.yaml, and how it is made in generators/terrace_office.py.
 The car park level is Y = 0. Plants are in landmark_green.py.
 """
+import importlib
 import numpy as np
 from .houses_snow import FLOWN, SNOW, cut, noise, pillow, smooth
+from .design import Defined
 from .kit import Part
-from .offices import plan, terrace_office
 from .shapes import _spline, block
 from .landmark_green import beech, hedge, spruce, spruce_small, spruce_broad, spruce_young_narrow
 
 GREY = (.44, .465, .49)                                 # fence and gate
+HEADQUARTERS = "aguilonius-headquarters"               # the definition of the office
 LOW = -1.4                                              # how deep everything stands in the ground
 
 
 def headquarters():
     """The office as its definition describes it: dimensions, places and the drive, for whoever must fit in with them."""
-    return plan("aguilonius-headquarters")
-
-
-def office(k):
-    """Two storeys: dark brick below with a terrace on top, and a white house under solar modules that juts out over it."""
-    terrace_office(k, headquarters())
+    from .generators.terrace_office import Plan
+    design = importlib.import_module(f"{__package__}.definitions").resolve(HEADQUARTERS)      # not seen by the cache: Part.reads names it instead
+    return Plan(design.parameters, design.components, design.materials)
 
 
 # ---- the chargers --------------------------------------------------------------------------------------------------------
@@ -300,8 +299,8 @@ def parking(k):
 
 
 PARTS = (
-    Part("parking", "Paved car park on a snowy apron", "water", parking, dry=True),
-    Part("office", "Head office with terrace, white upper floor and solar roof", "land", office),
+    Part("parking", "Paved car park on a snowy apron", "water", parking, dry=True, reads=(HEADQUARTERS,)),
+    Defined("office"),
     Part("charger", "Charging post", "land", charger), Part("charger_hit", "Charging post, struck", "land", charger_hit), Part("charger_broken", "Charging post, broken off", "land", charger_broken),
     Part("fence", "Steel fence with spear tips, four metres", "land", fence), Part("gate", "Sliding gate, six metres", "land", gate),
     Part("hedge", "Laurel hedge under snow, four metres", "land", hedge), Part("yard_lamp", "Lamp of the car park", "land", yard_lamp), Part("snow_bank", "Ploughed snow, six metres", "land", snow_bank),

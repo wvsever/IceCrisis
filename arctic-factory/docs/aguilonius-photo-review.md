@@ -118,10 +118,11 @@ Source inspection identifies two additional likely contributors: the coarse park
 
 ## Migration to a definition
 
-Since 2 January 2027 the office is drawn by `structures/offices.py` from [aguilonius-headquarters.yaml](../definitions/structures/buildings/aguilonius-headquarters.yaml). The constants that this review mentions by name are gone from `landmark.py`; the definition is the only place for them. It changes no geometry: the GLB of every part of AF-LANDMARK-001 is byte for byte the same as at `3b698a05`, at all three levels of detail and with the full occlusion bake.
+Since 2 January 2027 the office is drawn by `structures/generators/terrace_office.py` from [aguilonius-headquarters.yaml](../definitions/structures/buildings/aguilonius-headquarters.yaml). The constants that this review mentions by name are gone from `landmark.py`; the definition is the only place for them. It changes no geometry: the GLB of every part of AF-LANDMARK-001 is byte for byte the same as at `48bf2fc6`, at all three levels of detail and with the full occlusion bake.
 
 | Correction | Where it stands now |
 | --- | --- |
+| Clean satin finish of the white cladding and the black block | `materials`: `cladding`, `entrance-wall` |
 | Dark office brick, smooth plinth, neutral blinds and glazing | `materials`: `brick`, `plaster`, `blind-*`, `glass-*`, `band-glass` |
 | Solar modules that stay visible, 17 by 3 on each slope | `parameters.roof` |
 | Staggered rectangular cladding, wider joints far away | component `gable-cladding` |

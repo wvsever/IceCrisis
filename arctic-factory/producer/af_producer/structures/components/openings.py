@@ -1,7 +1,7 @@
 """Windows, doors and shutters."""
 import numpy as np
 from ..houses_snow import pillow
-from . import between, reveal
+from . import between, reveal, shaded, worn
 
 
 def vertical_blinds(k, u, y, w, h, panes, z, tints, pitch=.095):
@@ -135,7 +135,7 @@ def roller_shutter(k, u, y, w, h, looks, deep=.075, slat=.065):
     left, right, top = u - w / 2, u + w / 2, y + h
     z = -deep if k.detail < 2 else .004
     if k.detail < 2:
-        reveal(k, left, y, right, top, z, looks["guide"].worn(.06))
+        reveal(k, left, y, right, top, z, worn(looks["guide"], .06))
     with k.using(snow=0.0):
         k.panel((left, y, z), (right, y, z), (left, top, z), *looks["curtain"])
         for x in (left + .025, right - .025):
@@ -146,4 +146,4 @@ def roller_shutter(k, u, y, w, h, looks, deep=.075, slat=.065):
             for i in range(1, count):
                 v = y + h * i / count
                 k.panel((left + .05, v - .003, z + .002), (right - .05, v - .003, z + .002), (left + .05, v + .003, z + .002),
-                        *looks["curtain"].shaded(.86))
+                        *shaded(looks["curtain"], .86))

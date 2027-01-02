@@ -1,22 +1,16 @@
-"""Reusable parts of buildings. Each function draws with a Kit in the frame of its host, and takes its looks as arguments.
+"""Components that several generators draw. See design.component.
 
 In the frame of a wall u runs to the right, y up and +z outwards. Nothing in here knows a particular building: dimensions,
-colours and places come from the caller, which reads them from a definition.
+colours and places come from the caller, which has them from a definition.
 """
-from typing import NamedTuple
 
 
-class Finish(NamedTuple):
-    """What a face is made of: a surface of surfaces.py, its colour and its wear. Goes into a Kit call as *finish."""
-    surface: str
-    tint: tuple
-    wear: float = .2
+def worn(finish, wear):
+    return finish._replace(wear=wear)
 
-    def worn(self, wear):
-        return self._replace(wear=wear)
 
-    def shaded(self, factor):
-        return self._replace(tint=tuple(c * factor for c in self.tint))
+def shaded(finish, factor):
+    return finish._replace(tint=tuple(c * factor for c in finish.tint))
 
 
 def between(a, b, t):
