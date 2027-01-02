@@ -16,10 +16,13 @@ import numpy as np
 
 from .scene_light import ABSORPTION_WATER, describe
 from .structures.surfaces import SURFACES
+from .structures.kit import PANE
 
 PAINTED = {"painted-boards": 0.58, "painted-steel": 0.42, "corrugated": 0.46}     # roughness of sound paint
 UPRIGHT = 0.45                                                                     # as in structures/kit.py
 AIR, LAMPS = "af-air", "af-lamps"
+# Match runtime/src/glazing-optics.js. This is a backed-pane approximation, not a transmissive solid.
+GLASS_IOR, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE = 1.5, 0.12, 0.85
 
 
 class Nodes:
@@ -319,14 +322,11 @@ class Library:
     def surface(self, n, index, name):
         mask, _ = n.attribute("AFMASK")
         colour, wear = n.attribute("AFTINT")
-        paint = n.new("ShaderNodeGamma", (colour, 2.2))
+        paint = srgb_to_linear(n, colour)
         settled = n.split(mask)[0]
         normal = n.new("ShaderNodeNewGeometry", output="Normal")
         if name == "glass":
-            glow = n.tree.nodes.new("ShaderNodeGroup")
-            glow.node_tree = bpy.data.node_groups[LAMPS]
-            strength = n.mul(wear, glow.outputs[0])
-            return principled(n, n.grey(0.12, paint), 0.03, None, emission=(rgba((1, 0.62, 0.30)), strength), ior=1.9), None
+            return backed_glazing(n, mask, colour, paint, wear), None
         if name == "snow":
             white, rough, height = self.snow_look(n)
             return principled(n, white, rough, bumped(n, n.mul(height, 0.5)), subsurface=(0.25, (0.03, 0.045, 0.06))), None
@@ -364,6 +364,59 @@ class Library:
         pixels = np.empty(len(image.pixels), np.float32)
         image.pixels.foreach_get(pixels)
         return float((np.clip(pixels.reshape(-1, 4)[:, :3], 0, 1) ** 2.2 @ np.float32((0.2126, 0.7152, 0.0722))).mean())
+
+
+def srgb_to_linear(n, colour):
+    """The packed AFTINT attribute contains sRGB numbers, not linear reflectance."""
+    channels = []
+    for value in n.split(colour)[:3]:
+        low = n.mul(value, 1 / 12.92)
+        high = n.math("POWER", n.mul(n.add(value, 0.055), 1 / 1.055), 2.4)
+        channels.append(n.blend(n.math("GREATER_THAN", value, 0.04045), low, high))
+    return n.new("ShaderNodeCombineColor", channels)
+
+
+def backed_glazing(n, mask, encoded, paint, wear):
+    """Reflective dielectric over the contract's encoded backing, retaining lamps and blinds.
+
+    Most generated windows have no modeled room behind their face. True BSDF
+    transmission would expose opaque walls or empty space, so approximate the
+    four optical interfaces and let Cycles trace the front-surface reflections.
+    """
+    width = n.mul(n.split(mask)[0], PANE)
+    has_room = n.math("LESS_THAN", width, PANE - 0.03)
+    r, g, b = n.split(encoded)[:3]
+    maximum = n.math("MAXIMUM", n.math("MAXIMUM", r, g), b)
+    minimum = n.math("MINIMUM", n.math("MINIMUM", r, g), b)
+    signal = n.math("GREATER_THAN", n.math("SUBTRACT", maximum, minimum), 0.45)
+    optical = n.mul(has_room, n.math("SUBTRACT", 1.0, signal))
+
+    r, g, b = n.split(paint)[:3]
+    cloth = n.ramp(n.math("MINIMUM", n.math("MINIMUM", r, g), b), 0.08, 0.11)
+    clear = n.mul(optical, n.math("SUBTRACT", 1.0, cloth))
+    neutral = n.math("MAXIMUM", n.add(n.add(n.mul(r, 0.2126), n.mul(g, 0.7152)), n.mul(b, 0.0722)), GLASS_BACKING_FLOOR)
+    grey = n.new("ShaderNodeCombineColor", (neutral, neutral, neutral))
+    backing = n.mix(clear, paint, n.mix(GLASS_BACKING_NEUTRAL_SHARE, paint, grey))
+
+    # Use the same Schlick four-interface attenuation as the runtime glazing
+    # recipe, but retain an opaque backing and real front-surface reflections.
+    normal = n.new("ShaderNodeNewGeometry", output="Normal")
+    incoming = n.new("ShaderNodeNewGeometry", output="Incoming")
+    dot = n.new("ShaderNodeVectorMath", (normal, incoming), output="Value", operation="DOT_PRODUCT")
+    cosine = n.math("ABSOLUTE", dot)
+    grazing = n.math("SUBTRACT", 1.0, cosine, clamp=True)
+    f0 = ((GLASS_IOR - 1) / (GLASS_IOR + 1)) ** 2
+    reflection = n.add(f0, n.mul(1 - f0, n.math("POWER", grazing, 5)))
+    through = n.math("DIVIDE", n.math("SUBTRACT", 1.0, reflection), n.add(1.0, n.mul(3.0, reflection)))
+    attenuation = n.blend(optical, 1.0, through)
+
+    glow = n.tree.nodes.new("ShaderNodeGroup")
+    glow.node_tree = bpy.data.node_groups[LAMPS]
+    strength = n.mul(n.mul(wear, glow.outputs[0]), attenuation)
+    light_colour = n.mix(signal, rgba((1, 0.62, 0.30)), paint)
+    colour = n.mix(optical, n.grey(0.12, paint), n.grey(attenuation, backing))
+    return principled(n, colour, n.blend(optical, 0.03, 0.07), None,
+                      emission=(light_colour, strength), ior=n.blend(optical, 1.9, GLASS_IOR))
 
 
 def clay(n):
