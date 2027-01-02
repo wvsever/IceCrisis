@@ -49,7 +49,7 @@ const off = (x: number, z: number) => Math.hypot(x - cx, z - cz);
 const ARM = (() => { const [x, z] = MIDDLES.find((l) => l.every((p) => p[0] < cx && p[1] < cz))!.at(-1)!, l = off(x, z); return { tx: (x - cx) / l, tz: (z - cz) / l, long: 96, bar: 47 }; })();
 const armOf = (x: number, z: number) => { const dx = x - cx, dz = z - cz, along = dx * ARM.tx + dz * ARM.tz, t = Math.max(0, Math.min(ARM.long, along)); return { along, side: dz * ARM.tx - dx * ARM.tz, far: Math.hypot(dx - ARM.tx * t, dz - ARM.tz * t) }; };
 /** The measured walls near the middle, and farther out a tunnel of the same width everywhere. */
-const dugOf = (x: number, z: number, far: number) => { const r = off(x, z), u = smooth(56, 68, r), bore = Math.min(far, armOf(x, z).far) - BORE; return u >= 1 ? bore : signed(WALLS, ROOM, x, z) * (1 - u) + bore * u; };
+const dugOf = (x: number, z: number, far: number) => { const r = off(x, z), u = smooth(51, 60, r), bore = Math.min(far, armOf(x, z).far) - BORE; return u >= 1 ? bore : signed(WALLS, ROOM, x, z) * (1 - u) + bore * u; };
 /** The island in the middle, the small ones before it, and the kerbs along the walls. */
 const islands = (x: number, z: number) => { let most = KERB.island - off(x, z); for (const l of ISLANDS) { const d = nearest(l, x, z, true).far; most = Math.max(most, within(l, x, z) ? d : -d); } return most; };
 const behindKerb = (x: number, z: number, far: number) => (off(x, z) > KERB.gone + 8 ? Math.min(far, armOf(x, z).far) - KERB.road : Math.max(islands(x, z), signed(KERBS, ROAD, x, z)));
@@ -58,7 +58,7 @@ const kerbOf = (x: number, z: number, far: number) => { const r = off(x, z); ret
 /** Where the signs stand: on the small island before the roundabout, and behind the kerb on the right. */
 const POSTS = (() => { const l = ISLANDS.reduce((a, b) => (turn(a[0]!) > -0.2 && turn(a[0]!) < 1 ? a : b)), x = l.reduce((a, p) => a + p[0], 0) / l.length, z = l.reduce((a, p) => a + p[1], 0) / l.length, u = Math.atan2(z - cz, x - cx), at = off(x, z); let a = u - 0.1; while (signed(KERBS, ROAD, cx + Math.cos(a) * at, cz + Math.sin(a) * at) < 0.5) a -= 0.01; return [[x, z], [cx + Math.cos(a) * at, cz + Math.sin(a) * at]] as const; })();
 export const CAVERN: Cavern = {
-  x: cx, z: cz, r: 22, high: HIGH, round: 16, foot: 3.8, arm: ARM, bore: BORE, vault: VAULT, hood: { deep: 20, top: 9, wide: 7.1, narrow: 4.4, high: 23, thick: 0.9 }, rise: 100, kerb: KERB, block: 54, fade: [24, 48],
+  x: cx, z: cz, r: 22, high: HIGH, round: 16, foot: 3.8, arm: ARM, bore: BORE, vault: VAULT, hood: { deep: 20, top: 9, wide: 7.1, narrow: 4.4, high: 23, thick: 0.9 }, rise: 100, kerb: KERB, block: 62, fade: [24, 48],
   lamps: { every: 6, up: 5.45, clear: 18, ring: { r: 12.2, up: 6.4, many: 32 }, foot: { r: 4.1, up: 1.1 } }, posts: POSTS, span: { end: 33, every: 20 },
   pillar: (h) => 3.5 + 7.5 * (Math.max(0, h - 2) / 8) ** 2.1, armOf, dugOf, behindKerb, kerbOf,
   open(h, _far, _arm, r, dug) {

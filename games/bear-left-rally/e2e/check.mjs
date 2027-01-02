@@ -69,7 +69,7 @@ const VIEWS = {
   out: () => { rally.put(rally.stage.tunnel.to - 46, 20); rally.drive(40); },
   // Where the walls of the cavern were measured: across it, its ring of lamps, the far mouth of the tunnel over the bridge, the bridge and the fjord from the air, and the closed mouth at its end.
   cavity: () => { rally.put(window.ring() + 4, 9); rally.drive(20); const { x, z } = rally.stage.tunnel.cavern, c = rally.run.car, l = Math.hypot(c.x - x, c.z - z); rally.from([x + ((c.x - x) / l) * 21, c.y + 2.2, z + ((c.z - z) / l) * 21], [x, c.y + 2.6, z], 0, 84); },
-  highmouth: () => { const { to } = rally.stage.tunnel; rally.put(to + 90, 15); rally.drive(20); const p = rally.stage.road.pointAt(to + 80, 2), q = rally.stage.road.pointAt(to - 10, 0), y = rally.stage.level(to); rally.from([p.x, y + 2.4, p.z], [q.x, y + 9, q.z], 0, 62); },
+  highmouth: () => { const { to } = rally.stage.tunnel; rally.put(to + 90, 15); rally.drive(20); const p = rally.stage.road.pointAt(to + 80, 2), q = rally.stage.road.pointAt(to - 10, 0); rally.from([p.x, rally.stage.level(to + 80) + 2.4, p.z], [q.x, rally.stage.level(to) + 9, q.z], 0, 62); },
   fjordwide: () => { const [from, to] = rally.stage.bridges[0], m = rally.stage.road.pointAt((from + to) / 2, 0), p = rally.stage.road.pointAt(from + 250, -700); rally.put((from + to) / 2, 24); rally.drive(20); rally.from([p.x, 170, p.z], [m.x, 60, m.z], 0, 68); },
   shutmouth: () => { const { length } = rally.stage.road; rally.put(length - 90, 10); rally.drive(20); },
   shoreroad: () => { rally.put(430, 20); rally.drive(40); },
