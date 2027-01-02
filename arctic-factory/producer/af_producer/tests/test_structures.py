@@ -820,6 +820,58 @@ class ChosenTest(unittest.TestCase):
                 chosen((HOUSES, PROPS), [wrong])
 
 
+class ShipSprayOpticsTest(unittest.TestCase):
+    def test_thin_glaze_retains_paint_and_thick_spray_becomes_milky(self):
+        from af_producer.structures.ships_details import FROST, MILK, spray_optics
+        paint = (.65, .12, .09)
+        depth = np.array([-.02, 0, .001, .01, .025, .04, .055, .15])
+        tint, wear = spray_optics(depth, paint)
+        np.testing.assert_allclose(tint[:3], np.broadcast_to(paint, (3, 3)))
+        np.testing.assert_allclose(tint[-2:], np.broadcast_to(FROST, (2, 3)))
+        self.assertTrue(np.all(np.diff(wear) >= 0))
+        self.assertLess(wear[2], .08)
+        self.assertGreater(wear[4], .08)
+        self.assertLess(wear[4], .5)
+        self.assertAlmostEqual(wear[-1], MILK)
+        self.assertTrue(np.all((tint >= 0) & (tint <= 1)))
+        self.assertTrue(np.all((wear >= 0) & (wear <= 1)))
+
+    def test_broadcasts_hull_and_cap_tints_over_signed_depth_grid(self):
+        from af_producer.structures.ships_details import spray_optics
+        depth = np.array([[-.01, .004, .02], [0, .03, .12]])
+        paint = np.array([[[.65, .1, .08]], [[.92, .91, .88]]])
+        tint, wear = spray_optics(depth, paint)
+        self.assertEqual(tint.shape, (2, 3, 3))
+        self.assertEqual(wear.shape, (2, 3))
+        np.testing.assert_allclose(tint[:, 0], paint[:, 0])
+        for a, b in zip(spray_optics(depth, paint), (tint, wear)):
+            np.testing.assert_array_equal(a, b)
+        self.assertGreater(wear[1, 2], wear[1, 1])
+
+    def test_crust_uses_depth_for_ice_only_without_changing_geometry(self):
+        from unittest.mock import patch
+        from af_producer.structures import ships_details as s
+        u, v = np.meshgrid(np.linspace(0, .4, 5), np.linspace(0, .4, 5))
+        base = np.stack((u, np.zeros_like(u), v), -1)
+        normal = np.broadcast_to((0, 1, 0), base.shape)
+        uv = np.stack((u, v), -1)
+        e = np.broadcast_to(np.linspace(-.2, 1, 5), u.shape)
+        calls = []
+        def capture(k, p, n, uv, surface, tint, wear, keep):
+            calls.append((p.copy(), tint.copy(), wear.copy(), keep.copy()))
+        with patch.object(s, "sheet", side_effect=capture):
+            for surface in ("ice", "snow"):
+                s.crust(Kit(3, 0, "test"), base, normal, None, .12, uv,
+                        "test", under=(.65, .1, .08), surface=surface, e=e)
+        self.assertEqual(len(calls), 2)
+        ice, snow = calls
+        np.testing.assert_array_equal(ice[0], snow[0])
+        np.testing.assert_array_equal(ice[3], snow[3])
+        np.testing.assert_allclose(ice[2][:, 0], .035)
+        self.assertTrue(np.all(snow[2] >= s.MILK))
+        self.assertTrue(np.all(ice[2][:, -1] > .5))
+
+
 class ShipBridgeBackingTest(unittest.TestCase):
     def test_backing_partitions_clear_pane_without_overlaps(self):
         from af_producer.structures.ships_details import bridge_backing
