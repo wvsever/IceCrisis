@@ -119,6 +119,7 @@
               "beside": {"$ref": "#/$defs/slug"},
               "lodPolicy": {"description": "Another policy than that of the other structures, for plants of many small leaves.", "$ref": "#/$defs/slug"},
               "fill": {"description": "Ground part of AF-PROP-001 laid under this one, for rough or sloping rock.", "$ref": "#/$defs/slug"},
+              "photographicLights": {"description":"Optional photographic night/twilight spotlights, in instance-local metres. Not game lights.","type":"array","maxItems":8,"items":{"type":"object","additionalProperties":false,"required":["id","position","target","color","intensityCandela","halfAngleDegrees","penumbra","rangeMetres"],"properties":{"id":{"$ref":"#/$defs/slug"},"position":{"$ref":"#/$defs/vec3"},"target":{"$ref":"#/$defs/vec3"},"color":{"$ref":"#/$defs/rgb"},"intensityCandela":{"type":"number","minimum":0,"maximum":20000},"halfAngleDegrees":{"type":"number","minimum":1,"maximum":89},"penumbra":{"type":"number","minimum":0,"maximum":1},"rangeMetres":{"type":"number","minimum":0.1,"maximum":100}}}},
               "yawDegrees": {"type": "number", "minimum": 0, "exclusiveMaximum": 360}
             }
           }
