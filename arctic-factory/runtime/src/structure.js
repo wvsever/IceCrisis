@@ -7,7 +7,7 @@ import { packSurfaceLayers, distantStainlessRoughness } from './surface-packing.
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector4 } from 'three/webgpu';
 import { Fn, If, attribute, cameraPosition, cross, exp, float, floor, fract, log2, max, min, mix, normalWorldGeometry, normalize, pow, positionWorld, property, sRGBTransferEOTF, select, sin, smoothstep, specularColorBlended, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { createNoiseTexture } from './noise.js';
-import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage, condensationCoverage, ROUND_PANE_CELL, roundPaneDistance } from './glazing-optics.js';
+import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage, condensationCoverage, ROUND_PANE_CELL, roundPaneDistance, parallelPaneDisplacementFactor } from './glazing-optics.js';
 
 export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structure/simple';
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
@@ -143,9 +143,15 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       // The room is a box as wide as the window and a bit more, seen by following the view through the pane to a wall.
       const ray = vec3(view.dot(T), view.dot(B).negate(), view.dot(N).negate().max(0.08)).add(vec3(1e-5, 1e-5, 0)).toVar();
       const walls = cause.x.mul(0.5).add(dice(1).mul(0.9)).add(0.5).toVar(), deep = dice(2).mul(1.6).add(2.2).toVar(), ceiling = cause.y.mul(0.5).add(0.35).toVar(), ground = cause.y.mul(-0.5).sub(0.8).toVar();
-      const go = vec3(select(ray.x.greaterThan(0), walls, walls.negate()).sub(pane.x).div(ray.x),
-        select(ray.y.greaterThan(0), ceiling, ground).add(pane.y).div(ray.y), deep.div(ray.z)).toVar();
-      const reached = min(go.x, min(go.y, go.z)).toVar(), hit = vec3(pane.x, pane.y.negate(), 0).add(ray.mul(reached)).toVar();
+      // Parallel glass faces leave the emergent ray direction unchanged but
+      // displace its line. Back-project that line to the front plane of the
+      // opaque interior proxy. Preserve the existing room/lamp sentinel paths.
+      const unitRay = ray.div(ray.length().max(1e-6)).toVar();
+      const shift = unitRay.xy.mul(parallelPaneDisplacementFactor(unitRay.z)).mul(optical);
+      const start = vec3(vec2(pane.x, pane.y.negate()).sub(shift), 0).toVar();
+      const go = vec3(select(ray.x.greaterThan(0), walls, walls.negate()).sub(start.x).div(ray.x),
+        select(ray.y.greaterThan(0), ceiling, ground).sub(start.y).div(ray.y), deep.div(ray.z)).toVar();
+      const reached = min(go.x, min(go.y, go.z)).toVar(), hit = start.add(ray.mul(reached)).toVar();
       const onFloor = step(go.y, min(go.x, go.z)).mul(step(ray.y, 0)).toVar(), onBack = step(go.z, min(go.x, go.y)).toVar();
       // A low-contrast surface variation inside the room, and a separate frost mask on the pane.
       const stands = stain(hit.xy.add(vec2(hit.z.mul(0.8), window_.x)).div(4.2)), fine = stain(pane.div(0.34).add(window_.mul(0.37)));
@@ -160,7 +166,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
       bump.assign(T.mul(tilt.x).add(B.mul(tilt.y)).add(vec3(0, 0.07, 0).mul(optical.oneMinus())).add(vec3(field(36, 'r'), 0, field(36, 'b')).sub(vec3(0.5, 0, 0.5)).mul(paneDistortionScale(optical, 0.03, GLASS_MACRO_TILT))));
 
       // Inside: a hanging lamp lights walls, floor and ceiling, or grey daylight falls in and fades with depth. Cloth hangs in folds.
-      const lamp = vec3(dice(4).sub(0.5).mul(walls), ceiling.sub(0.45), deep.mul(0.55)).toVar(), start = vec3(pane.x, pane.y.negate(), 0).toVar();
+      const lamp = vec3(dice(4).sub(0.5).mul(walls), ceiling.sub(0.45), deep.mul(0.55)).toVar();
       const reach = hit.sub(lamp).toVar(), along = lamp.sub(start).dot(ray).toVar();
       // Project onto the finite room ray, not an infinite line assumed to be unit length.
       const projected = roomRayProjection(along, ray.dot(ray), reached).toVar();

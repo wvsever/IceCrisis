@@ -91,3 +91,21 @@ export const ROUND_PANE_CELL = 64;
 export function roundPaneDistance(normalizedRadius, shortSide) {
   return normalizedRadius.clamp(0, 1).oneMinus().mul(shortSide.max(0)).mul(0.5);
 }
+
+/** Nominal 4–16–4 mm insulating glazing unit, not measured building data.
+ * Two parallel 4 mm sheets displace the emerging ray but leave its direction
+ * unchanged. The air cavity contributes no extra displacement relative to air.
+ * Multiply this factor by the unit incident ray's tangential components, then
+ * subtract from the original entrance point. Snell's law inside the glass:
+ * sin(t) = sin(i)/IOR. A cosine floor bounds the grazing-angle approximation.
+ * This adjusts only the opaque interior proxy; it does not trace glass meshes.
+ */
+export const GLASS_SHEET_METRES = 0.004;
+export const GLASS_SHEET_COUNT = 2;
+export const GLASS_PROXY_MIN_COSINE = 0.15;
+export function parallelPaneDisplacementFactor(cosine) {
+  const c = cosine.clamp(GLASS_PROXY_MIN_COSINE, 1);
+  const transmittedCosine = c.pow(2).oneMinus().mul(-1 / (GLASS_IOR * GLASS_IOR)).add(1).pow(0.5);
+  // 1/c - 1/(IOR*cos(t)), written with scalar-node arithmetic.
+  return c.pow(-1).add(transmittedCosine.pow(-1).mul(-1 / GLASS_IOR)).mul(GLASS_SHEET_COUNT * GLASS_SHEET_METRES);
+}

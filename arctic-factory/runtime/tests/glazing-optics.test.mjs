@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GLASS_IOR, GLASS_F0, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, glazingTransmission, clearPaneWeight, paneOpticalWeight, paneDistortionScale, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage, condensationCoverage, ROUND_PANE_CELL, roundPaneDistance } from '../src/glazing-optics.js';
+import { GLASS_IOR, GLASS_F0, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, glazingTransmission, clearPaneWeight, paneOpticalWeight, paneDistortionScale, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection, distantRoomMean, frostBandWidth, edgeFrostCoverage, condensationCoverage, ROUND_PANE_CELL, roundPaneDistance, GLASS_SHEET_METRES, GLASS_SHEET_COUNT, GLASS_PROXY_MIN_COSINE, parallelPaneDisplacementFactor } from '../src/glazing-optics.js';
 
 // Scalar interpreter for the small TSL arithmetic contract. Exercises the same
 // expressions as the shader; actual node compilation is covered by browser captures.
@@ -149,4 +149,25 @@ test('round panes have radial edge distance and retain a clear centre', () => {
   assert.ok(Math.abs(distance(Math.hypot(0.6, 0.8), 1.4)) < 1e-12);
   assert.equal(Number(edgeFrostCoverage(s(distance(0, 1.4)), s(0.06), s(1), s(1))), 0);
   assert.ok(Number(edgeFrostCoverage(s(distance(0.99, 1.4)), s(0.06), s(1), s(1))) > 0);
+});
+
+test('parallel-pane optical displacement follows Snell and stays bounded at grazing angles', () => {
+  assert.equal(GLASS_SHEET_METRES, 0.004);
+  assert.equal(GLASS_SHEET_COUNT, 2);
+  const factor = c => Number(parallelPaneDisplacementFactor(s(c)));
+  const shift = c => Math.sqrt(Math.max(0, 1 - c * c)) * factor(c);
+  assert.equal(shift(1), 0);
+  const cosine = Math.cos(Math.PI / 3), sine = Math.sin(Math.PI / 3);
+  const refractedCosine = Math.sqrt(1 - (sine / GLASS_IOR) ** 2);
+  const expected = 0.008 * (sine / cosine - sine / (GLASS_IOR * refractedCosine));
+  assert.ok(Math.abs(shift(cosine) - expected) < 1e-12);
+  assert.equal(factor(0), factor(GLASS_PROXY_MIN_COSINE));
+  assert.equal(factor(-1), factor(0));
+  assert.equal(factor(2), factor(1));
+  let previous = 0;
+  for (let i = 100; i >= 0; i--) {
+    const displacement = shift(i / 100);
+    assert.ok(Number.isFinite(displacement) && displacement >= previous - 1e-12 && displacement < 0.05);
+    previous = displacement;
+  }
 });
