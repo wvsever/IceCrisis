@@ -6,7 +6,7 @@
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping, SRGBColorSpace, Vector4 } from 'three/webgpu';
 import { Fn, If, attribute, cameraPosition, cross, exp, float, floor, fract, log2, max, min, mix, normalWorldGeometry, normalize, pow, positionWorld, property, sRGBTransferEOTF, select, sin, smoothstep, specularColorBlended, step, texture, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { createNoiseTexture } from './noise.js';
-import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT } from './glazing-optics.js';
+import { clearPaneWeight, glazingTransmission, paneOpticalWeight, paneDistortionScale, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection } from './glazing-optics.js';
 
 export const STRUCTURE_MATERIAL = 'af-structure', SIMPLE_STRUCTURE = 'af-structure/simple';
 /** Same order as producer/af_producer/structures/surfaces.py. Append only. `false`: drawn without a texture set. */
@@ -158,7 +158,7 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
         select(ray.y.greaterThan(0), ceiling, ground).add(pane.y).div(ray.y), deep.div(ray.z)).toVar();
       const reached = min(go.x, min(go.y, go.z)).toVar(), hit = vec3(pane.x, pane.y.negate(), 0).add(ray.mul(reached)).toVar();
       const onFloor = step(go.y, min(go.x, go.z)).mul(step(ray.y, 0)).toVar(), onBack = step(go.z, min(go.x, go.y)).toVar();
-      // One noise lookup is what stands in the room, the other the frost on the pane.
+      // A low-contrast surface variation inside the room, and a separate frost mask on the pane.
       const stands = stain(hit.xy.add(vec2(hit.z.mul(0.8), window_.x)).div(4.2)), fine = stain(pane.div(0.34).add(window_.mul(0.37)));
 
       // Flat architectural glazing uses small, bounded slope variations, independent
@@ -172,8 +172,14 @@ export function createStructureMaterial({ colour, relief, grime }, { mask, noise
 
       // Inside: a hanging lamp lights walls, floor and ceiling, or grey daylight falls in and fades with depth. Cloth hangs in folds.
       const lamp = vec3(dice(4).sub(0.5).mul(walls), ceiling.sub(0.45), deep.mul(0.55)).toVar(), start = vec3(pane.x, pane.y.negate(), 0).toVar();
-      const reach = hit.sub(lamp).toVar(), bulb = start.add(ray.mul(lamp.sub(start).dot(ray))).sub(lamp).toVar(), halo = exp(bulb.dot(bulb).mul(-90)).mul(3).add(exp(bulb.dot(bulb).mul(-7)).mul(0.35));
-      const furnished = smoothstep(0.40, 0.56, stands.g.add(hit.y.sub(ground).sub(0.9).mul(0.16))).mul(0.55).add(0.45);
+      const reach = hit.sub(lamp).toVar(), along = lamp.sub(start).dot(ray).toVar();
+      // Project onto the finite room ray, not an infinite line assumed to be unit length.
+      const projected = roomRayProjection(along, ray.dot(ray), reached).toVar();
+      const bulb = start.add(ray.mul(mix(along, projected, optical))).sub(lamp).toVar(), halo = exp(bulb.dot(bulb).mul(-90)).mul(3).add(exp(bulb.dot(bulb).mul(-7)).mul(0.35));
+      const legacyFurnished = smoothstep(0.40, 0.56, stands.g.add(hit.y.sub(ground).sub(0.9).mul(0.16))).mul(0.55).add(0.45);
+      // Noise must not resemble people or furniture. Keep the existing perspective,
+      // floor/ceiling intersection and depth falloff; AFR-17 owns actual interior content.
+      const furnished = mix(legacyFurnished, roomWallShade(stands.g), optical);
       const matter = mix(mix(vec3(0.95, 0.88, 0.78), vec3(0.80, 0.86, 0.84), dice(5)).mul(furnished), vec3(0.42, 0.33, 0.24), onFloor).mul(mix(float(0.82), float(1), onBack)).toVar();
       const lamplit = matter.mul(float(2.1).div(reach.dot(reach).mul(0.55).add(0.75))).add(halo), daylit = matter.mul(float(1.5).div(hit.z.mul(hit.z).mul(0.35).add(0.6)));
       const folds = sin(pane.x.mul(52).add(sin(pane.x.mul(17)).mul(1.6))).mul(0.16).add(0.84).mul(smoothstep(-0.9, 1.1, pane.y.negate().div(cause.y.max(0.1))).mul(0.3).add(0.75));

@@ -1,0 +1,23 @@
+# The birch grove in other seasons. Leaves, bark, number of trunks and the ground below are fields of the plants.
+schemaVersion: 1
+id: autumn-birches
+title: Mountain birches in autumn
+extends: birch-grove
+changes:
+  set:
+    tree-a: {leaves: yellow, full: 0.75, snowy: false}
+    tree-b: {leaves: orange, full: 0.6, snowy: false, stems: 3}
+    bent: {leaves: yellow, full: 0.5, snowy: false}
+    willow: {leaves: red, twigs: red, drifted: false}
+    tussock: {colour: red, drifted: false}
+variations:
+  summer:
+    title: Mountain birches in summer
+    changes:
+      set:
+        tree-a: {leaves: green, full: 1}
+        tree-b: {leaves: green, full: 1}
+        bent: {leaves: spring, full: 1}
+        willow: {leaves: green, twigs: willow}
+        tussock: {colour: green, heads: cotton}
+provenance: {source: original-design}

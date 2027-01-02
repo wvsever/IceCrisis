@@ -1,0 +1,25 @@
+# Four newer cabins with wide panes, drawn by chance.
+schemaVersion: 1
+id: norwegian-cabins
+title: Cabin
+extends: norwegian-cabin
+variants:
+  count: 4
+  seed: 2105
+  fields:
+    parameters.width: {min: 5.8, max: 7.6, step: 0.2}
+    parameters.depth: {min: 7.6, max: 11, step: 0.2}
+    parameters.kneeWall: {min: 0, max: 0.8, step: 0.1}
+    parameters.foundation: {min: 0.45, max: 1, step: 0.05}
+    parameters.roof.pitch: {min: 18, max: 42, step: 1}
+    parameters.roof.verge: {min: 0.4, max: 1, step: 0.05}
+    parameters.cladding: {choices: [vertical, horizontal], weights: [3, 1]}
+    parameters.roof.cover: {choices: [felt]}
+    materials.facade: {choices: [pitch-black, coffee, silver-wood, bottle-green, slate-grey, madder-red, olive]}
+    materials.trim: {choices: [coffee, pitch-black, pearl-grey]}
+    materials.roof: {choices: [dark-sheet, black-felt, red-sheet, green-felt]}
+    components.veranda.depth: {min: 1.8, max: 3, step: 0.1}
+    components.flue.along: {min: -1.6, max: 1.6, step: 0.2}
+    components.firewood.present: {choices: [true, false]}
+    look: {palette: weathered-looks}
+    shape.mirror: {choices: [true, false]}

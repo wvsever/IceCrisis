@@ -1,0 +1,32 @@
+# No two open boats at a pontoon are alike: length, sheer, stern, paint, motor and load all differ.
+schemaVersion: 1
+kind: collection
+id: skiffs
+title: Open boats
+part: {asset: AF-SHIP-002}
+members:
+  - definition: settlement-skiff
+    id: skiff
+    variants:
+      count: 8
+      seed: 2034
+      fields:
+        parameters.length: {min: 4.6, max: 6.8, step: 0.2}
+        parameters.beam: {min: 1.9, max: 2.3, step: 0.1}
+        parameters.form.sheer: {min: 0.5, max: 1.5}
+        parameters.form.rake: {min: 0.6, max: 1.5}
+        parameters.form.bluff: {min: 0.8, max: 1.4}
+        parameters.form.stern: {choices: [drawn, broad, narrow], weights: [3, 2, 1]}
+        materials.hull: {choices: [gelcoat-white, gelcoat-red, gelcoat-blue, gelcoat-yellow, gelcoat-green, gelcoat-orange, gelcoat-grey, bare-aluminium], weights: [3, 2, 2, 1, 1, 2, 1, 2]}
+        materials.trim: {choices: [gelcoat-white, gelcoat-grey, gelcoat-blue], weights: [4, 2, 1]}
+        components.band.present: {choices: [true, false], weights: [2, 1]}
+        components.band.paint: {choices: [gelcoat-white, gelcoat-blue, gelcoat-red, gelcoat-yellow, {surface: moulded, tint: black}]}
+        components.band.height: {min: 0.06, max: 0.2}
+        components.motor.size: {min: 0.75, max: 1.25}
+        components.motor.cowl: {choices: [[0.1, 0.11, 0.12], [0.84, 0.85, 0.84], [0.15, 0.2, 0.28], [0.5, 0.1, 0.08]], weights: [4, 2, 1, 1]}
+        components.motor.raised: {choices: [0, 55], weights: [3, 1]}
+        components.net.present: {choices: [true, false]}
+        components.net.colour: {choices: [[0.12, 0.3, 0.27], [0.45, 0.25, 0.12], [0.16, 0.27, 0.36]]}
+        components.boxes.present: {choices: [true, false], weights: [2, 1]}
+        components.boxes.colour: {choices: [blue, orange, yellow, white]}
+        components.floor-snow.present: {choices: [true, false], weights: [2, 1]}

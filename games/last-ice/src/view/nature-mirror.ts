@@ -38,7 +38,7 @@ export class Mirrors {
     if (high === undefined || !camera || camera.position.y < high + 0.05) { MIRROR.on.value = MIRROR.sees.value = 0; this.held.drop(); return; }
     const size = renderer.getDrawingBufferSize(new Vector2()); if (!this.held.due(camera, `${high} ${below} ${size.x} ${size.y}`)) return;
     camera.updateMatrixWorld(); MIRROR.on.value = MIRROR.sees.value = 0;
-    const w = Math.ceil(size.x * 0.6), h = Math.ceil(size.y * 0.6); over.setSize(w, h); under.setSize(w, h); MIRROR.size.value.set(w, h);
+    /* Ice is never quite flat, so what it mirrors is soft in any case. */ const part = below ? 0.6 : 0.35, w = Math.ceil(size.x * part), h = Math.ceil(size.y * part); over.setSize(w, h); under.setSize(w, h); MIRROR.size.value.set(w, h);
     const half = toPicture(renderer), target = renderer.getRenderTarget(), ao = SHARE.ao.value, hide = [...this.water, ...this.small], shown = hide.map((o) => o.visible);
     this.busy = true; SHARE.quick.value = 1; for (const o of hide) o.visible = false; SHARE.ao.value = open; MIRROR.map.value = blank;
     const show = (to: RenderTarget, fine: number, only?: (o: Object3D) => boolean, real?: Camera) => { renderer.setRenderTarget(to); const all = () => without(renderer, 0.012, () => renderer.render(this.scene, eye), only, real, fine); if (real && !SHARE.lite.value) inFront(renderer, this.scene, eye, fine, all, real); else all(); };

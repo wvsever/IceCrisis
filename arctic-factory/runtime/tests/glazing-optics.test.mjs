@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GLASS_IOR, GLASS_F0, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, glazingTransmission, clearPaneWeight, paneOpticalWeight, paneDistortionScale, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT } from '../src/glazing-optics.js';
+import { GLASS_IOR, GLASS_F0, GLASS_BACKING_FLOOR, GLASS_BACKING_NEUTRAL_SHARE, glazingTransmission, clearPaneWeight, paneOpticalWeight, paneDistortionScale, GLASS_LEAF_TILT, GLASS_PANE_BULGE, GLASS_MACRO_TILT, roomWallShade, roomRayProjection } from '../src/glazing-optics.js';
 
 // Scalar interpreter for the small TSL arithmetic contract. Exercises the same
 // expressions as the shader; actual node compilation is covered by browser captures.
@@ -13,6 +13,8 @@ class Scalar {
   mul(n) { return new Scalar(this.value * n); }
   add(n) { return new Scalar(this.value + Number(n)); }
   div(n) { return new Scalar(this.value / n); }
+  max(n) { return new Scalar(Math.max(this.value, Number(n))); }
+  min(n) { return new Scalar(Math.min(this.value, Number(n))); }
 }
 const s = n => new Scalar(n);
 const t = n => Number(glazingTransmission(s(n)));
@@ -65,4 +67,24 @@ test('window distortion is bounded and legacy signal slopes are preserved', () =
   // Each tangent slope is bounded by half the leaf and normalized bulge coefficients.
   assert.ok((GLASS_LEAF_TILT + GLASS_PANE_BULGE) / 2 < 0.02);
   assert.ok(GLASS_MACRO_TILT < 0.01);
+});
+
+test('room wall mottling remains subdued and finite at all noise levels', () => {
+  for (let i = -10; i <= 110; i++) {
+    const shade = Number(roomWallShade(s(i / 100)));
+    assert.ok(Number.isFinite(shade) && shade >= 0.90 && shade <= 1);
+  }
+  assert.equal(Number(roomWallShade(s(0))), 0.90);
+  assert.equal(Number(roomWallShade(s(1))), 1);
+});
+
+test('lamp projection handles non-unit rays and clamps to the visible room segment', () => {
+  const projection = (dot, len, end) => Number(roomRayProjection(s(dot), s(len), s(end)));
+  assert.equal(projection(6, 4, 3), 1.5);
+  assert.equal(projection(12, 4, 2), 2);
+  assert.equal(projection(-1, 4, 3), 0);
+  assert.equal(projection(1, 0, 3), 3);
+  assert.equal(projection(1, 4, -1), 0);
+  // Same world point for a ray twice as long and its rescaled room parameter.
+  assert.equal(projection(12, 16, 1.5) * 2, projection(6, 4, 3));
 });

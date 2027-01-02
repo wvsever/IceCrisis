@@ -1,0 +1,14 @@
+# The stern trawler in the livery of a company: a band along the sheer and a sign on the bow. The trawlers of `work-fleet` are made from it.
+schemaVersion: 1
+id: livery-trawler
+title: Company trawler, 42 m
+extends: stern-trawler
+part: {asset: AF-SHIP-002}
+parameters: {name: {text: QN 77}, spray: 0.6, form: {sheer: 1.2, rake: 1.25}}
+materials: {hull: ship-turquoise, trim: ship-white, house: ship-white, gear: ship-orange}
+changes:
+  add:
+    - {id: sheer-band, type: stripe, position: [0, -0.95, 0], height: 0.4, end: 41.5, paint: ship-white}
+    - {id: sign, type: emblem, position: [0, -2.4, 12.6], size: 1.5, form: wave, paint: ship-white}
+    - {id: flag, type: flag, host: boat-deck, position: [0, 0, 18.2], size: [1.6, 1.1], staff: 2.6}
+provenance: {source: original-design}

@@ -37,6 +37,7 @@ class Win:
     curtain: float = 0.0            # share of the width behind curtains
     arch: float = 0.0               # height of the pointed top
     louvre: bool = False
+    shutters: bool = False
 
 
 @dataclass(frozen=True)
@@ -82,6 +83,18 @@ class Block:
     slides: tuple = ()              # sections of roof snow that came down: (side, z0, z1, crown)
     ice: tuple = (0, 0)             # share of the +X and of the -X eaves with icicles
     lived: bool = True              # plants, candles and curtains behind the windows
+    form: str = "gable"             # gable, gambrel or hip; the walls of a hip roof all end at the eaves
+    low: float = 0.0                # gambrel: pitch of the lower slopes
+    brk: float = 0.0                # gambrel: share of the half width under the upper slopes
+    cladding: str = "horizontal"    # horizontal or vertical boards, or logs
+    gable_cladding: str = ""        # above the eaves; the same as below when empty
+    upper: tuple = ()               # paint above the band
+    peak: tuple = ()                # paint of the gables above the eaves
+    casing: tuple = ()              # paint of window and door casings, otherwise that of the trim
+    shutter: tuple = (.17, .34, .235)
+    frames: str = "plain"           # casings: plain, slim or crowned with a small gable
+    corner: float = .12             # width of the corner boards; 0 for none
+    ornament: str = ""              # finial, truss or carved: what hangs in the gables
 
     @property
     def t(self):
@@ -89,24 +102,84 @@ class Block:
 
     @property
     def ridge(self):                # Y where the outer faces of the walls would meet
-        return self.floor + self.eave + self.w / 2 * self.t
+        return self.floor + self.eave + (self.w / 2 * self.t if self.form != "gambrel" else self.rise(0))
+
+    @property
+    def t_low(self):                # slope at the eaves
+        return np.tan(np.radians(self.low)) if self.form == "gambrel" else self.t
+
+    @property
+    def knee(self):                 # distance from the ridge, down the slope, at which a gambrel roof breaks
+        return self.w / 2 * self.brk / np.cos(np.radians(self.pitch)) if self.form == "gambrel" else np.inf
+
+    @property
+    def sod(self):                  # what lies on the boards besides roofing
+        return .13 if self.cover == "turf" else 0
+
+    def rise(self, u):
+        """Height of a gable above the eaves, u metres from its middle."""
+        d = self.w / 2 - abs(u)
+        if self.form == "hip":
+            return 0.0
+        if self.form != "gambrel":
+            return d * self.t
+        steep = self.w / 2 * (1 - self.brk); return min(d, steep) * self.t_low + max(d - steep, 0) * self.t
+
+    def inward(self, h):
+        """How far inside the wall the roof reaches h metres above the eaves."""
+        if self.form != "gambrel":
+            return h / self.t
+        steep = self.w / 2 * (1 - self.brk) * self.t_low; return min(h, steep) / self.t_low + max(h - steep, 0) / self.t
+
+    def profile(self):
+        """Line of a gable as (u, height above the eaves), from left to right."""
+        h = self.w / 2
+        if self.form == "hip":
+            return [(-h, 0.0), (h, 0.0)]
+        k = [h * self.brk] if self.form == "gambrel" else []
+        return [(u, self.rise(u)) for u in (-h, *(-x for x in k), 0.0, *k, h)]
 
     @property
     def run(self):                  # length of a slope from ridge to eaves edge
+        if self.form == "gambrel":
+            return self.knee + (self.w / 2 * (1 - self.brk) + self.over) / np.cos(np.radians(self.low))
         return (self.w / 2 + self.over) / np.cos(np.radians(self.pitch))
+
+    @property
+    def wall_s(self):               # distance from the ridge to the plane of the wall
+        return self.run - self.over / np.cos(np.radians(self.low)) if self.form == "gambrel" else self.w / 2 / np.cos(np.radians(self.pitch))
 
     def at(self, s, o):
         """(x, y) on the +X slope: s metres down from the ridge, o above the underside; mitred at the ridge."""
         a = np.radians(self.pitch)
         if s == 0:
             return 0.0, self.ridge + o / np.cos(a)
-        return s * np.cos(a) + o * np.sin(a), self.ridge - s * np.sin(a) + o * np.cos(a)
+        if s < self.knee - 1e-6:
+            return s * np.cos(a) + o * np.sin(a), self.ridge - s * np.sin(a) + o * np.cos(a)
+        e = np.radians(self.low); q = self.knee; x, y = q * np.cos(a), self.ridge - q * np.sin(a)
+        if s < q + 1e-6:                                           # mitred where the slope breaks
+            n = np.array((np.sin(a) + np.sin(e), np.cos(a) + np.cos(e))) / (1 + np.cos(e - a)); return x + o * n[0], y + o * n[1]
+        return x + (s - q) * np.cos(e) + o * np.sin(e), y - (s - q) * np.sin(e) + o * np.cos(e)
 
 
 # ---- small tools -------------------------------------------------------------------------------------------------------
 def bar(k, b, s0, s1, o0, o1, z0, z1, surface, tint, wear=.25, faces="tbeFB"):
     """Straight piece on the +X slope between distances s and heights o, from z0 to z1. Faces: top, bottom, eaves end, F and B ends."""
+    if s0 < b.knee - 1e-6 and s1 > b.knee + 1e-6:                   # one piece above and one below the break
+        bar(k, b, s0, b.knee, o0, o1, z0, z1, surface, tint, wear, faces.replace("e", "")); bar(k, b, b.knee, s1, o0, o1, z0, z1, surface, tint, wear, faces.replace("r", ""))
+        return
     A, B, C, D = b.at(s0, o0), b.at(s1, o0), b.at(s1, o1), b.at(s0, o1)
+    if b.form == "hip":                                            # its ends follow the hips
+        end = lambda p, z: float(np.clip(z, -(b.l - b.w) / 2 - p[0], (b.l - b.w) / 2 + p[0]))
+        for f, p, q in (("b", A, B), ("e", B, C), ("t", C, D)):
+            if f in faces:
+                points = [(*p, end(p, z1)), (*p, end(p, z0)), (*q, end(q, z0)), (*q, end(q, z1))]
+                if points[0][2] - points[1][2] < 1e-4:
+                    points = points[1:]
+                elif points[3][2] - points[2][2] < 1e-4:
+                    points = points[:3]
+                k.poly(points, surface, tint, wear, along=(0, 0, 1) if z1 - z0 > s1 - s0 else (B[0] - A[0], B[1] - A[1], 0))
+        return
     long = (0, 0, 1) if z1 - z0 > s1 - s0 else (B[0] - A[0], B[1] - A[1], 0)
     for f, p, q in (("b", A, B), ("e", B, C), ("t", C, D), ("r", D, A)):
         if f in faces:
@@ -125,7 +198,7 @@ def face(k, b, name):
 
 
 # ---- walls and openings ------------------------------------------------------------------------------------------------
-def wall(k, u0, u1, v0, top, holes, surface, tint, wear):
+def wall(k, u0, u1, v0, top, holes, surface, tint, wear, upright=False):
     """Wall in the plane z = 0 under the line `top` [(u, y), ...], without T-junctions round the holes."""
     cell = (1.1, 4.0, 1e9)[k.detail]; tu, ty = zip(*top)
     def cuts(vals, lo, hi):
@@ -160,7 +233,7 @@ def wall(k, u0, u1, v0, top, holes, surface, tint, wear):
     used, i = np.unique(tri[np.abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]) > 4e-6], return_inverse=True); p = p[used]
     # splashing and drifts wear the foot of a wall, the eaves shelter its top
     y = p[:, 1] - v0; worn = np.clip(wear + .11 * smooth(1.1, .1, y) - .07 * smooth(min(ty) - v0 - 1.0, min(ty) - v0, y), 0, 1) if surface == BOARDS else wear
-    k.add(p, i.reshape(-1, 3), np.broadcast_to((0, 0, 1.0), p.shape), np.stack([p[:, 0], -p[:, 1]], 1), surface, tint, worn)
+    k.add(p, i.reshape(-1, 3), np.broadcast_to((0, 0, 1.0), p.shape), np.stack([p[:, 1], p[:, 0]] if upright else [p[:, 0], -p[:, 1]], 1), surface, tint, worn)
 
 
 def repairs(k, b, name, half, opens, key):
@@ -207,7 +280,7 @@ def boxes(k, items, z0, z1, surface, tint, wear, skip="-z"):
 def opening(k, o, b, depth=.10, key="", weather=False):
     """Window or door with casing, reveal, sash and glass in the wall frame."""
     y0 = b.floor; u0, u1, v0, v1 = o.u - o.w / 2, o.u + o.w / 2, y0 + o.y, y0 + o.y + o.h
-    trim, wear, door = b.trim, b.wear, isinstance(o, Door)
+    trim, wear, door = b.casing or b.trim, b.wear, isinstance(o, Door); slim, crowned = b.frames == "slim", b.frames == "crowned"
     wear_at = min(1, wear + k.rand(f"{key}/wear", -.08, .12)); surface = BOARDS if b.skin == BOARDS else TIMBER
     cloth = k.choice(f"{key}/cloth", CURTAINS) if b.lived else CURTAIN; behind = cloth if getattr(o, "curtain", 0) >= 1 else DAY
     lit = 0 if door else o.lit * .7
@@ -217,10 +290,12 @@ def opening(k, o, b, depth=.10, key="", weather=False):
         n, step = (3, .025) if k.detail == 1 else (2, .045)
         if b.skin != BOARDS:
             step += .1                                             # clear of the round logs
-        rim = outline(o, y0, .12, n); k.poly([(u, v, step) for u, v in rim], surface, trim, wear)
+        rim = outline(o, y0, .07 if slim else .12, n); k.poly([(u, v, step) for u, v in rim], surface, trim, wear)
         if k.detail == 1:
             for (a, c), (d, e) in zip(rim, rim[1:] + rim[:1]):
                 k.panel((a, c, 0), (d, e, 0), (a, c, step), surface, trim, wear)
+        if crowned and not o.arch and k.detail == 1:
+            k.prism([(u0 - .2, v1 + .14), (u1 + .2, v1 + .14), (o.u, v1 + .2 + .16 * o.w)], 0, step + .02, surface, trim, wear)
         inner = [(u, v, step * 1.8) for u, v in outline(o, y0, -.04 if not o.arch else 0, n)]
         if door:
             k.poly(inner, TIMBER if o.plank else BOARDS, o.tint, wear)
@@ -255,9 +330,16 @@ def opening(k, o, b, depth=.10, key="", weather=False):
         for q in (((u0, v0, .02), (u0, v0, -r), (u0, v1, .02)), ((u1, v0, -r), (u1, v0, .02), (u1, v1, -r)),
                 ((u0, v1, -r), (u1, v1, -r), (u0, v1, .02))):
             k.panel(*q, surface, trim, wear)
-        boxes(k, [(u0 - .12, v0, u0, v1), (u1, v0, u1 + .12, v1)], -.02, .026, surface, trim, wear, "-z")
-        boxes(k, [(u0 - .15, v1, u1 + .15, v1 + .14)], -.02, .034, surface, trim, wear, "-z")
-        boxes(k, [(u0 - .19, v1 + .14, u1 + .19, v1 + .17)], -.02, .075, surface, trim, wear, "-z")          # drip cap
+        g = .07 if slim else .12
+        boxes(k, [(u0 - g, v0, u0, v1), (u1, v0, u1 + g, v1)], -.02, .026, surface, trim, wear, "-z")
+        boxes(k, [(u0 - (.10 if slim else .15), v1, u1 + (.10 if slim else .15), v1 + (.08 if slim else .14))], -.02, .034, surface, trim, wear, "-z")
+        if not slim:
+            boxes(k, [(u0 - .19, v1 + .14, u1 + .19, v1 + .17)], -.02, .075, surface, trim, wear, "-z")          # drip cap
+        if crowned:                                                 # a small gable over the cap
+            e = .17 * o.w; line = [(u0 - .17, v1 + .17), (u1 + .17, v1 + .17), (o.u, v1 + .2 + e)]
+            k.prism(line, -.01, .035, surface, trim, wear)
+            for s in (-1, 1):
+                k.beam((o.u + s * (o.w / 2 + .22), v1 + .18, .04), (o.u, v1 + .235 + e, .04), .10, .035, surface, trim, wear, up=(0, 1, 0))
     k.panel((u0, v0, .02), (u1, v0, .02), (u0, v0, -r), surface, trim, wear)
     if door:
         leaf(k, o, u0, u1, v0, v1, r, wear_at)
@@ -266,7 +348,7 @@ def opening(k, o, b, depth=.10, key="", weather=False):
     boxes(k, [(u0 - .12, v0 - .17, u1 + .12, v0 - .05)], -.02, .026, surface, trim, wear)
     if k.rand(f"{key}/sillsnow") < (.95 if weather else .7):
         w = o.w + k.rand(f"{key}/ss", -.25, .3); pillow(k, (o.u + (o.w + .3 - w) * k.rand(f"{key}/so", -.4, .4), v0, .035), (w, .10), k.rand(f"{key}/st", .035, .075), key)
-    if not o.arch:
+    if not o.arch and not slim and not crowned:
         pillow(k, (o.u, v1 + .17, .035), (o.w + .3, .07), k.rand(f"{key}/ct", .02, .045), key + "c")
     shape = lambda grow, z: [(u, v, z) for u, v in outline(o, y0, grow)]
     if o.louvre:
@@ -400,12 +482,25 @@ def leaf(k, o, u0, u1, v0, v1, r, wear):
 
 # ---- roof --------------------------------------------------------------------------------------------------------------
 def roof(k, b):
-    d, L, T = k.detail, b.run, b.thick; wall_s = b.w / 2 / np.cos(np.radians(b.pitch))
+    if b.form == "hip" and b.ends:                                 # two long slopes, and at each end one like those of a square house
+        roof(k, replace(b, ends=""))
+        for yaw, s in ((270, 1), (90, -1)):
+            with k.at((0, 0, s * (b.l - b.w) / 2), yaw):
+                roof(k, replace(b, ends="", l=b.w, sides=(1,), gutter=False))
+        if k.detail < 2:                                            # caps over hips and ridge
+            (x, y), e = b.at(b.run - .02, b.thick + .02), (b.l - b.w) / 2; top = b.at(0, b.thick + .02)[1]
+            for s in (-1, 1):
+                for q in (-1, 1):
+                    k.beam((0, top, s * e), (q * x, y, s * (e + x)), .2, .05, "roofing" if b.cover != "corrugated" else "metal", tuple(c * 1.12 for c in b.roof), .3, up=(0, 1, 0))
+        return
+    d, L, T = k.detail, b.run, b.thick; wall_s = b.wall_s; sheet = "corrugated" if b.cover in ("corrugated", "tiles") else "foliage" if b.cover == "turf" else "roofing"
     za = -b.l / 2 - (b.gable if "F" in b.ends else 0); zb = b.l / 2 + (b.gable if "B" in b.ends else 0)
+    if b.form == "hip":
+        za, zb = -b.l / 2 - b.over - .2, b.l / 2 + b.over + .2
     if d == 2:
         for side in b.sides:
             with k.mirror("x") if side < 0 else k.at(), k.using(snow=.55):
-                bar(k, b, 0, L, -.02, T, za, zb, "corrugated" if b.cover == "corrugated" else "roofing", b.roof, .3, "t")
+                bar(k, b, 0, L, -.02, T + b.sod, za, zb, sheet, b.roof, .3, "t")
                 bar(k, b, 0, L, -.02, T, za, zb, b.skin, b.trim, b.wear, "beFB")
         return
     for side in b.sides:
@@ -413,20 +508,29 @@ def roof(k, b):
             under = b.trim if b.skin == BOARDS else b.paint
             bar(k, b, 0, L, -.02, T, za, zb, b.skin, under, b.wear, "be")
             with k.using(snow=.54, cell=.55 if d == 0 else k.cell):
-                if b.cover == "slate" and d == 0:                  # courses that lap by a slate's thickness
-                    n = int(round(L / .27)); lap = .016
+                if b.cover in ("slate", "tiles") and d == 0:       # courses that lap by a slate's or a tile's thickness
+                    tiles = b.cover == "tiles"; n = int(round(L / (.34 if tiles else .27))); lap = .034 if tiles else .016; lines = [L * i / n for i in range(n + 1)]
+                    if b.knee < L:
+                        lines[int(np.argmin([abs(x - b.knee) for x in lines]))] = b.knee
                     for i in range(n):
-                        s, e = L * i / n, L * (i + 1) / n + (.05 if i == n - 1 else 0)
+                        s, e = lines[i], lines[i + 1] + (.05 if i == n - 1 else 0)
+                        if tiles or b.form == "hip":
+                            tone = tuple(x * k.rand(f"slate{side}{i}", .9, 1.12) for x in b.roof); bar(k, b, s, e, T - .01, T + lap * .6, za, zb, sheet, tone, .25, "te")
+                            continue
                         p, q, r = b.at(s, T), b.at(e, T + lap), b.at(e, T - .01)
                         k.panel((*q, zb), (*q, za), (*p, zb), "roofing", tuple(x * k.rand(f"slate{side}{i}", .9, 1.12) for x in b.roof), .25,
                             along=(0, 0, 1))
                         k.panel((*r, zb), (*r, za), (*q, zb), "roofing", b.roof, .25)
                 else:
-                    bar(k, b, 0, L + .03, T, T + .006, za - .01, zb + .01, "corrugated" if b.cover == "corrugated" else "roofing", b.roof, .3,
-                        "tbeFB" if d == 0 else "t")
+                    low = 0 if b.cover != "turf" else .05
+                    bar(k, b, 0, L + .03 - low, T, T + .006 + b.sod, za - .01 + low, zb + .01 - low, sheet, b.roof, .3,
+                        "tbeFB" if d == 0 or b.sod else "t")
             if d == 0:
-                capped = "metal" if b.cover == "corrugated" else "roofing"
-                bar(k, b, 0, .19, T + .024, T + .034, za, zb, capped, tuple(x * 1.15 for x in b.roof), .3, "tbeFB")
+                capped = "metal" if b.cover == "corrugated" else "moulded" if b.cover == "tiles" else "roofing"
+                if not b.sod:
+                    bar(k, b, 0, .19, T + .024 + (.02 if b.cover == "tiles" else 0), T + .034 + (.03 if b.cover == "tiles" else 0), za, zb, capped, tuple(x * 1.15 for x in b.roof), .3, "tbeFB")
+                else:                                              # the log that holds the turf, on pegs
+                    q = b.at(L - .05, T + .09); k.cylinder((*q, za + .04), (*q, zb - .04), .085, TIMBER, (.52, .46, .39), .5, 9)
                 bar(k, b, L, L + .024, -.07, T - .015, za, zb, b.skin, b.trim, b.wear, "tbeFB")               # fascia
                 n = max(2, int(round((b.l - .3) / .8)))
                 for i in range(n + 1):                             # rafter tails
@@ -436,15 +540,37 @@ def roof(k, b):
                 if e not in b.ends:
                     continue
                 z = za if s < 0 else zb; lo, hi = sorted((z - s * .002, z + s * .03))
-                bar(k, b, 0, L + .03, -.11, T + .03, lo, hi, b.skin, b.trim, b.wear)
+                bar(k, b, 0, L + .03, -.11, T + .03 + b.sod, lo, hi, b.skin, b.trim, b.wear)
+                if b.ornament:
+                    gable_ornament(k, b, z + s * .035, s, side)
                 if d == 0:
-                    lo, hi = sorted((z + s * .028, z + s * .052)); bar(k, b, 0, L + .035, .045, T + .032, lo, hi, b.skin, b.trim, b.wear)
-                    lo, hi = sorted((z - s * .09, z + s * .062)); bar(k, b, 0, L + .04, T + .036, T + .06, lo, hi, b.skin, b.trim, b.wear)
+                    lo, hi = sorted((z + s * .028, z + s * .052)); bar(k, b, 0, L + .035, .045, T + .032 + b.sod, lo, hi, b.skin, b.trim, b.wear)
+                    lo, hi = sorted((z - s * .09, z + s * .062)); bar(k, b, 0, L + .04, T + .036 + b.sod, T + .06 + b.sod, lo, hi, b.skin, b.trim, b.wear)
                     lo, hi = sorted((s * b.l / 2 - s * .05, z - s * .003))
                     for q in (0, .5, .96):
                         q = max(q * wall_s, .06); bar(k, b, q, q + .11, -.13, -.02, lo, hi, b.skin, under, b.wear, "rbeFB")
             if b.gutter:
-                gutter(k, b, za + .03, zb - .03)
+                e = .2 if b.form == "hip" else 0; gutter(k, b, za + .03 + e, zb - .03 - e)
+
+
+def gable_ornament(k, b, z, s, side):
+    """What the Swiss style hung in a gable, on the slope that is being drawn: a tie with braces, teeth along the bargeboard, a spike."""
+    top = b.at(0, b.thick)[1]; w = min(b.w * .26, 1.5); tie = b.ridge - w * b.t; at = lambda x, y: (x, y, z)
+    if side == b.sides[0] and len(b.sides) == 2:                    # once for both slopes
+        k.box((0, top + .22, z), (.09, 1.1, .07), b.skin, b.trim, b.wear, "y")
+        k.lathe([(.0, 0), (.055, .03), (.07, .09), (.03, .16), (.045, .2), (0, .42)], b.skin, b.trim, b.wear, 8 if k.detail == 0 else 4, (0, top + .76, z))
+        if b.ornament != "finial":
+            k.box((0, (tie + top) / 2 - .12, z), (.09, top - tie + .24, .06), b.skin, b.trim, b.wear, "y")
+    if b.ornament == "finial":
+        return
+    k.beam(at(-.02, tie + .03), at(w + .02, tie + .03), .06, .11, b.skin, b.trim, b.wear)
+    k.beam(at(.03, tie + .08), at(w * .46, b.ridge - w * .46 * b.t - .08), .05, .08, b.skin, b.trim, b.wear)
+    if b.ornament == "carved" and k.detail == 0:
+        n = int(b.run / .17)
+        for i in range(1, n):
+            q = b.at(b.run * i / n, -.11); e = b.at(b.run * (i + .8) / n, -.11); m = b.at(b.run * (i + .4) / n, -.215)
+            line = [e, q, m]; area = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(line, line[1:] + line[:1])); line = line if area > 0 else line[::-1]
+            k.prism(line, *sorted((z - s * .036, z - s * .008)), b.skin, b.trim, b.wear)
 
 
 def gutter(k, b, za, zb):
@@ -465,29 +591,49 @@ def gutter(k, b, za, zb):
 
 # ---- a complete gabled volume -----------------------------------------------------------------------------------------
 def block(k, b, key="main"):
-    f, d = b.floor, k.detail; plain = b.skin == BOARDS; house = b
+    f, d = b.floor, k.detail; plain = b.skin == BOARDS and b.cladding != "logs"; house = b
     if b.plinth:
         s, tint = b.plinth; top = f + .02
         with k.using(cell=min(k.cell, 1.3) if d == 0 else k.cell):
             k.box((0, (top - 3) / 2, 0), (b.w - .09, top + 3, b.l - .09), s, tint, .35, skip="-y")
     for name in b.walls:
         length = b.w if name in "FB" else b.l; half = length / 2
-        top = [(-half, f + b.eave), (0, b.ridge), (half, f + b.eave)] if name in "FB" else [(-half, f + b.eave), (half, f + b.eave)]
+        top = [(u, f + b.eave + y) for u, y in b.profile()] if name in "FB" else [(-half, f + b.eave), (half, f + b.eave)]
         opens = [o for o in b.opens.get(name, ())]
         if house.weather:                                            # bleached and flaked on one side, sound on the other
             hit = name in house.weather; grey = np.array((.62, .61, .58)); fade = .10 if hit else 0
             b = replace(house, wear=max(.03, house.wear + (.11 if hit else -.07)), paint=tuple(np.array(house.paint) * (1 - fade) * (1 if hit else .95) + grey * fade),
-                trim=tuple(np.array(house.trim) * (1 if hit else .97)))
+                trim=tuple(np.array(house.trim) * (1 if hit else .97)), casing=tuple(np.array(house.casing) * (1 if hit else .97)) if house.casing else ())
+            aged = lambda paint: tuple(np.array(paint) * (1 - fade) * (1 if hit else .95) + grey * fade)
+        else:
+            aged = tuple
         with face(k, b, name), k.using(shift=(k.rand(f"{key}{name}", 0, 4), 0)):
             holes = [(o.u - o.w / 2, f + o.y, o.u + o.w / 2, f + o.y + o.h) for o in opens] if d == 0 else []
-            wall(k, -half, half, f, top, holes, b.skin, b.paint, b.wear)
+            fields = [(f, f + b.eave, b.cladding, b.paint)]           # (from, to, cladding, paint); the last one goes up to the roof
+            if b.upper and b.band:
+                fields = [(f, f + b.band + .08, b.cladding, b.paint), (f + b.band + .08, f + b.eave, b.cladding, aged(b.upper))]
+            if name in "FB" and b.form != "hip" and (b.peak or b.gable_cladding not in ("", b.cladding)):
+                fields.append((f + b.eave, b.ridge, b.gable_cladding or b.cladding, aged(b.peak) if b.peak else fields[-1][3]))
+            if len(fields) == 1 and b.cladding == "horizontal":
+                wall(k, -half, half, f, top, holes, b.skin, b.paint, b.wear)
+            else:
+                for i, (y0, y1, cladding, paint) in enumerate(fields):
+                    clad(k, b, half, y0, top if i == len(fields) - 1 else [(-half, y1), (half, y1)], holes, cladding, paint, name in "FB")
+            if len(fields) > 1 and name in "FB" and fields[-1][0] == f + b.eave and d < 2:       # a board where the gable begins
+                boxes(k, [(-half - .02, f + b.eave - .07, half + .02, f + b.eave + .07)], -.01, .05, b.skin, b.trim, b.wear, "-z")
             for i, o in enumerate(opens):
-                opening(k, o, b, key=f"{key}{name}{i}", weather=name in house.weather)
-            if d == 0 and plain:
+                behind = next(q for q in reversed(fields) if f + o.y + .01 >= q[0]); own = b if behind[3] is b.paint else replace(b, paint=behind[3])
+                with k.at((0, 0, .1)) if behind[2] == "logs" and d == 0 else k.at():
+                    opening(k, o, own, **dict(depth=.2) if behind[2] == "logs" and d == 0 else {}, key=f"{key}{name}{i}", weather=name in house.weather)
+                    if getattr(o, "shutters", False):
+                        shutters(k, o, b, 0 if behind[2] != "logs" or d == 0 else .1)
+            if d == 0 and plain and len(fields) == 1 and b.cladding == "horizontal":
                 repairs(k, b, name, half, opens, f"{key}{name}")
             if d == 2:
                 if plain:
                     for s in (-1, 1):
+                        if not b.corner:
+                            continue
                         k.panel((s * half - .11 if s > 0 else -half, f, .04), (half if s > 0 else -half + .11, f, .04),
                             (s * half - .11 if s > 0 else -half, f + b.eave, .04), BOARDS, b.trim, b.wear)
                 continue
@@ -496,15 +642,20 @@ def block(k, b, key="main"):
             edges = [-half - e, *[x for q in doors for x in q], half + e]
             skip = "-z" if d == 0 else "-z-y+y"
             if plain:
-                rise = lambda u: f + b.eave + (0 if name in "RL" else (half - abs(u)) * b.t) - .02
+                rise = lambda u: f + b.eave + (0 if name in "RL" else b.rise(u)) - .02
                 for s in (-1, 1):
-                    a, c = sorted((s * (half + e), s * (half - .12)))
-                    boxes(k, [(a, f + .1, c, rise(s * half))], -.01, .027, BOARDS, b.trim, b.wear, skip)
-                    if d == 0 and name in "FB":                       # frieze under the verge
+                    a, c = sorted((s * (half + e), s * (half - b.corner)))
+                    if b.corner:
+                        boxes(k, [(a, f + .1, c, rise(s * half))], -.01, .027, BOARDS, b.trim, b.wear, skip)
+                    if d == 0 and name in "FB" and b.form == "gambrel":
+                        line = [(u * s, f + b.eave + y - .10) for u, y in b.profile()[3 - 1:]]
+                        for (u0, y0), (u1, y1) in zip(line, line[1:]):
+                            k.beam((u1, y1, .008), (u0, y0, .008), .032, .15, BOARDS, b.trim, b.wear, up=(s * b.t, 1, 0), caps=False)
+                    elif d == 0 and name in "FB" and b.form == "gable":   # frieze under the verge
                         q = np.array([(half - .1, rise(half)), (.0, rise(0) + .0)]); n = np.array((b.t, 1)) / np.hypot(b.t, 1) * .075
                         k.beam((s * (q[0][0] - n[0]), q[0][1] - n[1], .008), (0, q[1][1] - n[1] - .06, .008), .032, .15, BOARDS, b.trim, b.wear,
                             up=(s * b.t, 1, 0), caps=False)
-                if name in "RL" and d == 0:
+                if (name in "RL" or b.form == "hip") and d == 0:
                     boxes(k, [(-half + .12, f + b.eave - .17, half - .12, f + b.eave - .02)], -.01, .022, BOARDS, b.trim, b.wear)
                 if b.band:
                     gaps = sorted((o.u - o.w / 2 - .19, o.u + o.w / 2 + .19) for o in opens if f + o.y - .2 < f + b.band + .12 and f + o.y + o.h + .2 > f + b.band - .1)
@@ -522,6 +673,54 @@ def block(k, b, key="main"):
                             k.panel((p, f + .12, .058), (q, f + .12, .058), (p, f + .148, .058), BOARDS, b.trim, b.wear + .15)
                             k.panel((p, f + .12, .03), (q, f + .12, .03), (p, f + .12, .058), BOARDS, b.trim, b.wear)
     roof(k, house); roof_snow(k, house)
+
+
+def clad(k, b, half, y0, top, holes, cladding, paint, gable):
+    """One field of a wall, from y0 up to the line `top`, in boards that lie or stand or in round logs."""
+    d = k.detail; y1 = min(y for _, y in top); flat = y1 == max(y for _, y in top); k0 = tuple(x * .55 for x in paint)
+    if cladding == "logs":                                          # as far as the courses are level; boards close what is above them
+        wall(k, -half + .02, half - .02, y0, top, holes, TIMBER, k0 if d < 2 else paint, .6)
+        n = max(1, int(round((y1 - y0) / .22)))
+        if d < 2:
+            logwall(k, half, y0, n, (y1 - y0) / n, holes, paint, gable)
+        if not flat:
+            line = lambda u: float(np.interp(u, *zip(*top))) - .01
+            m = max(3, int(half * 2 / .2)) if d == 0 else 1; w = 2 * half / m
+            for i in range(m) if d == 0 else ():
+                u0, u1 = -half + w * i + .006, -half + w * (i + 1) - .006
+                if any(a < u1 and c > u0 and hi > y1 for a, lo, c, hi in holes):
+                    continue
+                inner = [(u, line(u)) for u, _ in top[1:-1] if u0 < u < u1]; lo = y1 - .04 - k.rand(f"gb{gable}{i}", 0, .05)
+                tone = tuple(t * k.rand(f"gt{gable}{i}", .85, 1.15) for t in paint)
+                points = [(u0, lo), (u1, lo), (u1, max(line(u1), lo + .01)), *inner[::-1], (u0, max(line(u0), lo + .01))]
+                k.prism(points, .01, .07 + .012 * (i % 2), TIMBER, tone, .5)
+        return
+    wall(k, -half, half, y0, top, holes, b.skin, paint, b.wear, upright=cladding == "vertical")
+    if cladding == "vertical" and d == 0:                           # battens over the joints, broken off at openings
+        n = max(2, int(round(half * 2 / .26)))
+        for i in range(1, n):
+            u = -half + 2 * half * i / n; cut = sorted((lo - .18, hi + .18) for a, lo, c, hi in holes if a - .13 < u < c + .13); y = y0 + .15 * (y0 == b.floor)
+            for lo, hi in [*cut, (1e9, 1e9)]:
+                end = min(lo, float(np.interp(u, *zip(*top))) - .03)
+                if end - y > .1:
+                    k.box((u, (y + end) / 2, .012), (.045, end - y, .028), b.skin, tuple(x * k.rand(f"batten{i}", .94, 1.05) for x in paint), b.wear, along="y", skip="-z-y+y")
+                y = max(y, hi)
+
+
+def shutters(k, o, b, z=0):
+    """A pair of ledged shutters, hooked open beside a window."""
+    w, g = o.w * .46, .07 if b.frames == "slim" else .12; v0, v1 = b.floor + o.y, b.floor + o.y + o.h
+    for s in (-1, 1):
+        a = o.u + s * (o.w / 2 + g + .02 + w / 2)
+        if k.detail == 2:
+            k.panel((a - w / 2, v0, z + .05), (a + w / 2, v0, z + .05), (a - w / 2, v1, z + .05), b.skin, b.shutter, b.wear); continue
+        k.box((a, (v0 + v1) / 2, z + .03), (w, o.h, .03), b.skin, b.shutter, b.wear, "y", "-z")
+        if k.detail == 0:
+            for q in (.16, .84):
+                k.box((a, v0 + o.h * q, z + .055), (w - .06, .09, .022), b.skin, tuple(x * .92 for x in b.shutter), b.wear, "x", "-z")
+                k.box((a - s * (w / 2 - .09), v0 + o.h * q, z + .07), (.2, .028, .008), "metal", (.2, .2, .2), .5, skip="-z")
+            for j in range(1, 4):
+                k.box((a - w / 2 + w * j / 4, (v0 + v1) / 2, z + .0455), (.006, o.h - .02, .002), b.skin, tuple(x * .5 for x in b.shutter), b.wear, "y", "-z")
 
 
 def chimney(k, x, z, top, base, size=(.62, .62), pots=2, surface="concrete", tint=(.60, .33, .25)):

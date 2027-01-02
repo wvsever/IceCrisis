@@ -36,15 +36,29 @@ def broken_rock(k, centre, size, key, count=14, out=2, steps=2, levels=CHIPPED):
     low, high = at - half * 1.25, at + half * 1.25; solid(k, key, field, low, high, float(np.prod(size)) ** (1 / 3), (tuple(size), count, out, steps), wear=.05, lost=.6, cells=1.35, levels=levels, grain=1.9)
 
 
-@family("Boulder", (*LAND, "racing", "driving"), **ROCK, size=(.3, 12.0), shape=("broken", "worn", "slab", "tall"))
-def boulder(k, size=1.8, shape="broken"):
-    """Sunk in the ground for a fifth of its height or more; at least 0.9 m deep, so that it may stand on a slope."""
-    w, h, d = {"broken": (1, .86, .9), "worn": (1, .72, .85), "slab": (1.25, .42, .95), "tall": (.72, 1.35, .66)}[shape]
+@family("Boulder", (*LAND, "racing", "driving"), **ROCK, size=(.3, 12.0), shape=("broken", "worn", "slab", "tall", "pillar", "pyramid", "table", "split", "stepped"), faces=(0, 30), ledges=(-1, 5), high=(.3, 2.5), deep=(.3, 2.5), rough=(.2, 2.5))
+def boulder(k, size=1.8, shape="broken", faces=0, ledges=-1, high=1.0, deep=1.0, rough=1.0):
+    """Sunk in the ground for a fifth of its height or more; at least 0.9 m deep, so that it may stand on a slope.
+
+    `high` and `deep` stretch the shape. `faces` is from how many planes it is cut: few for a crystal, many for a lump; 0 is as usual.
+    `ledges` is how many corners broke away in steps, -1 is as usual, and `rough` the weathering of a worn one. `split` is cleft by frost.
+    """
+    spread = deep; w, h, d = {"broken": (1, .86, .9), "worn": (1, .72, .85), "slab": (1.25, .42, .95), "tall": (.72, 1.35, .66), "pillar": (.5, 1.9, .46),
+                              "pyramid": (1.1, 1.0, 1.0), "table": (1.2, .62, 1.05), "split": (1.15, .9, .95), "stepped": (1.2, .8, 1.0)}[shape]; h, d = h * high, d * spread
     deep = max(1.0, .2 * h * size); tall = h * size + deep; middle = (0, tall / 2 - deep, 0)
     if shape == "worn":                                          # rounded by ice and water
-        block(k, middle, (w * size, tall, d * size), "b", 22, 7, .035)
+        block(k, middle, (w * size, tall, d * size), "b", faces or 22, 7, .035 * rough)
+    elif shape == "pyramid":                                     # narrows to the top, as a stone that frost has worked on from all sides
+        block(k, middle, (w * size, tall, d * size), "b", faces or 12, 26, .03 * rough, shape=lambda p: p * np.stack([1.3 - .95 * (p[:, 1] + .5), 0 * p[:, 0] + 1, 1.3 - .95 * (p[:, 1] + .5)], 1))
+    elif shape == "table":                                       # a flat top on a foot that the ice has hollowed out
+        block(k, middle, (w * size, tall, d * size), "b", faces or 13, 24, .025 * rough, top=.8, shape=lambda p: p * np.stack([.72 + .34 * np.clip(p[:, 1] * 3 + .6, 0, 1), 0 * p[:, 0] + 1, .72 + .34 * np.clip(p[:, 1] * 3 + .6, 0, 1)], 1))
+    elif shape == "split":                                       # two halves that lean away from each other
+        r = dice(k, "split"); share = r.uniform(.42, .6)
+        for part, side, wide in (("b", -1, share), ("c", 1, 1 - share)):
+            with k.at((side * (1 - wide) * w * size * .54, 0, side * r.uniform(-.05, .05) * size), r.uniform(-9, 9), 0, -side * r.uniform(3, 9)):
+                broken_rock(k, middle, (wide * w * size, tall * r.uniform(.86, 1), d * size), part, faces or 14, 1, max(0, ledges) if ledges >= 0 else 1)
     else:
-        broken_rock(k, middle, (w * size, tall, d * size), "b", out=0 if shape == "tall" else 2, steps=2 if shape == "broken" else 1)
+        broken_rock(k, middle, (w * size, tall, d * size), "b", faces or 14, out=0 if shape in ("tall", "pillar") else 2, steps=ledges if ledges >= 0 else {"broken": 2, "stepped": 5}.get(shape, 1))
 
 
 @family("Group of rocks", LAND, **ROCK, size=(.5, 6.0), count=(3, 14), spread=(.6, 3.0))
@@ -73,14 +87,17 @@ def scree(k, length=6.0, height=2.0):
         block(k, (x, y, z), (s * 1.3, s * .85, s), f"s{i}", 9, 24, .04, fine=(5, 2, 1), yaw=r.rand() * 360)
 
 
-@family("Sea stack", ("boating", "exploration", "racing"), **ROCK, kind="water", height=(4.0, 60.0), width=(2.0, 30.0))
-def sea_stack(k, height=18.0, width=8.0):
-    """A pillar of layered rock in the sea, undercut at the water; its foot goes 12 m down."""
-    lean = k.rand("lean", -.10, .10)
+@family("Sea stack", ("boating", "exploration", "racing"), **ROCK, kind="water", height=(4.0, 60.0), width=(2.0, 30.0), lean=(.0, .6), taper=(.3, 1.3), undercut=(.0, 2.0), layers=(.0, 3.0), depth=(.4, 2.5))
+def sea_stack(k, height=18.0, width=8.0, lean=0.0, taper=1.0, undercut=1.0, layers=1.0, depth=1.0):
+    """A pillar of layered rock in the sea, undercut at the water; its foot goes 12 m down.
+
+    `taper` below 1 ends in a point and above it in a broad head; `undercut`, `layers` and `depth` (along Z) are times the usual.
+    """
+    lean = k.rand("lean", -.10, .10) + lean
     def form(p):
-        t = np.clip(p[:, 1] + .5, 0, 1); out = 1.35 - .62 * t ** .8 - .20 * np.exp(-((t * (height + 12) - 12.6) / 1.1) ** 2); layer = .05 * np.sin(t * 31 + 2 * np.sin(t * 9)) + .03 * np.sin(t * 74)
+        t = np.clip(p[:, 1] + .5, 0, 1); out = 1.35 - .62 * t ** .8 - .20 * undercut * np.exp(-((t * (height + 12) - 12.6) / 1.1) ** 2); layer = layers * (.05 * np.sin(t * 31 + 2 * np.sin(t * 9)) + .03 * np.sin(t * 74)); out = out if taper == 1 else out * (1 - (1 - taper) * t ** 1.3)
         return p * np.stack([out + layer, 0 * t + 1, out + layer], 1) + np.stack([lean * t, 0 * t, 0 * t], 1)
-    block(k, (0, (height - 12) / 2, 0), (width, height + 12, width * .8), "s", 15, 16, .045, fine=(44, 15, 5), shape=form)
+    block(k, (0, (height - 12) / 2, 0), (width, height + 12, width * .8 * depth), "s", 15, 16, .045, fine=(44, 15, 5), shape=form)
     for i in range((7, 3, 0)[k.detail]):
         a = i * 2.4 + k.rand("foot", 0, 6); s = width * k.rand(i, .18, .42); block(k, (np.cos(a) * width * .72, -s * .3, np.sin(a) * width * .62), (s, s * 1.5, s), f"f{i}", 10, 20, .05, fine=(9, 4, 2))
 
