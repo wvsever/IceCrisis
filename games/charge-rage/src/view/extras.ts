@@ -5,7 +5,7 @@ import { MeshStandardNodeMaterial, type Node } from 'three/webgpu';
 import { abs, attribute, cameraPosition, cos, float, instanceIndex, length, mix, normalLocal, positionLocal, sin, smoothstep, step, uniform, uv, varying, vec3 } from 'three/tsl';
 import type { Powder } from '../../../../arctic-engine/effects/powder.ts';
 import { speedOf, type Car } from '../../../../arctic-engine/sim/car.ts';
-import { CHARGERS, LEVEL, WIND, type Yard } from '../sim/yard.ts';
+import { CHARGERS, level, LEVEL, WIND, type Yard } from '../sim/yard.ts';
 import { LAMP_HIGH, LAMPS } from './scenery.ts';
 
 const at = new Vector3(), one = new Vector3(1, 1, 1), turn = new Quaternion(), by = new Quaternion(), axis = new Vector3(), matrix = new Matrix4(), UP = new Vector3(0, 1, 0);
@@ -56,13 +56,13 @@ class Sparks {
   /** A charger fell here: it goes on sparking for a while. */ torn(p: Vector3, vx: number, vz: number) { this.burst(p, 70, vx * 0.5, vz * 0.5, 8); this.stubs.push({ at: p.clone(), for: 14, next: 0.5 }); }
   update(seconds: number) {
     if (!seconds) return; for (const s of this.stubs) { s.for -= seconds; if (s.for > 0 && (s.next -= seconds) < 0) { s.next = 0.15 + Math.random() ** 2 * 2.2; this.burst(s.at, 5 + Math.floor(Math.random() * 12), 0, 0, 4); } }
-    let n = 0; for (let i = this.all.length - 1; i >= 0; i--) { const o = this.all[i]!; o.life -= seconds; if (o.life <= 0) { this.all.splice(i, 1); continue; } o.v.y -= 9.8 * seconds; o.p.addScaledVector(o.v, seconds); if (o.p.y < LEVEL + 0.02) { o.p.y = LEVEL + 0.02; o.v.y = Math.abs(o.v.y) * 0.45; o.v.x *= 0.7; o.v.z *= 0.7; } const fast = o.v.length(), thin = 0.012 * Math.min(1, o.life * 4); this.mesh.setMatrixAt(n++, matrix.compose(o.p, turn.setFromUnitVectors(UP, axis.copy(o.v).divideScalar(fast || 1)), at.set(thin, Math.max(0.02, fast * 0.022), thin))); }
+    let n = 0; for (let i = this.all.length - 1; i >= 0; i--) { const o = this.all[i]!; o.life -= seconds; if (o.life <= 0) { this.all.splice(i, 1); continue; } o.v.y -= 9.8 * seconds; o.p.addScaledVector(o.v, seconds); const low = level(o.p.x, o.p.z) + 0.02; if (o.p.y < low) { o.p.y = low; o.v.y = Math.abs(o.v.y) * 0.45; o.v.x *= 0.7; o.v.z *= 0.7; } const fast = o.v.length(), thin = 0.012 * Math.min(1, o.life * 4); this.mesh.setMatrixAt(n++, matrix.compose(o.p, turn.setFromUnitVectors(UP, axis.copy(o.v).divideScalar(fast || 1)), at.set(thin, Math.max(0.02, fast * 0.022), thin))); }
     this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 /** Lamps on wires from post to post, which swing a little in the wind. */
 function strings(much: number, now: Node<'float'>): Group {
-  const root = new Group(), posts = LAMPS.map(([x, z]) => new Vector3(x, LEVEL + LAMP_HIGH + 0.05, z)), runs: [Vector3, Vector3][] = [[posts[2]!, posts[0]!], [posts[0]!, posts[1]!], [posts[1]!, posts[3]!]], wires: BufferGeometry[] = [], bulbs: BufferGeometry[] = [];
+  const root = new Group(), posts = LAMPS.map(([x, z]) => new Vector3(x, level(x, z) + LAMP_HIGH + 0.05, z)), runs: [Vector3, Vector3][] = [[posts[2]!, posts[0]!], [posts[0]!, posts[1]!], [posts[1]!, posts[3]!]], wires: BufferGeometry[] = [], bulbs: BufferGeometry[] = [];
   /** Every point knows the two posts of its string. */ const between = (g: BufferGeometry, a: Vector3, b: Vector3) => { const n = g.getAttribute('position').count; for (const [name, p] of [['postA', a], ['postB', b]] as const) g.setAttribute(name, new BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => p.getComponent(i % 3)), 3)); return g; };
   for (const [a, b] of runs) { const long = a.distanceTo(b), line = Array.from({ length: 25 }, (_, n) => { const k = n / 24; return a.clone().lerp(b, k).setY(a.y + (b.y - a.y) * k - long * 0.045 * 4 * k * (1 - k)); }), curve = new CatmullRomCurve3(line); wires.push(between(new TubeGeometry(curve, 48, 0.012, 4), a, b)); const count = Math.round(long / 1.25); for (let n = 1; n < count; n++) { const p = curve.getPointAt(n / count); bulbs.push(between(new SphereGeometry(0.055, 8, 6).scale(1, 1.3, 1).translate(p.x, p.y - 0.09, p.z) as BufferGeometry, a, b)); } }
   const sway = vec3(WIND.x, 0, WIND.z).mul(sin(now.mul(1.3).add(positionLocal.x.mul(0.15)).add(positionLocal.z.mul(0.1))).mul(0.06).add(0.05)), sag = float(LEVEL + LAMP_HIGH).sub(positionLocal.y).max(0);
@@ -79,7 +79,7 @@ function flag(now: Node<'float'>): Group {
   const root = new Group(), pole = new Mesh(mergeGeometries([new CylinderGeometry(0.045, 0.07, 9, 12).translate(0, 4.5, 0), new SphereGeometry(0.1, 12, 8).translate(0, 9.05, 0)])!, new MeshStandardMaterial({ color: 0xd8dcdf, roughness: 0.4, metalness: 0.3 })), cloth = new MeshStandardNodeMaterial({ roughness: 0.85, side: 2 }), u = uv();
   const k = u.x, wave = sin(k.mul(8).sub(now.mul(6.2)).add(u.y.mul(1.2))).mul(0.16).add(sin(k.mul(15).sub(now.mul(9.1))).mul(0.05)).mul(k.sqrt()); cloth.positionNode = positionLocal.add(vec3(0, k.mul(k).mul(-0.22), wave)) as unknown as typeof positionLocal;
   const lean = cos(k.mul(8).sub(now.mul(6.2)).add(u.y.mul(1.2))).mul(0.5).mul(k.sqrt()); cloth.colorNode = mix(vec3(0.62, 0.05, 0.02), vec3(0.9, 0.9, 0.88), step(abs(u.y.sub(0.5)), 0.17)).mul(lean.mul(0.35).add(0.9));
-  const sheet = new Mesh(new PlaneGeometry(2.4, 1.4, 28, 6).translate(1.25, 8.15, 0), cloth); sheet.castShadow = pole.castShadow = true; root.add(pole, sheet); root.position.set(-18.2, LEVEL, 23.4); root.rotation.y = Math.atan2(-WIND.z, WIND.x); return root;
+  const sheet = new Mesh(new PlaneGeometry(2.4, 1.4, 28, 6).translate(1.25, 8.15, 0), cloth); sheet.castShadow = pole.castShadow = true; root.add(pole, sheet); root.position.set(-18.2, level(-18.2, 23.4) - 0.05, 23.4); root.rotation.y = Math.atan2(-WIND.z, WIND.x); return root;
 }
 /** Ravens that circle over the yard. */
 function ravens(now: Node<'float'>): Mesh {
@@ -91,14 +91,14 @@ function ravens(now: Node<'float'>): Mesh {
   m.positionNode = place.add(vec3(x.mul(c).negate().sub(ahead.mul(s)), y, x.mul(s).negate().add(ahead.mul(c)))) as unknown as typeof positionLocal; const mesh = new InstancedMesh(g, m, 9); for (let i = 0; i < 9; i++) mesh.setMatrixAt(i, matrix.identity()); mesh.frustumCulled = false; return mesh;
 }
 /** Houses on the other side of the bay with a fire in the stove: x, height of the chimney, z. */
-const SMOKE = [[-78, 9.6, -62], [-98, 9.4, -40], [78, 10.6, -72], [104, 9.4, -52]] as const;
+const SMOKE = [[-78, 10.1, -62], [-98, 10.2, -40], [78, 11.5, -72], [104, 10.2, -52]] as const;
 
 export class Extras {
   readonly root = new Group(); private readonly cones: Cones; private readonly sparks = new Sparks(); private readonly now = uniform(0); private breath = 0;
   /** `lamps`: how much they are needed, 0 to 1. `real`: the houses of the Arctic Factory stand there. */ private readonly real: boolean;
   constructor(yard: Yard, lamps: number, real: boolean) { this.real = real; this.cones = new Cones(yard); const now = this.now as unknown as Node<'float'>; this.root.add(this.cones.mesh, this.sparks.mesh, strings(lamps, now), flag(now), ravens(now)); }
   clear() { this.cones.clear(); this.sparks.clear(); }
-  torn(x: number, z: number, vx: number, vz: number) { this.sparks.torn(at.set(x, LEVEL + 0.25, z).clone(), vx, vz); }
+  torn(x: number, z: number, vx: number, vz: number) { this.sparks.torn(at.set(x, level(x, z) + 0.25, z).clone(), vx, vz); }
   /** `mouth`: where the driver breathes out. */
   update(time: number, seconds: number, car: Car, gas: number, powder: Powder, mouth: Vector3) {
     this.now.value = time; this.sparks.update(seconds); this.cones.update(car, seconds); if (!seconds) return;

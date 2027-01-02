@@ -65,10 +65,16 @@ const VIEWS = {
   // The tunnel: its mouth, in it, before the roundabout, around the pillar, and out again; only where there is one.
   portal: () => { rally.put(rally.stage.tunnel.from - 62, 18); rally.drive(40); },
   tunnel: () => { rally.put(rally.stage.tunnel.from + 60, 24); rally.drive(60); },
-  giveway: () => { rally.put(rally.stage.tunnel.from + 176, 12); rally.drive(20); },
-  roundabout: () => { rally.put(rally.stage.tunnel.from + 222, 9); rally.drive(50); },
-  pillar: () => { rally.put(rally.stage.tunnel.from + 250, 9); rally.drive(50); rally.look(-9, 5, 1.1, 62); },
+  giveway: () => { rally.put(window.ring() - 39, 12); rally.drive(20); },
+  roundabout: () => { rally.put(window.ring() + 7, 9); rally.drive(50); },
+  pillar: () => { rally.put(window.ring() + 35, 9); rally.drive(50); rally.look(-9, 5, 1.1, 62); },
   out: () => { rally.put(rally.stage.tunnel.to - 46, 20); rally.drive(40); },
+  // Where the walls of the cavern were measured: across it, its ring of lamps, the far mouth of the tunnel over the bridge, the bridge and the fjord from the air, and the closed mouth at its end.
+  cavity: () => { rally.put(window.ring() + 4, 9); rally.drive(20); const { x, z } = rally.stage.tunnel.cavern, c = rally.run.car, l = Math.hypot(c.x - x, c.z - z); rally.from([x + ((c.x - x) / l) * 21, c.y + 2.2, z + ((c.z - z) / l) * 21], [x, c.y + 2.6, z], 0, 84); },
+  highmouth: () => { const { to } = rally.stage.tunnel; rally.put(to + 90, 15); rally.drive(20); const p = rally.stage.road.pointAt(to + 80, 2), q = rally.stage.road.pointAt(to - 10, 0); rally.from([p.x, rally.stage.level(to + 80) + 2.4, p.z], [q.x, rally.stage.level(to) + 9, q.z], 0, 62); },
+  fjordwide: () => { const [from, to] = rally.stage.bridges[0], m = rally.stage.road.pointAt((from + to) / 2, 0), p = rally.stage.road.pointAt(from + 250, -700); rally.put((from + to) / 2, 24); rally.drive(20); rally.from([p.x, 170, p.z], [m.x, 60, m.z], 0, 68); },
+  shutmouth: () => { const { length } = rally.stage.road; rally.put(length - 90, 10); rally.drive(20); },
+  shoreroad: () => { rally.put(430, 20); rally.drive(40); },
   // The bridge that hangs on cables: out of the tunnel onto it, from beside it, and from the water; only where there is one.
   onto: () => { const [from] = rally.stage.bridges[0]; rally.put(from - 12, 22); rally.drive(50); },
   gate: () => { const [from] = rally.stage.bridges[0]; rally.put(from + 50, 15); rally.drive(20); const p = rally.stage.road.pointAt(from + 42, 2), q = rally.stage.road.pointAt(from - 15, 0), y = rally.stage.level(from + 42); rally.from([p.x, y + 2, p.z], [q.x - 2, y + 5.5, q.z], 0, 62); },
@@ -97,6 +103,13 @@ const VIEWS = {
   village: () => { rally.put(3830, 18); rally.drive(40); },
   harbour: () => { rally.put(700, 18); rally.drive(20); const c = rally.run.car; rally.from([c.x + 90, 9, c.z + 60], [c.x + 60, 8, c.z - 260], 0, 62); },
   bay: () => { rally.put(2250, 20); rally.drive(20); const c = rally.run.car; rally.from([c.x - 60, 14, c.z + 120], [c.x + 200, 40, c.z - 300], 0, 66); },
+  // The water of Hamnøy: the harbour with Olstinden in it, near where a photograph of the Scenic Routes was taken; the floating quay; the quay of Sakrisøya; a footbridge at Reine; the hall beside the road; and Reinebringen.
+  mirror: () => { rally.put(560, 10); rally.drive(10); rally.from([-250, 4, 1440], [60, 60, 1120], 0, 62); },
+  floating: () => { rally.put(560, 10); rally.drive(10); rally.from([-262, 6, 1482], [-318, 1, 1452], 0, 62); },
+  pier: () => { rally.put(1800, 10); rally.drive(10); rally.from([95, 6, 395], [30, 4, 335], 0, 62); },
+  planks: () => { rally.put(4650, 10); rally.drive(10); const { from: a, to: b } = rally.stage.hills.found.footbridges[0], x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, l = Math.hypot(b[0] - a[0], b[1] - a[1]); rally.from([x + ((b[1] - a[1]) / l) * 24, 4.5, z - ((b[0] - a[0]) / l) * 24], [x, 2, z], 0, 62); },
+  reinebringen: () => { rally.put(3830, 18); rally.drive(20); const c = rally.run.car, p = rally.stage.road.pointAt(4150); rally.from([c.x, c.y + 9, c.z], [p.x - 40, 120, p.z - 300], 0, 50); },
+  seamr: () => { const c = rally.run.car; rally.put(3830, 18); rally.drive(20); const q = rally.stage.land; rally.from([c.x, c.y + 9, c.z], [q.x + q.w, 170, c.z - 420], 0, 24); },
   // The Atlantic road: the café at the start, heath and rock beside the road, the mountains behind the high bridge as the photographs have them, the houses among the islands, the fishing village on Håholmen from the last bridge, and all from above; only there.
   cafe: () => { rally.put(8, 0); const p = rally.stage.road.pointAt(64, 2), h = rally.stage.hills.found.houses.reduce((a, b) => (b.far < a.far ? b : a)); rally.from([p.x, rally.stage.level(64) + 2.2, p.z], [h.x, 7, h.z], 0, 56); },
   heath: () => { rally.put(1700, 24); rally.drive(40); },
@@ -118,6 +131,20 @@ const VIEWS = {
   geiranger: () => { rally.put(930, 6); rally.drive(10); const c = rally.run.car; rally.from([c.x, c.y + 9, c.z], [1450, 30, 2600], 0, 18); },
   sister: () => { rally.put(872, 6); rally.drive(10); const c = rally.run.car; rally.from([c.x - 4, c.y + 4, c.z + 2], [-4450, 190, 1480], 0, 16); },
   platform: () => { rally.put(880, 8); rally.drive(10); rally.from([-567, 524, -566], [-596, 513, -594], 0, 56); },
+  cliff: () => { rally.put(872, 6); rally.drive(10); rally.from([-3700, 190, 1900], [-4560, 190, 1440], 0, 44); },
+  grande: () => { rally.put(5800, 12); rally.drive(20); const p = rally.stage.road.pointAt(5810), y = rally.stage.level(5810); rally.from([p.x, y + 16, p.z], [262, 8, 610], 0, 62); },
+  farm: () => { rally.put(4040, 14); rally.drive(20); const p = rally.stage.road.pointAt(4060), y = rally.stage.level(4060); rally.from([p.x, y + 7, p.z], [235, 201, 165], 0, 62); },
+  delta: () => { rally.put(872, 6); rally.drive(10); rally.from([-60, 130, 240], [265, 5, 640], 0, 50); },
+  // Bergsbotn on Senja: the double bend below the lake and the viewpoint from the car, the viewpoint from the slope, the fjord over it, the head of the fjord, the settlement, the shore, and the whole of it from high over the water; only there.
+  lakeside: () => { rally.put(330, 20); rally.drive(40); },
+  senja: () => { rally.put(1180, 20); rally.drive(40); },
+  belvedere: () => { const [x, z] = rally.stage.hills.found.deck[0], [u, v, y] = rally.stage.hills.found.deck[3]; rally.put(rally.stage.road.locate(u, v).s, 8); rally.drive(10); rally.from([x + 20, y + 3, z - 4], [(x + u) / 2, y, (z + v) / 2], 0, 62); },
+  fjordward: () => { const [x, z, y] = rally.stage.hills.found.deck[3]; rally.put(rally.stage.road.locate(x, z).s, 8); rally.drive(10); rally.from([x - 9, y + 5, z + 13], [x + 330, 30, z - 900], 0, 62); },
+  sweep: () => { rally.put(2350, 24); rally.drive(40); },
+  headwater: () => { rally.put(3290, 22); rally.drive(40); },
+  hamlet: () => { rally.put(4430, 22); rally.drive(40); },
+  strand: () => { rally.put(5650, 28); rally.drive(40); },
+  overview: () => { rally.put(2350, 20); rally.drive(10); rally.from([-400, 190, 300], [900, 60, -700], 0, 62); },
   // Sognefjellet: where the two photographs of the walls were taken; between high walls; a wall from close by, and from above; the lake and the peaks; the lodge; only there.
   walls: () => { rally.put(700, 20); rally.drive(40); const p = rally.stage.road.pointAt(685, 0), q = rally.stage.road.pointAt(785, 0), y = rally.stage.level(685); rally.from([p.x, y + 2, p.z], [q.x, y + 4, q.z], 0, 50); },
   cutting: () => { rally.put(1160, 20); rally.drive(50); },
@@ -150,17 +177,17 @@ const open = async (stage) => { await page.goto(`${site.url}/?debug&backend=${ba
 const whole = async () => { const end = await page.evaluate(() => { rally.begin(); return rally.drive(60 * 400, { every: 60 * 20 }); }); console.log('whole', end); if (!end.finish) fail('the stage was not finished'); return end; };
 let bad = 0; const fail = (why) => { bad++; console.error(`WRONG  ${why}`); };
 /** Metres along the road where the most trees stand close by; 300 where there are none. */
-await page.addInitScript(() => { window.thick = () => { const many = new Map(); for (const b of rally.stage.solid.all) if (b.kind === 'tree' && b.s > 200 && b.s < rally.stage.finish - 200 && Math.abs(b.side) < 45) { const k = Math.round(b.s / 60); many.set(k, (many.get(k) ?? 0) + 1); } let best = 5, most = 0; for (const [k, n] of many) if (n > most) { most = n; best = k; } return best * 60; }; });
+await page.addInitScript(() => { window.ring = () => { const { road, tunnel } = rally.stage, c = tunnel.cavern; for (let s = tunnel.from; s < tunnel.to; s++) { const p = road.pointAt(s); if (Math.hypot(p.x - c.x, p.z - c.z) < 32) return s; } return tunnel.from; }; window.thick = () => { const many = new Map(); for (const b of rally.stage.solid.all) if (b.kind === 'tree' && b.s > 200 && b.s < rally.stage.finish - 200 && Math.abs(b.side) < 45) { const k = Math.round(b.s / 60); many.set(k, (many.get(k) ?? 0) + 1); } let best = 5, most = 0; for (const [k, n] of many) if (n > most) { most = n; best = k; } return best * 60; }; });
 try {
   await witness(page); listen(page, (p) => errors.push(p)); const first = o.stage ?? COURSES[0].id, opened = await open(first); console.log(`${first}: ${opened.backend} on ${opened.gpu}`);
-  const bridged = await page.evaluate(() => rally.stage.bridges.length > 0), tunnelled = await page.evaluate(() => !!rally.stage.tunnel), hung = await page.evaluate(() => rally.stage.hung), stone = await page.evaluate(() => rally.stage.stone), windy = await page.evaluate(() => !!rally.stage.wind), found = await page.evaluate(() => !!rally.stage.hills?.found), eagle = await page.evaluate(() => rally.stage.id === 'ornevegen'), cut = await page.evaluate(() => !!rally.stage.walls), loose = await page.evaluate(() => !!rally.stage.gravel), wooded = await page.evaluate(() => rally.stage.solid.all.some((o) => o.kind === 'tree')), receipt = { opened, land: await page.evaluate(() => rally.land), views: {} };
+  const bridged = await page.evaluate(() => rally.stage.bridges.length > 0), tunnelled = await page.evaluate(() => !!rally.stage.tunnel), measured = await page.evaluate(() => !!rally.stage.tunnel?.cavern.measured), hung = await page.evaluate(() => rally.stage.hung), stone = await page.evaluate(() => rally.stage.stone), windy = await page.evaluate(() => !!rally.stage.wind), found = await page.evaluate(() => !!rally.stage.hills?.found), eagle = await page.evaluate(() => rally.stage.id === 'ornevegen'), senja = await page.evaluate(() => rally.stage.id === 'bergsbotn'), cut = await page.evaluate(() => !!rally.stage.walls), loose = await page.evaluate(() => !!rally.stage.gravel), wooded = await page.evaluate(() => rally.stage.solid.all.some((o) => o.kind === 'tree')), receipt = { opened, land: await page.evaluate(() => rally.land), views: {} };
   if (!o.only) await picture('menu');
   // From the menu. In software the numbers mean nothing; that there are some does.
   if (!o.only || o.only.split(',').includes('speed')) {
     await page.setViewportSize({ width: 160, height: 90 }); receipt.speed = await page.evaluate(async () => { await rally.measure(4); return document.getElementById('speed-words').textContent; }); console.log(receipt.speed); if (backend === 'webgpu' && !/the snow takes/.test(receipt.speed)) fail('the speed was not measured'); await page.setViewportSize({ width, height }); await page.waitForFunction((w) => innerWidth === w && document.getElementById('view').width === w, width);
   }
   for (const [name, run] of Object.entries(VIEWS)) {
-    if ((o.only && !o.only.split(',').includes(name)) || (['approach', 'crest', 'bridge', 'low', 'ferry', 'surf'].includes(name) && (!bridged || hung || stone)) || (['ferry', 'surf'].includes(name) && found) || (['islands', 'over', 'posts', 'cod', 'village', 'harbour', 'bay'].includes(name) && !found) || (['hairpin', 'leg', 'tostone', 'onstone', 'stone', 'falls', 'stigfossen', 'arch', 'leaps', 'blocks', 'wall', 'down'].includes(name) && !(stone && bridged)) || (['eagle', 'sisters', 'head', 'bends', 'below', 'gorge', 'shore', 'quay', 'geiranger', 'sister', 'platform'].includes(name) && !eagle) || (['walls', 'cutting', 'snowface', 'plateau', 'smorstabb', 'scrape', 'lodge', 'hytta'].includes(name) && !cut) || (['wood', 'tree', 'woods'].includes(name) && !wooded) || (['grit', 'pebbles', 'guards', 'guard', 'drywall', 'tarn', 'dust', 'pass'].includes(name) && !loose) || (['gust', 'blown', 'squall', 'calm', 'drift'].includes(name) && !windy) || (['onto', 'gate', 'tower', 'hanging', 'under'].includes(name) && !hung) || (['portal', 'tunnel', 'giveway', 'roundabout', 'pillar', 'out'].includes(name) && !tunnelled)) continue; const t = Date.now();
+    if ((o.only && !o.only.split(',').includes(name)) || (['approach', 'crest', 'bridge', 'low', 'ferry', 'surf'].includes(name) && (!bridged || hung || stone)) || (['ferry', 'surf'].includes(name) && found) || (['islands', 'over', 'posts', 'cod', 'village', 'harbour', 'bay'].includes(name) && !(found && bridged)) || (['mirror', 'floating', 'pier', 'planks', 'reinebringen', 'seamr'].includes(name) && o.stage !== 'hamnoy') || (['hairpin', 'leg', 'tostone', 'onstone', 'stone', 'falls', 'stigfossen', 'arch', 'leaps', 'blocks', 'wall', 'down'].includes(name) && !(stone && bridged)) || (['eagle', 'sisters', 'head', 'bends', 'below', 'gorge', 'shore', 'quay', 'geiranger', 'sister', 'platform', 'cliff', 'grande', 'farm', 'delta'].includes(name) && !eagle) || (['lakeside', 'senja', 'belvedere', 'fjordward', 'sweep', 'headwater', 'hamlet', 'strand', 'overview'].includes(name) && !senja) || (['walls', 'cutting', 'snowface', 'plateau', 'smorstabb', 'scrape', 'lodge', 'hytta'].includes(name) && !cut) || (['wood', 'tree', 'woods'].includes(name) && !wooded) || (['grit', 'pebbles', 'guards', 'guard', 'drywall', 'tarn', 'dust', 'pass'].includes(name) && !loose) || (['gust', 'blown', 'squall', 'calm', 'drift'].includes(name) && !windy) || (['onto', 'gate', 'tower', 'hanging', 'under'].includes(name) && !hung) || (['cavity', 'highmouth', 'fjordwide', 'shutmouth', 'shoreroad'].includes(name) && !measured) || (name === 'pillar' && measured) || (['portal', 'tunnel', 'giveway', 'roundabout', 'pillar', 'out'].includes(name) && !tunnelled)) continue; const t = Date.now();
     if (name !== 'start') await page.evaluate(() => { if (rally.phase !== 'run') rally.begin(); }); await page.evaluate(run); await picture(name); receipt.views[name] = await page.evaluate(() => ({ s: rally.run.s, tick: rally.run.tick, x: rally.run.car.x, z: rally.run.car.z, resets: rally.run.resets })); console.log(name, JSON.stringify(receipt.views[name]), `${((Date.now() - t) / 1000).toFixed(1)} s`);
   }
   // With real keys and the clock of the page, in a small window and without the ground, which software draws too slowly to drive on.

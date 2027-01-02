@@ -10,21 +10,23 @@ import { SIMPLE_STRUCTURE, STRUCTURE_MATERIAL, SURFACES } from './structure.js';
 
 /** Validate caller-owned lighting before allocating a package. No automatic exposure
  * calculation: the host scene owns its light units and photographic finish. */
-export function structureLighting({ lampExposure = 0, castShadows = false } = {}) {
+export function structureLighting({ lampExposure = 0, castShadows = false, glazingCondensation } = {}) {
   if (!Number.isFinite(lampExposure) || lampExposure < 0) throw new RangeError('lampExposure must be finite and nonnegative');
   if (typeof castShadows !== 'boolean') throw new TypeError('castShadows must be boolean');
-  return { lampExposure, castShadows };
+  if (glazingCondensation !== undefined && (!Number.isFinite(glazingCondensation) || glazingCondensation < 0 || glazingCondensation > 1)) throw new RangeError('glazingCondensation must be in [0, 1]');
+  return { lampExposure, castShadows, ...(glazingCondensation === undefined ? {} : { glazingCondensation }) };
 }
 
 /** Apply only to the verified structure material, including instanced geometry.
  * The shader already interprets the authored window intensity in cd/m².
  */
 export function applyStructureLighting(root, materials, options, { boundedShadows = false } = {}) {
-  const { lampExposure, castShadows } = structureLighting(options);
+  const { lampExposure, castShadows, glazingCondensation } = structureLighting(options);
   const verified = new Set([STRUCTURE_MATERIAL, SIMPLE_STRUCTURE].map(name => materials.get(name)).filter(Boolean));
   for (const material of verified) {
     if (!material.userData.exposure) throw new Error('Structure material has no lamp exposure uniform');
     material.userData.exposure.value = lampExposure;
+    if (material.userData.condensation) material.userData.condensation.value = glazingCondensation ?? 0;
   }
   let meshes = 0, instances = 0, shadowCasters = 0;
   root.traverse(mesh => {
@@ -37,15 +39,15 @@ export function applyStructureLighting(root, materials, options, { boundedShadow
     instances += mesh.isInstancedMesh ? mesh.count : 1;
     if (mesh.castShadow) shadowCasters++;
   });
-  return { meshes, instances, shadowCasters, lampExposure };
+  return { meshes, instances, shadowCasters, lampExposure, ...(glazingCondensation === undefined ? {} : { glazingCondensation }) };
 }
 
-/** Takes the snow off a shape of a structure: its triangles of snow, and the film on its asphalt. All corners of a triangle have the same surface. */
+/** Takes the snow off a shape of a structure: its triangles of snow, and the film on its asphalt or paving. All corners of a triangle have the same surface. */
 export function sweep(geometry) {
-  const mask = geometry.getAttribute('_afmask'), index = geometry.index, [snow, asphalt] = ['snow', 'asphalt'].map(of => SURFACES.findIndex(([name]) => name === of)); if (!mask || !index) return;
+  const mask = geometry.getAttribute('_afmask'), index = geometry.index, [snow, ...paved] = ['snow', 'asphalt', 'concrete-paving'].map(of => SURFACES.findIndex(([name]) => name === of)); if (!mask || !index) return;
   const kept = []; for (let n = 0; n < index.count; n += 3) if (Math.round(mask.getW(index.getX(n)) * 255) !== snow) kept.push(index.getX(n), index.getX(n + 1), index.getX(n + 2));
   geometry.setIndex(kept);
-  for (let n = 0; n < mask.count; n++) if (Math.round(mask.getW(n) * 255) === asphalt) mask.setX(n, 0);
+  for (let n = 0; n < mask.count; n++) if (paved.includes(Math.round(mask.getW(n) * 255))) mask.setX(n, 0);
 }
 const SHADE_MATERIAL = 'af-structure/shade', THIN = 2; // of so many leaves one throws the shadow of all
 const LARGEST = 80; // metres: anything wider is land, not an object

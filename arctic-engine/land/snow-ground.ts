@@ -1,4 +1,4 @@
-import { Group, Mesh, Vector2, type BufferAttribute, type Vector3 } from 'three';
+import { Group, Mesh, Vector2, type Box3, type BufferAttribute, type BufferGeometry, type Vector3 } from 'three';
 import { place } from '../gpu/order.ts';
 import type { Node, WebGPURenderer } from 'three/webgpu';
 import { attribute, cameraProjectionMatrix, float, Fn, int, ivec2, max, mix, mod, normalWorldGeometry, positionGeometry, select, smoothstep, texture, textureLoad, uniform, varyingProperty, vec2, vec3, type positionLocal } from 'three/tsl';
@@ -6,17 +6,23 @@ import { letGo } from '../gpu/three-internals.ts';
 import { clouds } from '../tsl/clouds.ts';
 import type { SnowLand, SnowSun } from './snow-land.ts';
 import { layOf } from './snow-lay.ts';
-import { landShapes, nearShape, rings, seaShape } from './snow-shape.ts';
+import { landPieces, landShapes, nearShape, rings, seaShape, type LandPiece } from './snow-shape.ts';
 import { CLODS, onLay, risen, snowSurface, wallAt } from './snow-surface.ts';
 import { Tracks, type Contact } from './tracks.ts';
 
 type Float = Node<'float'>; type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>;
+interface Grown { readonly mesh: Mesh; readonly box: Box3; readonly from: number; readonly parts: readonly Grown[] }
+/** Shows each piece of the land as coarse as its distance allows, and hides the others. */
+function choose({ mesh, box, from, parts }: Grown, eye: Vector3, shown = true) {
+  const far = Math.hypot(Math.max(box.min.x - eye.x, 0, eye.x - box.max.x), Math.max(box.min.z - eye.z, 0, eye.z - box.max.z)), here = shown && (!parts.length || far >= from); mesh.visible = here; for (const p of parts) choose(p, eye, shown && !here);
+}
 /** The snow on the ground, with the tracks in it. */
 export class SnowGround {
   readonly root = new Group();
   /** The land that never moves, for the shadows and for what is far away. */ readonly solid = new Group();
   private readonly tracks: Tracks; private readonly middle = uniform(new Vector2()); private readonly eye = uniform(new Vector2());
 
+  /** The land as a tree, where it is drawn with fewer points far away. */ private readonly tree: readonly Grown[] = [];
   private readonly land: SnowLand; /** Numbers of the land that are still on the processor as well. */ private readonly twice: BufferAttribute[];
   constructor(land: SnowLand, sun: SnowSun) {
     this.land = land; const snow = land.ground, { area: LAND, cell: CELL } = snow, RINGS = rings(CELL), REACH = RINGS.at(-1)![1], lay = layOf(land), tracks = this.tracks = new Tracks({ farPoint: land.farPoint, area: LAND, step: CELL, fine: (x, z) => lay.beyond[Math.round(z / CELL) * lay.width + Math.round(x / CELL)]! <= 2, at: lay.at }), { middle, eye } = this;
@@ -31,7 +37,8 @@ export class SnowGround {
     // The points near a brow stand on it, so the edge of its shadow is as smooth as the snow.
     const cast = attribute('brow', 'vec2') as unknown as Vec2, level = Math.hypot(sun.still.x, sun.still.z) || 1;
     far.castShadowPositionNode = vec3(own.x.add(cast.x.mul(sun.still.x / level)), cast.y.sub(0.14), own.z.add(cast.x.mul(sun.still.z / level)));
-    for (const g of landShapes(snow, sun.still)) { const m = new Mesh(g, far); m.receiveShadow = m.castShadow = true; m.matrixAutoUpdate = false; this.solid.add(m); }
+    const add = (g: BufferGeometry) => { const m = new Mesh(g, far); m.receiveShadow = m.castShadow = true; m.matrixAutoUpdate = false; this.solid.add(m); return m; }, grow = ({ shape, from, parts }: LandPiece): Grown => { const mesh = add(shape), own = parts.map(grow); mesh.visible = !own.length; return { mesh, box: shape.boundingBox!, from, parts: own }; };
+    if (land.thinned) this.tree = landPieces(snow, sun.still).map(grow); else for (const g of landShapes(snow, sun.still)) add(g);
     this.twice = [...new Set(this.solid.children.flatMap((m) => { const { geometry: g } = m as Mesh; return [...Object.values(g.attributes) as BufferAttribute[], g.index!]; }))];
     this.root.add(this.solid); if (land.washed === undefined && land.crags === undefined) { const sea = new Mesh(seaShape(snow, land.sea), far); sea.receiveShadow = true; sea.renderOrder = 4; this.root.add(sea); }
 
@@ -55,7 +62,7 @@ export class SnowGround {
       const cloud = (k: 0 | 1) => texture(clouds(), at.mul(CLODS[k][1])).level(step.mul(CLODS[k][1] * 512).max(1).log2().add(slide)).z.sub(0.5).mul(CLODS[k][0] / 0.52);
       const h = g.x.add(mix(near, afar, smoothstep(5, 8.2, away)).mul(ice.oneMinus()).mul(gone)).add(cloud(0).mul(0.8).add(cloud(1).mul(0.62)).mul(land.thawed ? smoothstep(-0.1, 1.2, look.y).mul(0.5) : wallAt(look.y as unknown as Float)).mul(ice.oneMinus()).mul(gone)).toVar(); if (land.frayed) h.addAssign(cloud(0).div(CLODS[0][0]).add(cloud(1).div(CLODS[1][0])).mul(land.frayed).mul(gone));
       // Where the snow ends on paving, its surface goes on just above it, so that the last crumbs have something to lie on.
-      if (land.paved !== undefined) { const on = look.y.lessThan(0).and(h.greaterThan(land.paved - 0.2)); thick.assign(select(on, h.sub(land.paved), 1)); h.assign(select(on, max(h, float(land.paved + 0.016).add(away.mul(0.0004))), h)); }
+      if (land.paved !== undefined) { const paved = (typeof land.paved === 'number' ? float(land.paved) : land.paved(at as unknown as Vec2)).toVar(), on = look.y.lessThan(0).and(h.greaterThan(paved.sub(0.2))); thick.assign(select(on, h.sub(paved), 1)); h.assign(select(on, max(h, paved.add(0.016).add(away.mul(0.0004))), h)); }
       const border = p.div(wide).sub(0.5).abs(), sea = select(max(border.x, border.y).greaterThan(0.5), 2, 0);
       slopes.assign(vec3(g.y.negate(), 1, g.z.negate())); return vec3(at.x, h.sub(sea), at.y);
     });
@@ -69,9 +76,9 @@ export class SnowGround {
   /** Fresh snow: all tracks are gone. For a new race. */
   clear() { this.tracks.clear(); }
   update(time: number, eye: Vector3, tall: number) {
-    void time; void tall; this.eye.value.set(eye.x, eye.z);
+    void time; void tall; this.eye.value.set(eye.x, eye.z); for (const t of this.tree) choose(t, eye);
     // A point of the snow costs more than one of anything else. So what stands on it is drawn first, then the snow from near to far, and nothing is worked out that something hides.
-    for (const o of this.solid.children) { const { center, radius } = (o as Mesh).geometry.boundingSphere!; o.renderOrder = 2 + Math.max(0, center.distanceTo(eye) - radius) / 1000; }
+    for (const o of this.solid.children) { if (!o.visible) continue; const { center, radius } = (o as Mesh).geometry.boundingSphere!; o.renderOrder = 2 + Math.max(0, center.distanceTo(eye) - radius) / 1000; }
     // It goes along in whole steps of the land, so its points always lie on the same places.
     const { area: LAND, cell: CELL } = this.land.ground;
     this.middle.value.set(LAND.x + Math.round((eye.x - LAND.x) / CELL) * CELL, LAND.z + Math.round((eye.z - LAND.z) / CELL) * CELL);

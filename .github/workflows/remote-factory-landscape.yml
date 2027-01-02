@@ -25,7 +25,7 @@ on:
         description: Filled in by the gateway (request ID and a random number); a label, no permission
         type: string
         default: ''
-  # Office, harbour, road and estate changes render bounded reviews at the exact PR head.
+  # Office, harbour, road, station and estate changes render bounded reviews at the exact PR head.
   pull_request:
     paths:
       - '.github/workflows/remote-factory-landscape.yml'
@@ -40,6 +40,8 @@ on:
       - 'arctic-factory/scenes/AF-LANDSCAPE-002.layout.json'
       - 'arctic-factory/scenes/AF-LANDSCAPE-007.layout.json'
       - 'arctic-factory/scenes/AF-LANDSCAPE-009.layout.json'
+      - 'arctic-factory/scenes/AF-LANDSCAPE-005.layout.json'
+      - 'arctic-factory/docs/afr22-station-photographic-review.md'
       - 'arctic-factory/definitions/structures/industrial/plants/process-plant.yaml'
       - 'arctic-factory/docs/afr-19-industrial-review.md'
       - 'arctic-factory/producer/af_producer/structures/roads.py'
@@ -130,7 +132,7 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD_SHA"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then git merge-base --is-ancestor "$HEAD_SHA" origin/main; fi
-      - name: Select bounded landscape review for vegetation, road, harbour or estate PRs
+      - name: Select bounded landscape review for vegetation, road, harbour, station or estate PRs
         if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -158,9 +160,14 @@ jobs:
           if office_changes "$quay_path"; then exit 1; fi
           office_changes "$office_path"
           office_changes "$(printf '%s\n%s\n' "$quay_path" "$office_path")"
-          # Isolated gas-terminal detail changes use the same five estate views.
+          # Station-only composition changes use three fixed views, not the office fallback.
+          station='^arctic-factory/(scenes/AF-LANDSCAPE-005\.layout\.json|docs/afr22-station-photographic-review\.md)$'
+          station_scope='^([.]github/workflows/remote-factory-landscape\.yml|arctic-factory/(scenes/AF-LANDSCAPE-005\.layout\.json|docs/afr22-station-photographic-review\.md))$'
           gas_scope='^([.]github/workflows/remote-factory-landscape\.yml|arctic-factory/(docs/afr-19-gas-sphere-review\.md|definitions/structures/industrial/plants/gas-terminal\.yaml|producer/af_producer/structures/components/plant\.py|producer/af_producer/tests/test_industrial\.py))$'
-          if grep -Fxq 'arctic-factory/definitions/structures/industrial/plants/gas-terminal.yaml' <<< "$changed" && ! grep -Evq "$gas_scope" <<< "$changed"; then
+          if grep -Eq "$station" <<< "$changed" && ! grep -Evq "$station_scope" <<< "$changed"; then
+            echo 'SCENE=AF-LANDSCAPE-005' >> "$GITHUB_ENV"
+            echo 'CASE=home-overview:clear-daylight,home-sea:clear-daylight,home-ice:clear-daylight' >> "$GITHUB_ENV"
+          elif grep -Fxq 'arctic-factory/definitions/structures/industrial/plants/gas-terminal.yaml' <<< "$changed" && ! grep -Evq "$gas_scope" <<< "$changed"; then
             echo 'SCENE=AF-LANDSCAPE-009' >> "$GITHUB_ENV"
             echo 'CASE=estate-overview:clear-daylight,estate-boat:clear-daylight,estate-lane:clear-daylight,estate-plant:clear-daylight,estate-halls:clear-daylight' >> "$GITHUB_ENV"
           elif grep -Eq "$vegetation" <<< "$changed" && ! grep -Evq "$vegetation_scope" <<< "$changed"; then

@@ -295,5 +295,58 @@ class WeatheringTest(unittest.TestCase):
                 self.assertEqual(changed > 0, detail == 0)
 
 
+    def test_steel_contact_scratches_are_sparse_and_repeatable(self):
+        from af_producer.structures.textures_recipes import Grid, _steel_contact_scratches
+
+        for size in (128, 512, 1024):
+            with self.subTest(size=size):
+                g = Grid(size, 11, 4.)
+                mask = _steel_contact_scratches(g)
+                self.assertEqual(mask.shape, (size, size))
+                self.assertTrue(np.all(np.isfinite(mask)))
+                self.assertGreater(float(mask.max()), .05)
+                self.assertLessEqual(float(mask.max()), 1.)
+                self.assertLess(float(np.count_nonzero(mask) / mask.size), .08)
+                self.assertFalse(np.any(mask[[0, -1], :]))
+                self.assertFalse(np.any(mask[:, [0, -1]]))
+                np.testing.assert_array_equal(mask, _steel_contact_scratches(g))
+                self.assertFalse(np.array_equal(mask, _steel_contact_scratches(Grid(size, 12, 4.))))
+
+    def test_scratch_runoff_follows_gravity_and_wraps(self):
+        from af_producer.structures.textures_recipes import Grid, _steel_scratch_runoff
+
+        g = Grid(128, 11, 4.)
+        scratches = np.zeros((128, 128), np.float32)
+        scratches[124, 48] = 1.
+        runoff = _steel_scratch_runoff(g, scratches, np.ones_like(scratches))
+        self.assertEqual(float(runoff[124, 48]), 1.)
+        self.assertGreater(float(runoff[125, 48]), float(runoff[127, 48]))
+        self.assertGreater(float(runoff[0, 48]), float(runoff[2, 48]))
+        self.assertGreater(float(runoff[0, 48]), float(runoff[123, 48]))
+        self.assertEqual(float(runoff[:, :48].max()), 0.)
+        self.assertEqual(float(runoff[:, 49:].max()), 0.)
+        self.assertFalse(np.any(_steel_scratch_runoff(g, scratches, np.zeros_like(scratches))))
+
+    def test_painted_steel_retains_ranked_area_and_prioritizes_contact(self):
+        from af_producer.structures.textures import _rank, build_surface
+        from af_producer.structures.textures_recipes import Grid, painted_steel, _steel_contact_scratches
+
+        g = Grid(512, 11, 4.)
+        _, _, _, _, hold = painted_steel(g)
+        rank = _rank(hold)
+        scratches = _steel_contact_scratches(g)
+        core = scratches > .35
+        self.assertTrue(np.any(core))
+        self.assertLess(float(rank[core].mean()), float(rank[~core].mean()))
+        for threshold in (.05, .2, .5, .85):
+            self.assertAlmostEqual(float(np.mean(rank < threshold)), threshold, delta=1 / rank.size)
+        maps = build_surface("painted-steel", 128, 11, 4.)
+        self.assertEqual(set(maps), {"baseColor", "normal", "orm", "paint"})
+        np.testing.assert_array_equal(maps["paint"][..., 0], maps["paint"][..., 1])
+        np.testing.assert_array_equal(maps["paint"][..., 0], maps["paint"][..., 2])
+        for name, pixels in build_surface("painted-steel", 128, 11, 4.).items():
+            np.testing.assert_array_equal(pixels, maps[name])
+
+
 if __name__ == "__main__":
     unittest.main()

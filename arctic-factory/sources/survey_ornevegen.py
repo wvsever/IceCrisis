@@ -120,4 +120,4 @@ def houses(tiles, middle):
 
 
 if __name__ == "__main__":
-    main(PLACE, __doc__, lambda tiles, middle: {"falls": falls(tiles, middle), "houses": houses(tiles, middle)})
+    main(PLACE, __doc__, lambda s: {"falls": falls(s.tiles, s.middle), "houses": houses(s.tiles, s.middle)})

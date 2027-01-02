@@ -196,3 +196,36 @@ unchanged alpha and protected surfaces, deterministic repeat and actual
 window sill geometry across LODs. A full checkout, original screenshots
 and CPU Cycles/software WebGPU visual comparison remain unavailable in
 this connector session; actual photorealistic benefit is not verified.
+
+
+## Iteration 6 — localized contact scratch and runoff ranking
+
+Painted steel already has welds, chips, corrosion, scuffs and runoff.
+The existing ranked paint-hold map now additionally prioritizes finite,
+tapered contact scratches and short gravity-directed tails. Scratch
+centres, lengths, width and slope derive from fixed seeded lattice
+streams; work is limited to small affected pixel patches. Scratches are
+sparse and do not cross tile edges. Tails wrap vertically, stay in the
+source column, and are modulated by the existing streak column field.
+This is a low-cost procedural susceptibility model, not reference-derived
+damage or simulated fluid transport.
+
+Only the painted-steel paint map changes; baseColor, normal, ORM,
+surface indices, four-map contract, geometry and other recipes remain
+unchanged. The rank distribution preserves the area exposed at each
+threshold, redistributing that wear toward localized contact damage.
+Both existing CPU Cycles and software WebGPU consumers read the ranked
+map. No shader, asset format, texture count or additional runtime
+sampling change is required. Because painted steel is shared, its
+existing assets (including office metal fittings) can show different
+local paint loss even under the same authored reference wear.
+No changes are made to the exact HQ definition or its finish values.
+
+Regression checks cover sparse, bounded, seeded masks at 128/512/1024,
+vertical runoff, wrapping, zero-source response, rank distribution
+and prioritization, and repeatability of all four maps. Visual validation
+requires close/medium/distant captures of painted steel surfaces with
+matched wear settings; compare finite scratch and runoff placement with
+real maintained marine/industrial steel. Full tests and original renders
+have not been executed in this connector session. This is DEV only;
+no photorealism or renderer parity claim is made.

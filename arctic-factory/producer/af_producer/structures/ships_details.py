@@ -22,6 +22,22 @@ def noise(k, key, u, v):
     return np.clip((out - .5) * 1.5 + .5, 0, 1)
 
 
+def spray_optics(depth, under=WHITE):
+    """Encode thin glaze through thick, air-rich frozen spray for the shared ice material.
+
+    depth is the signed coating thickness in metres, not normalized coverage.
+    The existing ice material interprets wear as the milky-ice fraction cue.
+    Near the edge retain the substrate tint and low wear; thick spray is
+    frosted and milky. This is a bounded visual approximation, not an
+    optical or icing simulation.
+    """
+    depth = np.maximum(np.asarray(depth, np.float64), 0)
+    frost = smooth(.002, .045, depth)
+    milk = smooth(.003, .055, depth)
+    tint = np.asarray(under) * (1 - frost[..., None]) + np.asarray(FROST) * frost[..., None]
+    return tint, .035 + (MILK - .035) * milk
+
+
 def crust(k, base, n, cover, thick, uv, key, grain=(.5, .8), under=WHITE, surface="ice", e=None):
     """Ice frozen onto a surface given as a grid of points and normals. `cover` runs from 0 (bare) to 1 (thick all over); the
     ice dips under the surface where there is none, so its edge is as ragged as the noise. `uv` in metres, `thick` may vary by point.
@@ -30,8 +46,15 @@ def crust(k, base, n, cover, thick, uv, key, grain=(.5, .8), under=WHITE, surfac
     fine = noise(k, (key, "f"), uv[..., 0] / .27, uv[..., 1] / .36) if k.detail == 0 else .5
     if e is None:
         cover = np.asarray(cover); e = np.where(cover > .05, cover * 1.35 - noise(k, key, uv[..., 0] / grain[0], uv[..., 1] / grain[1]) + (fine - .5) * .3, -1)
-    p = base + n * (thick * np.where(e > 0, np.clip(e, 0, 1.2) ** .8 * (.8 + .4 * np.asarray(fine)), np.clip(e * 3, -.4, 0)))[..., None]
-    w = (.55 + .45 * smooth(.0, .14, e))[..., None]; tint = np.asarray(under) * (1 - w) + np.asarray(FROST) * w; wear = MILK + .13 * w[..., 0]
+    depth = thick * np.where(e > 0, np.clip(e, 0, 1.2) ** .8 * (.8 + .4 * np.asarray(fine)), np.clip(e * 3, -.4, 0))
+    p = base + n * depth[..., None]
+    if surface == "ice":
+        tint, wear = spray_optics(depth, under)
+    else:
+        # Snow drifts retain their existing optical recipe.
+        w = (.55 + .45 * smooth(.0, .14, e))[..., None]
+        tint = np.asarray(under) * (1 - w) + np.asarray(FROST) * w
+        wear = MILK + .13 * w[..., 0]
     on = e > 0; keep = on[:-1, :-1] | on[1:, :-1] | on[:-1, 1:] | on[1:, 1:]
     if keep.any():
         sheet(k, p, loft_normals(p, n), uv, surface, tint, wear, keep)

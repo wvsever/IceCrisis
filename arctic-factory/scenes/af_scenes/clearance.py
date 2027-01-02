@@ -245,6 +245,17 @@ def _unsupported(item: dict[str, Any], terrain: Surface, fills: Surface | None, 
     return problems
 
 
+def _graded(floor: dict[str, Any], yard: dict[str, Any]) -> np.ndarray:
+    """The ground of a game as triangles, 2 m apart near the yard, with the slope of AF-LANDMARK-001/parking."""
+    from af_producer.structures.landmark import grade
+    near = np.arange(-100, 101, 2.0)
+    lines = lambda axis, size, at: np.unique(np.concatenate([[floor[axis] - floor[size] / 2, floor[axis] + floor[size] / 2], at + near]))
+    X, Z = np.meshgrid(lines("x", "width", yard["x"]), lines("z", "depth", yard["z"]))
+    p = np.stack([X, floor["y"] + grade(X - yard["x"], Z - yard["z"]), Z], -1)
+    a, b, c, d = p[:-1, :-1], p[:-1, 1:], p[1:, 1:], p[1:, :-1]
+    return np.concatenate([np.stack(t, 2).reshape(-1, 3, 3) for t in ((a, c, b), (a, d, c))])
+
+
 def _in_channel(item: dict[str, Any], table: list[list[float]], half: float) -> list[str]:
     z, x = np.array(sorted((z, x) for x, z in table)).T
     points = item["world"][(item["world"][:, 2] >= z[0]) & (item["world"][:, 2] <= z[-1])]
@@ -290,7 +301,10 @@ def check_clearance(scene: dict[str, Any], layout: dict[str, Any], built: Path) 
     if floor:
         (x0, x1), (z0, z1) = ((floor[a] - floor[b] / 2, floor[a] + floor[b] / 2) for a, b in (("x", "width"), ("z", "depth")))
         a, b, c, d = ([x, floor["y"], z] for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1)))
-        fill.append(np.array([[a, c, b], [a, d, c]], np.float64))
+        flat = np.array([[a, c, b], [a, d, c]], np.float64)
+        if "gradeOf" in floor:                                     # it goes up and down with the car park of that placement
+            flat = _graded(floor, next(p for p in layout["structures"]["placements"] if p["id"] == floor["gradeOf"]))
+        fill.append(flat)
         fills = Surface(np.concatenate(fill))
     on_floor = lambda p: bool(floor) and bool(((p[:, 0] >= x0) & (p[:, 0] <= x1) & (p[:, 2] >= z0) & (p[:, 2] <= z1)).all())
     on_ice = {item["id"] for item in (layout.get("structures") or {}).get("placements", []) if item["y"] == "floe"}

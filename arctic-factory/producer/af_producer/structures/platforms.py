@@ -309,7 +309,7 @@ def drift(k, x0, x1, z0, z1, y, h, key, lean=0.0):
 
 
 # ---- process equipment ---------------------------------------------------------------------------------------------
-def vessel(k, c, L, R, m, key, upright=False, inside=False):
+def vessel(k, c, L, R, m, key, upright=False, inside=False, detailed=False):
     """Pressure vessel with domed ends, bands, nozzles and saddles or a skirt; c is the middle (lying) or the foot."""
     d = k.detail; n = (14 if inside else 20, 10, 6)[d]
     dome = [(0, 0), (R * .55, .1 * R), (R * .87, .3 * R), (R, .6 * R)] if d == 0 else [(0, 0), (R * .75, .16 * R),
@@ -334,7 +334,31 @@ def vessel(k, c, L, R, m, key, upright=False, inside=False):
         noz = [k.rand(f"{key}n{i}", -.36, .36) * L for i in range(3)]
         bars(k, [((x, R * .8, 0), (x, R + .35, 0)) for x in noz], .3, m, 6, to=0)
         bars(k, [((x, R + .3, 0), (x, R + .42, 0)) for x in noz], .5, m, 10, caps=True, to=0)
-        bars(k, [((L / 2 - .02, 0, 0), (L / 2 + .16, 0, 0))], R * .9, S(DARK), 12, caps=True, to=0)
+        if not detailed:
+            bars(k, [((L / 2 - .02, 0, 0), (L / 2 + .16, 0, 0))], R * .9, S(DARK), 12, caps=True, to=0)
+        elif d == 0:
+            # A painted nozzle neck, exposed metallic flange, gasket seam and
+            # removable cover replace the single dark disc. Keep its projection.
+            end = L / 2
+            bars(k, [((end - .02, 0, 0), (end + .045, 0, 0))], .70 * R, m, 12, caps=True)
+            bars(k, [((end + .045, 0, 0), (end + .085, 0, 0))], .90 * R, GALV, 12, caps=True)
+            bars(k, [((end + .085, 0, 0), (end + .095, 0, 0))], .84 * R, S(DARK), 12, caps=True)
+            bars(k, [((end + .095, 0, 0), (end + .135, 0, 0))], .88 * R, m, 12, caps=True)
+            bars(k, [((end + .135, 0, 0), (end + .16, 0, 0))], .50 * R, m, 12, caps=True)
+            bolt_r = .36 * R
+            bolt_d = min(.075, .10 * R)
+            angles = np.linspace(0, 2 * np.pi, 12, endpoint=False)
+            bars(k, [((end + .135, bolt_r * np.cos(a), bolt_r * np.sin(a)),
+                      (end + .16, bolt_r * np.cos(a), bolt_r * np.sin(a))) for a in angles],
+                 bolt_d, GALV, 6, caps=True)
+            # Existing upper nozzles retain their locations and outer diameter.
+            # Add flange seams and visible axial fasteners to their cap faces.
+            for x in noz:
+                bars(k, [((x, R + .35, 0), (x, R + .365, 0))], .505, S(DARK), 10, caps=True)
+                bars(k, [((x + .19 * np.cos(a), R + .42, .19 * np.sin(a)),
+                          (x + .19 * np.cos(a), R + .445, .19 * np.sin(a)))
+                         for a in angles[::2]], .045, GALV, 6, caps=True)
+
 
 
 def pump(k, x, z, key, y=0.0, detailed=False):

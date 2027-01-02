@@ -796,6 +796,46 @@ class FenceGateTest(unittest.TestCase):
             self.assertGreater(float(brackets[:, 1].max()), 1.38)
 
 
+class InfrastructureSnowTest(unittest.TestCase):
+    def test_fence_deposits_are_shallow_and_separate_at_every_lod(self):
+        from af_producer.structures import landmark as lm
+        counts = []
+        for detail in (0, 1, 2):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "fence")
+                lm._fence_ground_snow(k)
+                self.assertEqual(len(k.chunks), 2)
+                for c in k.chunks:
+                    self.assertTrue(np.all(c[4] == INDEX["snow"]))
+                    self.assertTrue(np.isfinite(c[0]).all())
+                    self.assertLess(float(c[0][:, 1].min()), 0)
+                    self.assertGreater(float(c[0][:, 1].max()), .025)
+                    self.assertLess(float(c[0][:, 1].max()), .25)
+                # Raised snow, unlike the buried rim, must leave a visible gap.
+                a, b = [c[0][c[0][:, 1] > .01] for c in k.chunks]
+                self.assertLess(float(a[:, 0].max()), float(b[:, 0].min()))
+                counts.append(sum(len(c[6]) for c in k.chunks))
+                duplicate = Kit(11, detail, "fence")
+                lm._fence_ground_snow(duplicate)
+                for one, two in zip(k.chunks, duplicate.chunks):
+                    np.testing.assert_array_equal(one[0], two[0])
+        self.assertGreater(counts[0], counts[1])
+        self.assertGreater(counts[1], counts[2])
+
+    def test_gate_deposits_leave_track_and_central_opening_clear(self):
+        from af_producer.structures import landmark as lm
+        for detail in (0, 1, 2):
+            with self.subTest(detail=detail):
+                k = Kit(11, detail, "gate")
+                lm._gate_ground_snow(k)
+                self.assertEqual(len(k.chunks), 2)
+                p = np.concatenate([c[0] for c in k.chunks])
+                self.assertTrue(np.isfinite(p).all())
+                self.assertGreater(float(p[:, 2].min()), .06)
+                self.assertFalse(np.any((p[:, 0] > 1.5) & (p[:, 0] < 4.5)))
+                self.assertLess(float(p[:, 1].max()), .20)
+
+
 DRAWN = tuple(asset for asset in MODULES if asset not in (*ITEMS, *DEFINED))  # test_items and test_definitions build the others
 
 
@@ -818,6 +858,58 @@ class ChosenTest(unittest.TestCase):
         for wrong in ("AF-HOUSE-001/castle", "AF-SHIP-001/trawler"):
             with self.assertRaisesRegex(ValueError, "there is no part"):
                 chosen((HOUSES, PROPS), [wrong])
+
+
+class ShipSprayOpticsTest(unittest.TestCase):
+    def test_thin_glaze_retains_paint_and_thick_spray_becomes_milky(self):
+        from af_producer.structures.ships_details import FROST, MILK, spray_optics
+        paint = (.65, .12, .09)
+        depth = np.array([-.02, 0, .001, .01, .025, .04, .055, .15])
+        tint, wear = spray_optics(depth, paint)
+        np.testing.assert_allclose(tint[:3], np.broadcast_to(paint, (3, 3)))
+        np.testing.assert_allclose(tint[-2:], np.broadcast_to(FROST, (2, 3)))
+        self.assertTrue(np.all(np.diff(wear) >= 0))
+        self.assertLess(wear[2], .08)
+        self.assertGreater(wear[4], .08)
+        self.assertLess(wear[4], .5)
+        self.assertAlmostEqual(wear[-1], MILK)
+        self.assertTrue(np.all((tint >= 0) & (tint <= 1)))
+        self.assertTrue(np.all((wear >= 0) & (wear <= 1)))
+
+    def test_broadcasts_hull_and_cap_tints_over_signed_depth_grid(self):
+        from af_producer.structures.ships_details import spray_optics
+        depth = np.array([[-.01, .004, .02], [0, .03, .12]])
+        paint = np.array([[[.65, .1, .08]], [[.92, .91, .88]]])
+        tint, wear = spray_optics(depth, paint)
+        self.assertEqual(tint.shape, (2, 3, 3))
+        self.assertEqual(wear.shape, (2, 3))
+        np.testing.assert_allclose(tint[:, 0], paint[:, 0])
+        for a, b in zip(spray_optics(depth, paint), (tint, wear)):
+            np.testing.assert_array_equal(a, b)
+        self.assertGreater(wear[1, 2], wear[1, 1])
+
+    def test_crust_uses_depth_for_ice_only_without_changing_geometry(self):
+        from unittest.mock import patch
+        from af_producer.structures import ships_details as s
+        u, v = np.meshgrid(np.linspace(0, .4, 5), np.linspace(0, .4, 5))
+        base = np.stack((u, np.zeros_like(u), v), -1)
+        normal = np.broadcast_to((0, 1, 0), base.shape)
+        uv = np.stack((u, v), -1)
+        e = np.broadcast_to(np.linspace(-.2, 1, 5), u.shape)
+        calls = []
+        def capture(k, p, n, uv, surface, tint, wear, keep):
+            calls.append((p.copy(), tint.copy(), wear.copy(), keep.copy()))
+        with patch.object(s, "sheet", side_effect=capture):
+            for surface in ("ice", "snow"):
+                s.crust(Kit(3, 0, "test"), base, normal, None, .12, uv,
+                        "test", under=(.65, .1, .08), surface=surface, e=e)
+        self.assertEqual(len(calls), 2)
+        ice, snow = calls
+        np.testing.assert_array_equal(ice[0], snow[0])
+        np.testing.assert_array_equal(ice[3], snow[3])
+        np.testing.assert_allclose(ice[2][:, 0], .035)
+        self.assertTrue(np.all(snow[2] >= s.MILK))
+        self.assertTrue(np.all(ice[2][:, -1] > .5))
 
 
 class ShipBridgeBackingTest(unittest.TestCase):
@@ -1060,6 +1152,23 @@ class SurfaceTest(unittest.TestCase):
                 for key, pixels in build_surface("solar", size, 11, 4.0).items():
                     np.testing.assert_array_equal(pixels, maps[key])
 
+
+    def test_stainless_satin_finish_preserves_conductor_reflectance(self):
+        from af_producer.structures.textures import build_surface
+        from af_producer.structures.textures_recipes import Grid, brushed_stainless
+
+        for size in (128, 512, 1024):
+            with self.subTest(size=size):
+                albedo, height, rough, cavity, hold = brushed_stainless(Grid(size, 11, 4.0))
+                np.testing.assert_allclose(albedo.mean(axis=(0, 1)), [.56, .57, .58], atol=.015)
+                self.assertGreater(float(rough.mean()), .44)
+                self.assertLess(float(rough.mean()), .48)
+                self.assertLess(float(np.ptp(height)), .0002)
+                self.assertIsNone(hold)
+                maps = build_surface("brushed-stainless", size, 11, 4.0)
+                self.assertTrue(np.all(maps["orm"][..., 2] == 255))
+                self.assertGreaterEqual(int(maps["orm"][..., 1].min()), round(.38 * 255))
+                self.assertLessEqual(int(maps["orm"][..., 1].max()), round(.54 * 255))
 
     def test_architectural_metals_have_distinct_pbr_channels(self):
         from af_producer.structures.textures import build_surface
