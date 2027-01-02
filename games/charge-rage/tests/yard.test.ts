@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 import { CHARGERS, DRIVE, driveAt, EGG, LEVEL, level, onDrive, PAVING, slope, startOf, yard as made } from '../src/sim/yard.ts';
+import { COUNTDOWN, IDLE, newRun, RATE, step } from '../src/sim/run.ts';
+import { speedOf } from '../../../arctic-engine/sim/car.ts';
 import { CRATE, meal, PACE, ROUND, TABLE } from '../src/sim/meal.ts';
 
 const yard = made();
@@ -10,6 +12,11 @@ it('leaves room to drive: starts and chargers stand on the paving, clear of each
 it('falls from the gate to the far end, evenly, and everything stands on it', () => {
   expect(level(31, -5) - level(-31, -5)).toBeCloseTo(3.1); for (let x = -30; x <= 31; x++) for (let z = -24; z < 18; z += 3) { const at = yard.floor.at(x, z); expect(level(x, z)).toBeGreaterThan(level(x - 1, z) - 0.001); expect(Math.hypot(at.dx, at.dz)).toBeLessThan(0.2); expect(at.y).toBeGreaterThanOrEqual(level(x, z) - 1e-6); expect(at.y).toBeLessThan(level(x, z) + 0.12); }
   for (const b of yard.chargers) expect(b.top - level(b.x, b.z)).toBeCloseTo(1.45);
+});
+it('keeps the truck where it stands when nobody asks for anything, also on the slope', () => {
+  for (const seed of [1, 2, 3, 4]) { const r = newRun(yard, seed), { x, z, yaw } = r.car; for (let n = 0; n < COUNTDOWN + 20 * RATE; n++) step(yard, r, IDLE); expect(Math.hypot(r.car.x - x, r.car.z - z)).toBeLessThan(0.02); expect(Math.abs(r.car.yaw - yaw)).toBeLessThan(0.02); expect(speedOf(r.car)).toBeLessThan(0.02); }
+  // It rolls out after driving, comes to rest, and sets off again.
+  const r = newRun(yard, 1); for (let n = 0; n < COUNTDOWN + 2 * RATE; n++) step(yard, r, { ...IDLE, gas: 0.5 }); expect(speedOf(r.car)).toBeGreaterThan(2); for (let n = 0; n < 15 * RATE; n++) step(yard, r, IDLE); expect(speedOf(r.car)).toBeLessThan(0.02); for (let n = 0; n < RATE; n++) step(yard, r, { ...IDLE, gas: 1 }); expect(speedOf(r.car)).toBeGreaterThan(1);
 });
 it('has a drive that leaves the paving, turns a quarter and goes down to the door of the garage', () => {
   const long = DRIVE.x - DRIVE.door + (DRIVE.r * Math.PI) / 2, [tx, tz] = driveAt(long), [bx, bz] = driveAt(0); expect(tz).toBeCloseTo(PAVING.z1, 0); expect(tx).toBeCloseTo(DRIVE.x + DRIVE.r); expect([bx, bz]).toEqual([DRIVE.door, DRIVE.z]);
