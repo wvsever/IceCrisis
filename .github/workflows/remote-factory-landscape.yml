@@ -445,7 +445,10 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm install --global --ignore-scripts --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
-          if playwright install-deps chromium --dry-run; then playwright install chromium; else playwright install --with-deps chromium; fi
+          # The runner nearly always has the libraries already, and fetching them took up to three minutes.
+          playwright install chromium
+          probe() { NODE_PATH="$(npm root -g)" node -e "require('playwright').chromium.launch().then((b) => b.close()).catch((e) => { console.error(e.message); process.exit(1); })"; }
+          probe || { playwright install-deps chromium; probe; }
       - name: Draw and check
         if: env.CAPTURE_BACKEND == 'webgpu' && github.event_name == 'workflow_dispatch'
         working-directory: arctic-factory/runtime
@@ -530,7 +533,10 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm install --global --ignore-scripts --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION"
-          if playwright install-deps chromium --dry-run; then playwright install chromium; else playwright install --with-deps chromium; fi
+          # The runner nearly always has the libraries already, and fetching them took up to three minutes.
+          playwright install chromium
+          probe() { NODE_PATH="$(npm root -g)" node -e "require('playwright').chromium.launch().then((b) => b.close()).catch((e) => { console.error(e.message); process.exit(1); })"; }
+          probe || { playwright install-deps chromium; probe; }
       - name: Draw and check
         id: draw
         working-directory: arctic-factory/runtime
