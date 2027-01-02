@@ -10,7 +10,7 @@ import { handwheel, ring } from './station-tower';
 const P = PAINT, D = P.dark.under(1);
 let panes: Solid | undefined;
 /** Window glass that one can look through, with a cold shine. */
-const pane = () => (panes ??= new Solid({ color: 0x1a2a30, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.34, depthWrite: false }));
+const pane = () => (panes ??= new Solid({ name: 'station glass', color: 0x1a2a30, roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.34, depthWrite: false }));
 
 /** What stands in the boxes `site-...`, if the level has them. */
 export function extra(kit: Kit, b: Box): boolean {

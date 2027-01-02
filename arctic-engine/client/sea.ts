@@ -4,6 +4,7 @@ import { smoothstep, uniform } from 'three/tsl';
 import type { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu';
 import type { Releasable } from '../contracts/memory.ts';
 import { DAYLIGHT } from '../sky/light.ts';
+import { FallsBack } from '../water/falls-back.ts';
 import { iceWater } from '../water/ice-water.ts';
 import { canLive, LiveWater, type Body } from '../water/live-water.ts';
 import { ShoreMap } from '../water/shore-map.ts';
@@ -35,8 +36,9 @@ export class Sea implements Releasable {
     if (Math.hypot(x - b.oldX, z - b.oldZ) > 3) { b.oldX = x; b.oldZ = z; } b.x = x; b.z = z; b.fx = Math.sin(yaw); b.fz = Math.cos(yaw); b.much = much; this.live.press(b);
   }
   /** Something falls into the water. `size` is about that of what falls, in metres. */
-  splash(x: number, z: number, size: number) { this.live?.drop(x, z, size * 0.5, 2 + size); }
-  update(eye: Vector3, focus: Vector3, passed: number, storm: number) { this.wind.value = storm; this.live?.aim(eye, focus, passed); }
+  splash(x: number, z: number, size: number) { if (!this.live) return; this.live.drop(x, z, size * 0.5, 2 + size); this.back.from(x, z, size); }
+  private readonly back = new FallsBack((...d) => this.live?.drop(...d));
+  update(eye: Vector3, focus: Vector3, passed: number, storm: number) { this.wind.value = storm; this.back.update(passed); this.live?.aim(eye, focus, passed); }
   /** Brings the sea to the present: where its ice is, and what moves in it. */
   flow(renderer: WebGPURenderer) { this.trails?.close(); this.shore.draw(renderer); this.live?.run(renderer); }
   dispose() { this.shore.dispose(); this.live?.dispose(); this.material.dispose(); this.picture.dispose(); }

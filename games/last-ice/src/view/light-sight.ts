@@ -6,6 +6,7 @@ import type { Piece } from './light-joint';
 export interface Cell { name: string; min: V3; max: V3 }
 /** An opening between two rooms: a flat box, thin along one axis. `low` is the room on the side where that axis is lower. Everything under the sky is the room `outside`. */
 export interface Way { low: string; high: string; min: V3; max: V3 }
+/** The walls of a room name the rooms that they close in, as `userData.rooms`: they are seen only from within or through the ways in, but their box alone reaches out. */
 /** Rooms, the ways between them, and solid boxes that nobody sees through from outside. The boxes have to lie within what is drawn, and may hold rooms but not the openings into them. */
 export interface Plan { cells: Cell[]; ways: Way[]; solid: { min: V3; max: V3 }[]; /** Rooms that no light of the sky ever gets into. */ dark: string[] }
 
@@ -59,7 +60,7 @@ export class Sight {
       if (own.isEmpty() || !Number.isFinite(own.min.x + own.max.x)) return undefined;
       this.boxes.set(o, k = { own: own.expandByScalar(ROUND), world: new Box3(), at: new Matrix4().makeScale(0, 0, 0), rooms: [] });
     }
-    if (!k.at.equals(o.matrixWorld)) { const w = k.world.copy(k.own).applyMatrix4(k.at.copy(o.matrixWorld)); k.rooms = this.around(w); }
+    if (!k.at.equals(o.matrixWorld)) { const w = k.world.copy(k.own).applyMatrix4(k.at.copy(o.matrixWorld)); k.rooms = (o.userData.rooms as string[] | undefined) ?? this.around(w); }
     return k;
   }
   /** What the camera can see, as rooms with the planes that bound the view into them. `rooms`: where the view begins, if not where the camera is. */

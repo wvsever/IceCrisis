@@ -46,7 +46,7 @@ export class Sky {
   constructor(noise: Texture, sun: Vector3, night: number, renderer: WebGPURenderer, scene: Scene) {
     this.renderer = renderer; this.veil = aurora(renderer, FROM, { ...AURORA, strength: 7 }); const { u } = this, around = Math.atan2(sun.z, sun.x) / (Math.PI * 2) + 0.5;
     u.noise.value = noise; u.sun.value.copy(sun); u.night.value = night; u.turnDay.value = SUN_AT - around; u.turnNight.value = MOON_AT - around;
-    this.dome = new Mesh(new SphereGeometry(400, 48, 24), Object.assign(new NodeMaterial(), { side: BackSide, depthWrite: false, fog: false, lights: false, fragmentNode: this.paint() }));
+    this.dome = new Mesh(new SphereGeometry(400, 48, 24), Object.assign(new NodeMaterial(), { name: 'sky', side: BackSide, depthWrite: false, fog: false, lights: false, fragmentNode: this.paint() }));
     this.dome.name = 'sky'; this.dome.renderOrder = 1000; // Last of the solid things, so that only the sky that is seen costs anything.
     scene.add(this.dome);
     // The light of the sky is worked out at once from the plain colours, and once more when the pictures are there or have failed.

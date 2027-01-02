@@ -20,7 +20,7 @@ export class Horizon {
       }
       for (let j = 0; j < rows; j++) for (let i = 0; i < around; i++) { const a = j * around + i, b = j * around + (i + 1) % around; index.push(a, a + around, b, b, a + around, b + around); }
       const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(points), 3)); g.setIndex(index); g.computeVertexNormals();
-      const m = new Mesh(g, Object.assign(new NodeMaterial(), { side: DoubleSide, fog: false, lights: false, fragmentNode: this.paint(haze) }));
+      const m = new Mesh(g, Object.assign(new NodeMaterial(), { name: 'horizon', side: DoubleSide, fog: false, lights: false, fragmentNode: this.paint(haze) }));
       m.frustumCulled = false; m.userData.outside = true; scene.add(m); this.ranges.push(m);
     }
   }

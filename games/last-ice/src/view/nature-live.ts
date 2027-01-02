@@ -1,5 +1,6 @@
 import { Vector3, Vector4 } from 'three';
 import type { WebGPURenderer } from 'three/webgpu';
+import { FallsBack } from '../../../../arctic-engine/water/falls-back.ts';
 import { canLive, LiveWater } from '../../../../arctic-engine/water/live-water.ts';
 import { paddling, REACH, swimmer } from '../../../../arctic-engine/water/swimmer.ts';
 import type { Game } from '../sim/game';
@@ -22,7 +23,7 @@ export const answered = (at: N): N => water ? (water.seen(at.xz) as N).mul(on).m
 
 /** Water that answers to her: a wave before her chest, rings and foam behind, and a splash where she falls in. WebGPU with high graphics only. */
 export class Live {
-  private readonly body = swimmer(); private was = ''; private now: Water | undefined;
+  private readonly body = swimmer(); private was = ''; private readonly back = new FallsBack((...d) => water?.drop(...d)); private now: Water | undefined;
   /** `shores`: the ice in the open sea, which may move. */
   constructor(private readonly renderer: WebGPURenderer, private readonly game: Game, private readonly shores: readonly Vector4[]) {
     on.value = 0; if (!canLive(renderer)) return;
@@ -40,7 +41,7 @@ export class Live {
     }
     if (near === game.level.water[0]) this.shores.forEach((s, n) => (ice.array as Vector4[])[n]?.copy(s));
     const swims = game.mode === 'swim', b = this.body; on.value = away(near) < 25 ? 1 : 0; if (!on.value) return; time.value = clock;
-    if (swims && this.was !== 'swim') water.drop(x, z, 0.8, 4);
+    if (swims && this.was !== 'swim') { water.drop(x, z, 0.8, 4); this.back.from(x, z, 1.6); } this.back.update(seconds);
     this.was = game.mode;
     if (swims && !game.under) {
       if (Math.hypot(x - b.oldX, z - b.oldZ) > 3) { b.oldX = x; b.oldZ = z; }

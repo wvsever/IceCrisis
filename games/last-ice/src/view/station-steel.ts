@@ -4,7 +4,7 @@ import type { V3 } from '../sim/solid';
 import { Batch } from './kit';
 import { packed } from './nature-cook';
 import { photo, type Extra, type Look, type Photo } from './photos';
-import { own, Solid } from './solid';
+import { own, Solid, named } from './solid';
 import type { Stage } from './stage';
 import { abs, attribute, clamp, cos, dFdx, dFdy, dot, exp, float, floor, Fn, fract, fwidth, If, length, max, min, mix, mod, normalize, positionGeometry, positionLocal, pow, select, sin, smoothstep, step, uniform, uv, varying, vec2, vec3, vec4, type N } from './tsl';
 
@@ -232,13 +232,13 @@ export class Kit {
     this.signs = new Solid({ map: atlas(), transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     this.snow = photo(stage.models.photos.snow, stage.noise, { size: 1.6, own: true, tint: 0xf2f7ff, extra: LYING });
     this.clear = new Solid({ color: 0xc3dbe6, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.72, emissive: 0x9cc6d8, emissiveIntensity: 0.05 });
-    this.solid = new Parts(this.steel); this.fine = new Parts(this.steel); this.flat = new Parts(this.steel, 60); this.props = new Parts(this.steel, 60); this.hung = new Parts(Object.assign(mixed(stage, 'paint', { ...look, extra: SWAYING }), { positionNode: SWAY }), 60);
+    named('station', this); this.solid = new Parts(this.steel); this.fine = new Parts(this.steel); this.flat = new Parts(this.steel, 60); this.props = new Parts(this.steel, 60); this.hung = new Parts(Object.assign(mixed(stage, 'paint', { ...look, extra: SWAYING }), { name: 'station cables', positionNode: SWAY }), 60);
     stage.each(({ time }) => { const on = stage.hot.emissiveIntensity / 3; this.power.value = on; this.time.value = time; this.wind.value = 0.15 + 0.85 * on; this.heat.emissiveIntensity = on * (0.75 + Math.sin(time * 2.1) * 0.08 + Math.sin(time * 5.3) * 0.04); });
   }
   /** Draws what stands still. Called once, after every part of the scene has added its own. */
   flush(ground?: Material) {
     this.stage.scene.add(this.solid.build(), this.hung.build());
-    for (const p of [this.fine, this.flat, this.props]) { const g = p.build(false); g.traverse((m) => { m.receiveShadow = true; }); this.stage.scene.add(g); }
+    for (const p of [this.fine, this.flat, this.props]) this.stage.scene.add(p.build(false));
     if (ground && this.drifts.length) { const m = new Mesh(mergeGeometries(this.drifts), ground); m.receiveShadow = true; this.stage.scene.add(m); }
   }
 }

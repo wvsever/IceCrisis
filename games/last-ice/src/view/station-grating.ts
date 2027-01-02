@@ -20,7 +20,7 @@ const GRATING: Skin = ({ color, rough, metal, lean, W }) => {
 };
 /** Steel grating that one can really see through: bars on edge along Z, thin rods across. The shader follows the line of sight down between the bars. From afar it turns into an even veil instead of flicker. */
 export function gratingMaterial(noise: Texture, snowy = 0.5, edges: [number, number] = [-1e3, 1e3]): Solid {
-  return new Solid({ color: 0x8b959b, roughness: 0.55, metalness: 0.35, transparent: true }).wear(GRATING, { noise, snowy, edges: new Vector2(...edges) });
+  return new Solid({ name: 'grating', color: 0x8b959b, roughness: 0.55, metalness: 0.35, transparent: true }).wear(GRATING, { noise, snowy, edges: new Vector2(...edges) });
 }
 let holes: Texture | undefined;
 /** Lays grating at height `y`, with a shadow of stripes. */
