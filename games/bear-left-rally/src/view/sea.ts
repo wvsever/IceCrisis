@@ -3,18 +3,19 @@
  * Only for the eye; the rules know a flat sea. All of it comes from the parts in arctic-engine/water/.
  */
 import { roadOf } from '../../../../arctic-engine/sim/road.ts';
-import { Group, Mesh, Vector4, type Vector3 } from 'three';
+import { Group, Mesh, Vector4, type DirectionalLight, type Object3D, type PerspectiveCamera, type Scene, type Vector3 } from 'three';
 import { MeshStandardNodeMaterial, type Node, type WebGPURenderer } from 'three/webgpu';
-import { cameraPosition, exp, float, Fn, length, max, mix, modelWorldMatrix, positionGeometry, positionWorld, property, sin, smoothstep, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { cameraPosition, dot, exp, float, Fn, length, max, mix, modelWorldMatrix, normalize, positionGeometry, positionWorld, property, sin, smoothstep, specularColor, specularColorBlended, specularF90, texture, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
 import { litDrop, SHADE } from '../../../../arctic-engine/effects/particles.ts';
 import { SUN } from '../../../../arctic-engine/picture/film.ts';
-import { shownOf } from '../../../../arctic-engine/picture/film.ts';
+import { lightOf, shownOf } from '../../../../arctic-engine/picture/film.ts';
 import { makeSea, seaHigh } from '../../../../arctic-engine/sim/sea.ts';
 import { NOW } from '../../../../arctic-engine/sky/light.ts';
 import { NOISE, slopeOf } from '../../../../arctic-engine/tsl/noise.ts';
 import { DROP, MIST, SHEET } from '../../../../arctic-engine/water/jets.ts';
 import { Spray } from '../../../../arctic-engine/water/spray.ts';
-import { lace as laceOf, mirrorsLikeWater, roughWater, seenSlope, tilted, windWaves } from '../../../../arctic-engine/water/surface.ts';
+import { FlatMirror } from '../../../../arctic-engine/water/flat-mirror.ts';
+import { lace as laceOf, mirrorsLikeWater, roughWater, seenSlope, STRAIGHT, tilted, windWaves } from '../../../../arctic-engine/water/surface.ts';
 import { waveTexture } from '../../../../arctic-engine/water/water-waves.ts';
 import { cellAt, crests, disc, trainsAt } from '../../../../arctic-engine/water/wave-trains.ts';
 import type { Stage } from '../sim/stage.ts';
@@ -22,7 +23,7 @@ import { CARRY, gustAt, RISES, TRAINS, type Wind } from '../sim/wind.ts';
 import { FERRIES, Ferries, FJORD, GEIRANGER, HALF, type Ship } from './ferry.ts';
 import { FLATTENS, LEFT, OFFING, Shore } from './shore.ts';
 
-type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Float = Node<'float'>;
+type Vec2 = Node<'vec2'>; type Vec3 = Node<'vec3'>; type Vec4 = Node<'vec4'>; type Float = Node<'float'>;
 /** A rough winter day: long swell from the ocean, which lies at -x, and the waves of the wind over it. */
 export const SWELL = makeSea([{ long: 64, high: 0.78, way: 0.18 }, { long: 41, high: 0.42, way: -0.24 }, { long: 24, high: 0.3, way: 0.52 }, { long: 14, high: 0.17, way: -0.05 }]);
 /** Where the wind blows to, from x to z. */ const WAY = 0.14;
@@ -42,9 +43,10 @@ function squalls(w: Wind, p: Vec2, run: Float): Float {
 export class Sea {
   readonly root = new Group(); readonly shore: Shore; readonly ferries: Ferries;
   /** Wind that pushes the car, and how long the run has gone on, which says where its gusts are. */ private readonly wind: Wind | null; private readonly run = uniform(0); private readonly place: Stage; /** Ferries sail here. */ private readonly sails: boolean; private drift = 0;
+  /** What stands around calm water, seen in it. On a rough sea nobody would see it. */ private readonly mirror: FlatMirror | null;
   private readonly time = uniform(0); private readonly water: Mesh; private readonly picture = waveTexture(); private readonly spray: Spray; private readonly ships = Array.from({ length: FERRIES }, () => new Vector4(0, 1e6, 0, 1)); private readonly was: Float32Array; private readonly seed: Float32Array; private clock = NaN;
   constructor(renderer: WebGPURenderer, stage: Stage, whole: boolean, dark: number) {
-    this.wind = stage.wind; this.place = stage; const shore = this.shore = new Shore(stage, whole); this.ferries = new Ferries(dark, stage.hills?.ferry ? roadOf(stage.hills.ferry) : stage.hills?.afar ? GEIRANGER : stage.hills?.fjord ? FJORD : undefined); /* Between islands with low bridges no ferry sails. */ this.sails = !(stage.hills?.fjord && stage.hills.around && !stage.hills.afar && !stage.hills.ferry); this.ferries.root.visible = this.sails; this.was = new Float32Array(shore.rocks.length).fill(NaN); this.seed = Float32Array.from(shore.rocks, (_, n) => Math.abs(Math.sin(n * 127.1) * 43758.5) % 1);
+    this.wind = stage.wind; this.place = stage; this.mirror = stage.hills?.still ? new FlatMirror({ shrink: 2, light: lightOf }) : null; const shore = this.shore = new Shore(stage, whole); this.ferries = new Ferries(dark, stage.hills?.ferry ? roadOf(stage.hills.ferry) : stage.hills?.afar ? GEIRANGER : stage.hills?.fjord ? FJORD : undefined); /* Between islands with low bridges no ferry sails. */ this.sails = !(stage.hills?.fjord && stage.hills.around && !stage.hills.afar && !stage.hills.ferry); this.ferries.root.visible = this.sails; this.was = new Float32Array(shore.rocks.length).fill(NaN); this.seed = Float32Array.from(shore.rocks, (_, n) => Math.abs(Math.sin(n * 127.1) * 43758.5) % 1);
     const water = this.water = new Mesh(disc(REACH), this.material()); water.rotation.x = -Math.PI / 2; water.frustumCulled = false; water.receiveShadow = true; water.renderOrder = 5; water.name = 'open sea';
     const { time } = this; this.spray = new Spray({ wind: [5.5, 0.8], time, torn: slopeOf(NOISE), lit: litDrop, shade: SHADE, shown: (light) => shownOf(light).mul(NOW.air) as Vec3 });
     this.spray.level = (x, z) => this.high(x, z); this.spray.open = (x, z) => shore.much(x, z); this.spray.under(renderer, (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend === true, null, SWELL);
@@ -54,7 +56,7 @@ export class Sea {
   high(x: number, z: number) { return seaHigh(SWELL, this.time.value, x, z) * this.shore.much(x, z) * (this.place.hills?.still ? 0.35 : 1); }
 
   private material() {
-    const { time, picture, shore, wind: push, run } = this, m = new MeshStandardNodeMaterial({ color: 0x0a252c, roughness: 0.13, metalness: 0 }); m.name = 'Open sea'; mirrorsLikeWater(m);
+    const { time, picture, shore, wind: push, run, mirror } = this, seen = property('vec4', 'seaSeen') as unknown as Vec4 & { assign(v: unknown): void }, m = new MeshStandardNodeMaterial({ color: 0x0a252c, roughness: 0.13, metalness: 0 }); m.name = 'Open sea'; mirrorsLikeWater(m);
     /** How much the wind roughens the water. */ const ruffled = this.place.hills?.still ? 0.3 : 1, trains = trainsAt(SWELL, time), ships = uniformArray<'vec4'>(this.ships, 'vec4');
     /** Metres to the land, share of the swell, and depth. Beyond the map the sea is open. */
     const land = (p: Vec2) => { const at = p.sub(vec2(shore.x, shore.z)).div(vec2(shore.w, shore.h)).toVar(), side = at.sub(0.5).abs(), on = smoothstep(0.485, 0.499, max(side.x, side.y)).oneMinus(); return mix(vec3(OFFING, shore.open, 9), texture(shore.map, at).level(float(0)).xyz, on) as unknown as Vec3; };
@@ -90,12 +92,20 @@ export class Sea {
         foam.assign(max(foam, covered(churned as Float).mul(smoothstep(0.03, 0.25, churned)).mul(0.95))); c.assign(mix(c, vec3(0.06, 0.27, 0.27), trail.mul(0.85).add(wash.mul(0.4)).min(0.9)));
       }
       foam.assign(foam.clamp(0, 1)); tilt.assign(seenSlope(slope as unknown as Vec2, lost as unknown as Float, eye as unknown as Vec3)); rough.assign(roughWater(lost as unknown as Float, 0.13, float(0)));
+      // A wave that leans shows another place of the picture; far off the waves lie too close to tell apart, and draw it out upwards.
+      if (mirror) { const away = length(eye).toVar(), bent = positionWorld.add(vec3(slope.x, 0, slope.y).mul(away.mul(0.55).min(26))), blur = gust.mul(0.012).add(0.003).add(smoothstep(30, 600, away).mul(0.012)); seen.assign(mirror.at(bent as unknown as Vec3, vec2(blur.mul(0.3), blur) as unknown as Vec2).mul(foam.oneMinus())); }
       return vec4(mix(c, vec3(0.78, 0.84, 0.87).mul(young.mul(0.25).add(0.8)), foam), 1);
     })();
     m.roughnessNode = mix(rough, 0.9, foam); m.normalNode = Fn(() => tilted(tilt.mul(foam.mul(0.5).oneMinus()).add(wave.yz) as unknown as Vec2))();
+    if (!mirror) return m;
+    m.emissiveNode = Fn(() => { const c = max(dot(normalize(cameraPosition.sub(positionWorld)), normalize(vec3(tilt.x.negate(), 1, tilt.y.negate()))), 0); return seen.rgb.mul(float(STRAIGHT).add(c.oneMinus().pow(5).mul(1 - STRAIGHT))); })();
+    // What that picture shows is not mirrored a second time from the map of the sky.
+    Object.assign(m, { setupSpecular() { const left = seen.w.mul(0.97).oneMinus(); specularColor.assign(vec3(STRAIGHT).mul(left)); specularColorBlended.assign(vec3(STRAIGHT).mul(left)); specularF90.assign(left); } });
     return m;
   }
 
+  /** Before each picture: the land, the houses and the sky as they stand in the water. `hidden`: what is not to be seen in it. */
+  reflect(renderer: WebGPURenderer, scene: Scene, eye: PerspectiveCamera, sun: DirectionalLight, hidden: readonly Object3D[]) { this.mirror?.render(renderer, scene, eye, { hidden: [this.water, this.spray.root, ...hidden], lamps: [sun] }); }
   /** Something fell in. */
   plunge(x: number, z: number, hard: number) { this.spray.plume(x, z, Math.min(1.1, 0.35 + hard * 0.03)); this.spray.splash(x, z, 8 + hard); }
   /** `run`: seconds into the run. */
@@ -124,5 +134,5 @@ export class Sea {
       this.spray.jet({ ...from, kind: MIST, count: 22 + 80 * hard, up: up * 0.62, loose: 1.4, size: 1.7 + 2.4 * hard, life: 2 + 2.2 * hard });
     }
   }
-  dispose() { this.shore.dispose(); this.spray.dispose(); this.picture.dispose(); this.ferries.dispose(); this.water.geometry.dispose(); (this.water.material as MeshStandardNodeMaterial).dispose(); }
+  dispose() { this.mirror?.dispose(); this.shore.dispose(); this.spray.dispose(); this.picture.dispose(); this.ferries.dispose(); this.water.geometry.dispose(); (this.water.material as MeshStandardNodeMaterial).dispose(); }
 }
