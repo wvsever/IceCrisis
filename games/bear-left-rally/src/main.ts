@@ -26,7 +26,7 @@ import { Copy, Passed, rulesOf, Tape } from './sim/tape.ts';
 import { RallySound } from './sound.ts';
 import { middle, Speed } from './speed.ts';
 import type { Shown } from './view/car.ts';
-import { Wheel } from '../../../arctic-engine/input/wheel.ts';
+import { keyWheel } from './keys.ts';
 import { LIGHTS, World, type LightName } from './view/world.ts';
 
 const get = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E, query = new URLSearchParams(location.search), debug = query.has('debug');
@@ -91,10 +91,10 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('blur', () => { if (phase === 'run' && !debug) menu('paused'); });
 function nextView() { chase.view = VIEWS[(VIEWS.indexOf(chase.view) + 1) % VIEWS.length]!; chase.jump(); }
-const wheel = new Wheel(); let padView = false, padAgain = false, near = false;
+const wheel = keyWheel(); let padView = false, padAgain = false, near = false;
 get('again-film').addEventListener('click', play); get('film').addEventListener('click', stop);
 function readKeys(seconds: number): Keys {
-  const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard'), on = (n: number) => pad?.buttons[n]?.value ?? 0, x = pad?.axes[0] ?? 0, stick = Math.abs(x) < 0.08 ? 0 : Math.sign(x) * ((Math.abs(x) - 0.08) / 0.92) ** 1.4;
+  const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard'), on = (n: number) => pad?.buttons[n]?.value ?? 0, x = pad?.axes[0] ?? 0, stick = Math.abs(x) < 0.08 ? 0 : Math.sign(x) * ((Math.abs(x) - 0.08) / 0.92) ** 1.25;
   const view = on(2) > 0.5; if (view && !padView) nextView(); padView = view; const again2 = on(8) > 0.5; if (again2 && !padAgain) begin(); padAgain = again2;
   const turned = wheel.step(held.either(['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft']), seconds);
   return { gas: Math.max(Number(held.on('KeyW', 'ArrowUp')), on(7)), brake: Math.max(Number(held.on('KeyS', 'ArrowDown')), on(6)), wheel: stick || turned, hand: held.on('Space') || on(0) > 0.5, back: held.on('KeyR') || on(3) > 0.5 };
