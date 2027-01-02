@@ -1,0 +1,93 @@
+name: Arctic Factory ship photographic review
+# Original DEV reference images, not a required check or acceptance.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/arctic-factory-ships.yml'
+      - 'arctic-factory/producer/af_producer/structures/ships*.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: arctic-factory-ships-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONNOUSERSITE: '1'
+jobs:
+  cycles:
+    name: Five vessels, Cycles CPU reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HEAD_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.14.0'
+      - uses: ./.github/actions/setup-blender
+        with:
+          content: blender
+      - name: Verify source and build shared material package
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          "$BLENDER_PYTHON" arctic-factory/scenes/build_landscape.py --profile fixture --out "$RUNNER_TEMP/landscape"
+          python3 -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["canonicalInterpreter"] is not True)' "$RUNNER_TEMP/landscape/build-report.json"
+      - name: Generate original ship photographs
+        run: |
+          set -euo pipefail
+          parts=(fishing_boat trawler supply_ship icebreaker rescue_boat)
+          args=()
+          for part in "${parts[@]}"; do args+=(--part "$part"); done
+          mkdir -p "$RUNNER_TEMP/ship-review"
+          script=arctic-factory/producer/af_producer/structures/blender_parts.py
+          common=(--package "$RUNNER_TEMP/landscape/package" --light clear-daylight --size 640x360 --samples 24 --lod 0 --threads 4 --seed 1 --sun 155)
+          "$BLENDER_DIR/blender" -b --factory-startup --python-exit-code 1 -P "$script" -- "${common[@]}" "${args[@]}" --views front,back34,side,left,aerial,near --out "$RUNNER_TEMP/ship-review/overview"
+          "$BLENDER_DIR/blender" -b --factory-startup --python-exit-code 1 -P "$script" -- "${common[@]}" "${args[@]}" --views front34 --eye-height 1.7 --out "$RUNNER_TEMP/ship-review/water-level"
+      - name: Verify original PNG inventory and record provenance
+        run: |
+          PYTHONPATH=arctic-factory/tests python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          from check_captures import png_size
+          root = Path(os.environ["RUNNER_TEMP"]) / "ship-review"
+          parts = ("fishing_boat", "trawler", "supply_ship", "icebreaker", "rescue_boat")
+          expected = {
+              "overview": ("front", "back34", "side", "left", "aerial", "near"),
+              "water-level": ("front34",),
+          }
+          images = []
+          for lane, views in expected.items():
+              directory = root / lane
+              names = {f"{part}-lod0--{view}.png" for part in parts for view in views}
+              if {p.name for p in directory.glob("*.png")} != names:
+                  raise RuntimeError(f"Incomplete or unexpected {lane} captures")
+              report = json.loads((directory / "parts.json").read_text())
+              if not report["renderer"].endswith("Cycles CPU") or report["samples"] != 24 or report["light"] != "clear-daylight":
+                  raise RuntimeError(f"Unexpected renderer or settings in {lane}")
+              reported = [p["image"] for p in report["pictures"]]
+              if len(reported) != len(names) or set(reported) != names:
+                  raise RuntimeError(f"Unexpected report inventory in {lane}")
+              for name in sorted(names):
+                  p = directory / name
+                  data = p.read_bytes()
+                  if png_size(data) != (640, 360):
+                      raise RuntimeError(f"Wrong image dimensions: {p}")
+                  images.append({"path": f"{lane}/{name}", "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+          manifest = {"commit": os.environ["HEAD_SHA"], "renderer": "Cycles CPU",
+                      "size": [640, 360], "samples": 24, "lod": 0, "seed": 1,
+                      "threads": 4, "sunAzimuthDegrees": 155, "lighting": "clear-daylight",
+                      "waterLevelEyeMetres": 1.7, "images": images}
+          (root / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          print(f"Verified {len(images)} original images")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arctic-factory-ships-${{ env.HEAD_SHA }}
+          path: ${{ runner.temp }}/ship-review
+          if-no-files-found: error
+          retention-days: 14
