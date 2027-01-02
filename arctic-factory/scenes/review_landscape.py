@@ -34,7 +34,7 @@ from review_cache import package_identity, inspect_picture, restore_picture, sha
 ROOT = b.ROOT
 RUNTIME = ROOT / "runtime"
 sys.path.insert(0, str(ROOT / "producer"))
-from af_producer.render_quality import QUALITY, review_settings
+from af_producer.render_quality import QUALITY, review_settings, water_scattering_density
 VIEWER = ("src", "index.html", "main.js", "capture.mjs", "vite.config.js", "package-lock.json", "tools/browser.mjs", "tools/preview.mjs", "tools/serve.mjs")
 # A close view: it shows the surfaces. Name a wide one too with --cases when shapes change.
 CASES = {"AF-LANDSCAPE-001": "fjord-coast:clear-daylight", "AF-LANDSCAPE-002": "settlement-village:afternoon-daylight",
@@ -100,7 +100,8 @@ def display(command: list[str]) -> list[str]:
 def draw_cycles(run, package: Path, folder: Path, cases: list[str], a) -> None:
     run([blender(), "-b", "--factory-startup", "-P", str(ROOT / "producer/af_producer/blender_scene.py"), "--", "--package", str(package),
          "--out", str(folder), "--cases", ",".join(cases), "--size", a.size, "--samples", str(a.samples),
-         "--quality", a.quality, "--seed", str(a.seed), "--threads", str(a.threads)], ROOT)
+         "--quality", a.quality, "--seed", str(a.seed), "--threads", str(a.threads),
+         "--water-scattering", str(getattr(a, "water_scattering", 0.0))], ROOT)
     report = read(folder / "renders.json")
     for case in report.pop("cases"):                            # one receipt per picture, as the viewer writes them
         (folder / f"{case['caseId']}.json").write_text(json.dumps({**report, **case}, indent=2) + "\n", encoding="utf-8")
@@ -115,7 +116,8 @@ DRAW = {"cycles": draw_cycles, "webgpu": draw_webgpu}
 
 
 def cycle_settings(a):
-    return {"quality": a.quality, "samples": a.samples, "seed": a.seed, "threads": a.threads}
+    return {"quality": a.quality, "samples": a.samples, "seed": a.seed, "threads": a.threads,
+            "waterScattering": getattr(a, "water_scattering", 0.0)}
 
 
 def review(a) -> dict:
@@ -223,6 +225,7 @@ def main() -> int:
     parser.add_argument("--samples", type=int, help="override Cycles sample limit")
     parser.add_argument("--seed", type=int, default=1, help="Cycles sampling seed")
     parser.add_argument("--threads", type=int, default=0, help="Cycles CPU threads; 0 uses all available")
+    parser.add_argument("--water-scattering", type=water_scattering_density, default=0.0, help="experimental Cycles scattering coefficient per metre")
     parser.add_argument("--renderers", default="cycles,webgpu", choices=("cycles,webgpu", "cycles", "webgpu"))
     parser.add_argument("--allow-dirty", action="store_true", help="build uncommitted work")
     parser.add_argument("--cache", type=Path)
