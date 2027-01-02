@@ -3,7 +3,7 @@
 `renderer.ts`, `prepare.ts` and `order.ts` are used by Ice Race, Last Bear Standing and Arctic Rescue, `renderer.ts` also by Last Ice, the rest by Arctic Leap and `creatures/`.
 
 - [`renderer.ts`](renderer.ts): `openGraphics` starts native WebGPU with every useful feature and limit, or WebGL 2 where that is not there. What it opened is one record: backend, what was asked for, the reason, the card, features and limits. `describe` gives it as plain data, and the canvas carries the main parts in its `data-` attributes. It also tells when the card is lost and what it refuses. A game that puts only finished pictures on the canvas, as Last Ice does, says `bare`.
-- [`recovery.ts`](recovery.ts): counts how often a tab has lost its graphics card and says whether a reload makes sense, and when to pass over WebGPU. Four games use it: Ice Race, Last Ice, Last Bear Standing and Arctic Rescue. The game does the reload, and decides what to keep.
+- [`recovery.ts`](recovery.ts): counts how often a tab has lost its graphics card and says whether a reload makes sense, and when to pass over WebGPU. Four games use it: Ice Race, Last Ice, Last Bear Standing and Arctic Rescue. The game does the reload, and decides what to keep. What a phone takes from a page in the background is not counted, and the reload then waits until the page is back.
 - [`prepare.ts`](prepare.ts): sends pictures to the card and builds programs before something is shown.
 - [`three-internals.ts`](three-internals.ts): all that the engine uses of three.js without a promise in its documentation or types. Its test fails when an update takes one of them away.
 - [`order.ts`](order.ts): draws what is large and often hidden last.
