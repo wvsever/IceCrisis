@@ -5,7 +5,7 @@ title: Village house
 extends: norwegian-house
 variants:
   count: 8
-  seed: 2027
+  seed: 2021
   fields:
     parameters.width: {min: 8.6, max: 12, step: 0.2}
     parameters.depth: {min: 6.6, max: 8, step: 0.2}

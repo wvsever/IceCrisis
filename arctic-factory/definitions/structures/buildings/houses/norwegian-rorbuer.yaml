@@ -5,7 +5,7 @@ title: Fishing cabin
 extends: norwegian-rorbu
 variants:
   count: 4
-  seed: 2027
+  seed: 2028
   fields:
     parameters.width: {min: 5, max: 6.2, step: 0.2}
     parameters.depth: {min: 7.2, max: 10, step: 0.2}
