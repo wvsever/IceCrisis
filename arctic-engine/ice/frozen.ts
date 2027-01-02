@@ -4,7 +4,7 @@ import type { Node } from 'three/webgpu';
 import {
   abs, attribute, Fn, If, cameraViewMatrix, dFdx, dFdy, dot, exp, float, length, max, min, mix, normalize, normalView, normalWorldGeometry, positionView, positionViewDirection, positionWorld, select, smoothstep, texture, varying, vec2, vec3, vec4,
 } from 'three/tsl';
-import { NOW } from '../sky/light.ts';
+import { NOW } from '../tsl/light-now.ts';
 import { clouds } from '../tsl/clouds.ts';
 import { gravel } from '../tsl/gravel.ts';
 import { iceScattering } from './ice-scattering.ts';

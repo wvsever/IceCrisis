@@ -6,7 +6,7 @@ import { onRamp, RAMP, type Course, type Ramp } from '../sim/track.ts';
 import { swell, type Fall } from '../sim/calving.ts';
 import type { Sound } from '../sound.ts';
 import { breathe } from '../../../../arctic-engine/gpu/breathe.ts';
-import { drift } from '../../../../arctic-engine/sky/drift.ts';
+import { drift } from '../../../../arctic-engine/tsl/cloud-shadows.ts';
 import { finished, shownOf } from '../../../../arctic-engine/picture/film.ts';
 import { mountains } from '../../../../arctic-engine/land/mountain.ts';
 import { farLand, IS_WIDE, REACH, SKY, type FarLand } from './far-land.ts';
@@ -33,9 +33,9 @@ import { disc } from '../../../../arctic-engine/water/wave-trains.ts';
 import { SEA_TIME } from './ocean.ts';
 import { setWake, FALLS, lift } from './swell.ts';
 import { waterMaterial, type Shore } from './water.ts';
+import { smooth } from '../../../../arctic-engine/core/rolling.ts';
 
 const UP = new Vector3(0, 1, 0);
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Where the average for the hills is taken. */
 const AROUND = [[0, 0], [5, 2], [-5, -2], [2, -5], [-2, 5], [9, -4], [-9, 4], [4, 9], [-4, -9]] as const;

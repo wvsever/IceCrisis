@@ -9,7 +9,7 @@ import type { NodeStats } from './node-stats';
 import { ResolutionTiming } from './resolution-timing';
 import { HdrTargetAccounting } from './hdr-target-accounting';
 import { StartupTiming } from './startup-timing';
-import { TemporalSequence, type TemporalReset } from './temporal-sequence';
+import { TemporalSequence, type TemporalReset } from '../../../../../arctic-engine/picture/temporal-sequence.ts';
 import type { TimedRenderPass, WebGPUFrameTiming } from '../../../../../arctic-engine/debug/pass-timing.ts';
 
 type Vec3 = Node<'vec3'>;

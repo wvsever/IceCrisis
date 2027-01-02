@@ -17,8 +17,6 @@ Floes that hold somebody up, for Last Bear Standing and Arctic Rescue. Moved fro
 
 Which prints to take: `Prints` for many bears on large ice and wherever WebGL 2 has to work, `ReliefPrints` where the eye is close to small floes, and `Tracks` in [`land/`](../land/README.md) for skis, runners and belts on land.
 
-**Still to do:** imports against the layers are listed in [`tests/known.ts`](../tests/known.ts).
-
 ## PRG-06 optical development slice
 
 The existing sea-ice and glacier surfaces share the linear RGB ice transmission approximation in `tsl/optics.ts`. Red is absorbed faster than green and blue; a neutral inclusion extinction reduces the transmitted lobe. The relative geometry masks estimate optical path length, rather than representing measured thickness. The next slice replaces the emissive approximation with the Three.js direct-light thickness lobe (see `ice-scattering.ts`), reusing the existing optical attenuation. Ice and glaciers use `MeshSSSNodeMaterial` with IOR 1.31; opaque rock still uses `MeshStandardNodeMaterial`. The exposed-ice masks remain in control, and no ambient thickness term is added. This is a local, light-responsive approximation, not volumetric transport; actual shadow response, shader compatibility and photographic appearance require rendered verification. Open cracks and exposed ground suppress that lobe. No geometry, water height, warning progression or collision contract changes. The same TSL functions are intended for both renderer backends.

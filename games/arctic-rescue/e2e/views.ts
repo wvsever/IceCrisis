@@ -1,11 +1,11 @@
 /** The moments and places of the pictures that are compared. Computer bears play the match up to the moment. */
 import { centre, floeOf } from '../../../arctic-engine/sim/floes.ts';
-import { LOST_CUB } from '../src/missions/mission.ts';
+import { missionOf } from '../src/missions/mission.ts';
 import { newCompanion, think } from '../src/sim/companions.ts';
 import { newRescue, step, type Rescue } from '../src/sim/rescue.ts';
 
 type Spot = [number, number, number];
-export interface View { seed: number; /** Seconds since the start. */ time: number; /** Where to look from and to, in metres from the thing that is looked at. */ eye: Spot; at: Spot; of: 'bear' | 'cub' | 'shore' | 'shelter' | 'hummock' | 'crack' | 'world' | 'edge' | 'rim'; storm?: number; now?: number; fov?: number }
+export interface View { /** The Lost Cub when it is left out. */ mission?: string; seed: number; /** Seconds since the start. */ time: number; /** Where to look from and to, in metres from the thing that is looked at. */ eye: Spot; at: Spot; of: 'bear' | 'cub' | 'shore' | 'shelter' | 'hummock' | 'crack' | 'world' | 'edge' | 'rim'; storm?: number; now?: number; fov?: number }
 export const VIEWS: Record<string, View> = {
   start: { seed: 33, time: 0, of: 'bear', eye: [0.4, 3.2, -7.2], at: [0, 1.2, 4] },
   shore: { seed: 33, time: 60, of: 'world', eye: [6, 4.2, 40], at: [-4, 2.5, 0] },
@@ -42,17 +42,18 @@ export const VIEWS: Record<string, View> = {
   station: { seed: 33, time: 60, of: 'world', eye: [4, 3.4, -20], at: [-10, 4.2, -56] },
   left: { seed: 33, time: 60, of: 'world', eye: [20, 3.4, -18], at: [-90, 6, -40] },
   right: { seed: 33, time: 60, of: 'world', eye: [-10, 3.4, -14], at: [80, 8, -110] },
+  whiteout: { mission: 'whiteout', seed: 33, time: 40, of: 'bear', eye: [-1.5, 3.2, -7.2], at: [0, 1.2, 4] },
   above: { seed: 33, time: 24, of: 'world', eye: [34, 26, -20], at: [0, 0, 60] },
 };
 const kept = new Map<string, Rescue>();
-function match(seed: number, time: number): Rescue {
-  const key = `${seed}:${time}`; let s = kept.get(key); if (s) return structuredClone(s);
-  s = newRescue(LOST_CUB, seed, 2); const bots = [true, true], minds = bots.map(newCompanion);
+function match(mission: string, seed: number, time: number): Rescue {
+  const key = `${mission}:${seed}:${time}`; let s = kept.get(key); if (s) return structuredClone(s);
+  s = newRescue(missionOf(mission), seed, 2); const bots = [true, true], minds = bots.map(newCompanion);
   while (s.tick < time * 60 && !s.over) { const known = s.seen ? s : { ...s, cub: null }; step(s, bots.map((_, n) => think(minds[n]!, known, n, bots))); }
   kept.set(key, s); return structuredClone(s);
 }
 export function world(v: View): { world: Rescue; eye: Spot; at: Spot } {
-  const w = match(v.seed, v.time); if (v.storm !== undefined) w.storm = v.storm; let from: Spot = [0, 0, 0], turn = 0; const { field } = w;
+  const w = match(v.mission ?? '', v.seed, v.time); if (v.storm !== undefined) w.storm = v.storm; let from: Spot = [0, 0, 0], turn = 0; const { field } = w;
   if (v.of === 'bear') { const b = w.bears[0]!; from = [b.x, b.y, b.z]; turn = b.yaw; } else if (v.of === 'cub') from = [w.cub.body.x, w.cub.body.y, w.cub.body.z];
   else if (v.of === 'shelter') { const c = centre(field, floeOf(field, w.shelters.at(-1)!.id)!, w.tick); from = [c.x, 0.5, c.z]; }
   else if (v.of === 'hummock') { const k = field.rocks!.at(-1)!; from = [k.x, 0.5, k.z]; }

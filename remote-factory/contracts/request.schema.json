@@ -198,7 +198,7 @@
               ]
             },
             "backend": {
-              "const": "webgpu"
+              "enum": ["webgpu", "cycles"]
             }
           },
           "required": [

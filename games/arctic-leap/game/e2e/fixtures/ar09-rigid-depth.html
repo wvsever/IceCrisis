@@ -3,9 +3,9 @@
 <body><script type="module">
 import { DepthTexture, FloatType, Matrix4, Mesh, MeshBasicNodeMaterial, NearestFilter, OrthographicCamera, PlaneGeometry, RenderTarget, Scene, Vector2, WebGPURenderer } from 'three/webgpu';
 import { texture, uniform, vec3, mix } from 'three/tsl';
-import { nativeClipMatrix, staticReprojectionNode } from '../../src/rendering/temporal-reprojection.ts';
-import { TemporalSequence } from '../../src/rendering/temporal-sequence.ts';
-import { RigidMotionHistory } from '../../src/rendering/temporal-rigid-motion.ts';
+import { nativeClipMatrix, staticReprojectionNode } from '../../../../../arctic-engine/picture/temporal-reprojection.ts';
+import { TemporalSequence } from '../../../../../arctic-engine/picture/temporal-sequence.ts';
+import { RigidMotionHistory } from '../../../../../arctic-engine/picture/temporal-rigid-motion.ts';
 import { observedBackend } from '../../../../../arctic-engine/gpu/capabilities.ts';
 import { captureGeneratedShaders } from './generated-shader-capture.js';
 

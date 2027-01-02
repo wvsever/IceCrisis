@@ -2,7 +2,7 @@
 
 One page for the state of the refactoring: which work there is, who owns which folder, what waits for what, and how far it is. [The architecture](../architecture/README.md) says what we are building; the [statements](statements/) are complete instructions for one agent each.
 
-**State.** REFAC-00 was merged on 31 December 2026. All six games now use shared engine modules; the [INT-01 report](reports/INT-01.md) records software verification of the original five. [Bear Left Rally](../../games/bear-left-rally/README.md) is the sixth, with its own checks and game-specific development work. The migration is not PRD acceptance. How far a workstream is stands at the top of its own page, so that two agents never change the same line. `grep -h "State\." docs/programme/statements/*.md` shows them all.
+**State.** REFAC-00 was merged on 31 December 2026. All seven games now use shared engine modules; the [INT-01 report](reports/INT-01.md) records software verification of the original five. [Bear Left Rally](../../games/bear-left-rally/README.md) and [Charge Rage](../../games/charge-rage/README.md) came after it, each with its own checks. The migration is not PRD acceptance. How far a workstream is stands at the top of its own page, so that two agents never change the same line. `grep -h "State\." docs/programme/statements/*.md` shows them all.
 
 - [Pre-refactoring inventory](inventory.md): historical implementations, duplicates and imports between games
 - [Registers](registers.md): contracts, compatibility, technical debt, regressions, risks, questions for the owner
