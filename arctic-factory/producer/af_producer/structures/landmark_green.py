@@ -40,6 +40,18 @@ def spruce_small(k):
     spruce_tree(k, 6.4, 1.75, "small"); k.bank([(-.6, 0, .1), (.6, 0, -.1)], 1.7, .32, "foot")
 
 
+def spruce_broad(k):
+    """Shorter mature spruce with a broader crown relative to its height."""
+    spruce_tree(k, 12.4, 3.0, "broad-mature")
+    k.bank([(-.8, 0, .1), (.8, 0, -.1)], 2.2, .38, "foot")
+
+
+def spruce_young_narrow(k):
+    """Young, slender spruce with its own branch and snow-cushion seed."""
+    spruce_tree(k, 5.2, 1.12, "narrow-young")
+    k.bank([(-.45, 0, .1), (.45, 0, -.1)], 1.4, .26, "foot")
+
+
 def beech(k):
     """A very large copper beech. It is bare but for the brown leaves that beeches keep low in the crown all winter, and rime lies on every limb."""
     d = k.detail; r = _dice(k, "beech"); ends, grey = [], (.74, .73, .71)
