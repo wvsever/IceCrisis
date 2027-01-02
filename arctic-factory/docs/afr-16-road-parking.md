@@ -45,3 +45,13 @@ PR #1357 is merged. Arctic Engine, Arctic Factory and Large files checks passed 
 The existing PR capture workflow selects the four Atlantic Road cameras on a road-only change, including this review documentation, with clear-daylight and 1920x1080 output. Existing office and harbour routes remain intact; parking views are individually available through the existing REF operation after merge. The workflow build will verify camera clearance before rendering. Keep the CPU Cycles matched review commands above for offline comparison. No source geometry, material, game rules, or physics are changed by this increment.
 
 New original road and parking views and the post-asphalt photorealism assessment remain pending; do not infer them from successful unit tests. No visual improvement is claimed in this capture-only increment.
+
+## Increment 4 — road geometry and marking regression baseline
+
+Merged #1398: all nine reported PR workflows passed at head `6eccc623953a330c9334108bf744dde3737fc948`. No landscape capture run was present for that head. The existing REF landscape workflow is active; the trusted ledger has recent `DAILY_REQUEST_LIMIT` refusals and no AFR-16 dedicated road/parking capture receipts. Do not retry against the exhausted quota or bypass its limits.
+
+Before modifying the appearance of markings or repairs, establish the road envelope and dry-material invariants on a straight synthetic test line through the actual carriageway generator. The tests record its cross-section, nominal marking width and spacing, optional markings, and snow override, without requiring Blender, a browser or a GPU. The straight-line test is a regression fixture, not a rendered or surveyed road. It deliberately does not freeze visual marking elevation, paint appearance, or LOD visibility; those are candidates for later refinement.
+
+Source inspection identifies fixed paint elevation at each LOD and complete omission at LOD2; these may produce floating stripes or disappear at distance. The repeated dash pattern also restarts on individual road sections. These are source-based hypotheses: inspect original road screenshots before altering the representation or claiming defects. Preserve the existing road width and crown, surveyed alignment, snow-free Atlantic Road policy, and game-owned collision. Do not use the test fixture as photographic evidence.
+
+This documentation change selects the existing four-camera road review on the PR head, without changing the capture workflow or consuming REF request quota. Original captures, tests and photographic assessment remain pending. No appearance changes in this increment.
