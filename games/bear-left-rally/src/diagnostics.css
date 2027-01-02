@@ -1,0 +1,1 @@
+#diagnostics { position: fixed; z-index: 1; right: calc(.6rem + env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); margin: 0; padding: .5em .7em; pointer-events: none; color: #fff; background: #071820b8; border-radius: 3px; font: 600 11px/1.4 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
