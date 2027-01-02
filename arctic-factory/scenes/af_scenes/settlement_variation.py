@@ -12,8 +12,11 @@ import json
 import math
 from pathlib import Path
 
+from .settlement_footprints import footprint_guard
 
-def redistribute(layout: dict, slot_ids: list[str], radius: float = 35.0) -> tuple[dict, dict]:
+
+def redistribute(layout: dict, slot_ids: list[str], radius: float = 35.0, *,
+                 house_metadata: dict | None = None, minimum_gap: float = 2.0) -> tuple[dict, dict]:
     """Reduce nearby identical parts using deterministic, strictly improving swaps.
 
     Callers select compatible sites explicitly. Keep the exact part inventory and
@@ -34,6 +37,8 @@ def redistribute(layout: dict, slot_ids: list[str], radius: float = 35.0) -> tup
         raise ValueError("sites must be ground-fitted house placements")
     if len({p.get("fill") for p in sites}) != 1:
         raise ValueError("select sites with the same foundation fill")
+    guard = (footprint_guard(placements, [p["id"] for p in sites], house_metadata, minimum_gap)
+             if house_metadata is not None else None)
     original = [p["part"] for p in sites]
     parts = original.copy()
     pairs = list(itertools.combinations(range(len(sites)), 2))
@@ -60,8 +65,9 @@ def redistribute(layout: dict, slot_ids: list[str], radius: float = 35.0) -> tup
                 continue
             parts[i], parts[j] = parts[j], parts[i]
             value = score(parts)
+            eligible = value < best - 1e-12 and (guard is None or guard(parts))
             parts[i], parts[j] = parts[j], parts[i]
-            if value < best - 1e-12:
+            if eligible:
                 best, choice = value, (i, j)
         if choice is None:
             break
@@ -76,6 +82,8 @@ def redistribute(layout: dict, slot_ids: list[str], radius: float = 35.0) -> tup
         "before": before,
         "after": current,
         "swaps": swaps,
+        "footprintGuard": {"profile": house_metadata["profile"], "minimumAxisGapMetres": minimum_gap}
+        if guard is not None else None,
         "inventory": dict(sorted(Counter(parts).items())),
         "changes": [
             {"id": p["id"], "before": old, "after": new}
@@ -92,11 +100,15 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--slots", nargs="+", required=True)
     parser.add_argument("--radius", type=float, default=35.0)
+    parser.add_argument("--house-metadata", type=Path, help="built/AF-HOUSE-001/house.json from the same producer revision")
+    parser.add_argument("--minimum-gap", type=float, default=2.0)
     args = parser.parse_args()
     if args.out.resolve() == args.layout.resolve():
         parser.error("output must not overwrite the baseline")
     try:
-        candidate, report = redistribute(read_layout(args.layout), args.slots, args.radius)
+        metadata = json.loads(args.house_metadata.read_text(encoding="utf-8")) if args.house_metadata else None
+        candidate, report = redistribute(read_layout(args.layout), args.slots, args.radius,
+                                         house_metadata=metadata, minimum_gap=args.minimum_gap)
         check_layout(candidate)
         with args.out.open("x", encoding="utf-8") as output:
             json.dump(candidate, output, indent=2, allow_nan=False)
