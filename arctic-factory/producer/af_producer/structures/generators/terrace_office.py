@@ -151,7 +151,8 @@ def masonry(k, p, host, name):
     rounds = [(*c.position[:2], c.radius + c.trim) for c in p.on(host, "round-window")]
     holes = lambda *types: [(*c.position[:2], c.width, c.height) for c in p.on(host, *types)]
     masonry_wall(k, name, half, p.low, p.foot, p.terrace, p.finishes["brick"], p.finishes["plaster"], holes("window"),
-                 [(u, y - r, 2 * r, 2 * r) for u, y, r in rounds], holes("garage-door"))
+                 [(u, y - r, 2 * r, 2 * r) for u, y, r in rounds], holes("garage-door"),
+                 plinth_snow_distance=p.drive.plinth_snow_distance if host == "gable-end" and p.drive else None)
 
 
 def garage(k, p):
