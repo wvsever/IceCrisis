@@ -403,6 +403,7 @@ class Collections(unittest.TestCase):
     """Sites of a layout that the members of a collection of YAML definitions fill."""
     def layout(self, **changes):
         layout = copy.deepcopy(canonical.read_json(c.ROOT / "scenes" / "AF-LANDSCAPE-002.layout.json"))
+        del layout["structures"]["onlyPlaced"]
         layout["structures"]["collections"] = [{"id": "row", "collection": "station-row", "seed": 1, "y": "ground", "fill": "ground_house",
                                                 "sites": [{"x": 10 * i, "z": 5, "yawDegrees": 90} for i in range(30)], **changes}]
         return layout

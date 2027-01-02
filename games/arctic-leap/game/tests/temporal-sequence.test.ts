@@ -92,7 +92,7 @@ describe('AR-09 deterministic temporal sample lifecycle', () => {
   });
 
   test('overflow fences old tickets rather than growing the ordered window', () => {
-    const t=new TemporalSequence();
+    const t=new TemporalSequence(MAX_GPU_FRAMES_IN_FLIGHT);
     const old=Array.from({length:MAX_GPU_FRAMES_IN_FLIGHT},()=>t.begin());
     const next=t.begin();
     expect(t.diagnostics().lastReset).toBe('overlap');
@@ -117,8 +117,8 @@ describe('AR-09 deterministic temporal sample lifecycle', () => {
     expect(t.diagnostics()).toMatchObject({lastReset:'resolution',acceptedSamples:1});
   });
 
-  test('GpuFrames warm-up and two-frame pipeline preserve temporal phase', async () => {
-    const t=new TemporalSequence(), indices:number[]=[], finish:(()=>void)[]=[], failures:string[]=[];
+  test('GpuFrames warm-up and three-frame pipeline preserve temporal phase', async () => {
+    const t=new TemporalSequence(MAX_GPU_FRAMES_IN_FLIGHT), indices:number[]=[], finish:(()=>void)[]=[], failures:string[]=[];
     const device={pushErrorScope(){},async popErrorScope(){return null;}};
     const frames=new GpuFrames(device,()=>true,message=>failures.push(message));
     const draw=()=>frames.draw(async()=>{
@@ -135,18 +135,18 @@ describe('AR-09 deterministic temporal sample lifecycle', () => {
     finish.shift()!();
     await settle();
     expect(frames.completed).toBe(1);
-    expect(draw()).toBe(true);
-    expect(draw()).toBe(true);
+    for (let i=0;i<MAX_GPU_FRAMES_IN_FLIGHT;i++) expect(draw()).toBe(true);
     expect(draw()).toBe(false);
-    const [first,second]=finish.splice(0);
+    const [first,second,third]=finish.splice(0);
     second!();
     await settle();
     expect(t.diagnostics().acceptedSamples).toBe(1);
     first!();
+    third!();
     await settle();
-    expect(indices).toEqual([0,1,2]);
-    expect(frames.completed).toBe(3);
-    expect(t.diagnostics()).toMatchObject({lastReset:'initial',acceptedSamples:3});
+    expect(indices).toEqual([0,1,2,3]);
+    expect(frames.completed).toBe(4);
+    expect(t.diagnostics()).toMatchObject({lastReset:'initial',acceptedSamples:4});
     expect(failures).toEqual([]);
   });
 
