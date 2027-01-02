@@ -264,7 +264,7 @@ class OfficeTest(unittest.TestCase):
         for detail in (0, 1, 2):
             k = Kit(11, detail, "street-band")
             lm._window(k, u, y, w, h, panes, vertical_blinds=True)
-            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+            frames = [c for c in k.chunks if c[4][0] == INDEX["coated-aluminium"]
                       and np.allclose(c[3][0, :3], lm.BAND_FRAME)]
             # Each close-up box emits five faces; flat LOD profiles emit one.
             per_profile = 5 if detail == 0 else 1
@@ -290,7 +290,7 @@ class OfficeTest(unittest.TestCase):
         for detail in (0, 1, 2):
             k = Kit(11, detail, "office-round")
             lm._round_window(k, *lm.ROUND_WINDOWS[0])
-            frames = [c for c in k.chunks if c[4][0] == INDEX["moulded"]
+            frames = [c for c in k.chunks if c[4][0] == INDEX["coated-aluminium"]
                       and np.allclose(c[3][0, :3], lm.ROUND_FRAME)]
             self.assertGreaterEqual(len(frames), 2)
             c = frames[0]
@@ -597,6 +597,21 @@ class AssetTest(unittest.TestCase):
 
 
 class SurfaceTest(unittest.TestCase):
+    def test_architectural_metals_have_distinct_pbr_channels(self):
+        from af_producer.structures.textures import build_surface
+        self.assertEqual(INDEX["coated-aluminium"], 17)
+        self.assertEqual(INDEX["brushed-stainless"], 18)
+        for size in (128, 512):
+            with self.subTest(size=size):
+                for name, metallic in (("coated-aluminium", 0), ("brushed-stainless", 255)):
+                    maps = build_surface(name, size, 11, 4.0)
+                    self.assertTrue(np.all(maps["orm"][..., 2] == metallic))
+                    self.assertEqual(int(maps["paint"].min()), 255)
+                    self.assertGreater(int(maps["normal"][..., 2].min()), 250)
+                    for key, pixels in build_surface(name, size, 11, 4.0).items():
+                        np.testing.assert_array_equal(pixels, maps[key])
+
+
     def test_facade_coating_is_a_clean_dielectric(self):
         from af_producer.structures.textures import build_surface
         from af_producer.structures.textures_recipes import Grid, facade_coating
