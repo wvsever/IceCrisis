@@ -1,0 +1,34 @@
+# Wharves of a fishing village in the colours of its houses.
+schemaVersion: 1
+id: village-wharves
+extends: village-wharf
+title: Wharf of a fishing village
+variants:
+  count: 8
+  seed: 31
+  fields:
+    parameters.length: {min: 30, max: 40, step: 1}
+    parameters.width: {min: 11.4, max: 14, step: 0.2}
+    parameters.deck: {min: 1.8, max: 2.6, step: 0.1}
+    parameters.face: {choices: [piled, timber, stone], weights: [4, 2, 1]}
+    parameters.snow.depth: {min: 0.2, max: 1.4, step: 0.2}
+    materials.deck.tint: {choices: [[0.62, 0.56, 0.48], [0.5, 0.45, 0.4], [0.74, 0.62, 0.46]]}
+    components.boathouse.length: {min: 7, max: 11.5, step: 0.5}
+    components.boathouse.height: {min: 2.6, max: 4.8, step: 0.2}
+    components.boathouse.width: {min: 4.6, max: 6.4, step: 0.2}
+    components.boathouse.cladding: {choices: [boards, sheet, timber], weights: [5, 1, 1]}
+    components.boathouse.paint: {choices: [red, yellow, white, blue, green, teal, [0.56, 0.3, 0.12]]}
+    components.boathouse.trim: {choices: [white, black, [0.3, 0.16, 0.1]], weights: [4, 1, 1]}
+    components.boathouse.roof.form: {choices: [gable, gambrel, mono, barrel], weights: [4, 2, 1, 1]}
+    components.boathouse.roof.pitch: {choices: [14, 26, 34, 42]}
+    components.boathouse.roof.paint: {choices: [[0.24, 0.25, 0.26], [0.42, 0.16, 0.11], [0.2, 0.28, 0.3]]}
+    components.boathouse.roof.cover: {choices: [felt, sheet, turf], weights: [3, 2, 1]}
+    components.boathouse.door.kind: {choices: [double, sliding, open]}
+    components.boathouse.door.paint: {choices: [white, green, red, navy]}
+    components.boathouse.windows: {min: 2, max: 5, step: 1}
+    components.store.paint: {choices: [red, yellow, white, blue, green, grey]}
+    components.store.roof.form: {choices: [mono, gable]}
+    components.store.present: {choices: [true, false], weights: [3, 1]}
+    components.lamps.style: {choices: [lantern, straight, globe]}
+    components.lamps.paint: {choices: [black, white, green]}
+    components.tubs.present: {choices: [true, false]}

@@ -13,4 +13,4 @@ variations:
   brick:
     title: Red brick viaduct in a bend
     parameters: {length: 126, height: 12, bend: 14, road: two-lane, width: 7.4}
-    materials: {piers: {surface: brick, tint: [0.62, 0.30, 0.22]}}
+    materials: {piers: {surface: brick, tint: [0.9, 0.56, 0.46]}}
