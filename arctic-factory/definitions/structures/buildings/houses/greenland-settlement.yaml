@@ -1,0 +1,10 @@
+schemaVersion: 1
+kind: collection
+id: greenland-settlement
+title: Houses of a Greenlandic settlement
+members:
+  - {definition: greenland-house}
+  - {definition: greenland-house-porch}
+  - {definition: greenland-house-dormers}
+  - {definition: greenland-house-veranda}
+  - {definition: greenland-settlement-houses}

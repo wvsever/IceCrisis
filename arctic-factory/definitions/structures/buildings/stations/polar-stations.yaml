@@ -1,0 +1,29 @@
+# Raised stations of different nations: sampled from raised-station.yaml, each complete and checked.
+schemaVersion: 1
+kind: collection
+id: polar-stations
+title: Raised stations on the ice and the coast
+part: {asset: AF-STATION-002}
+members:
+  - definition: raised-station
+    id: polar-station
+    variants:
+      count: 6
+      seed: 7
+      fields:
+        parameters.length: {min: 22.0, max: 38.0, step: 0.5}
+        parameters.width: {min: 7.0, max: 11.0, step: 0.5}
+        parameters.storeys: {choices: [1, 2], weights: [3, 2]}
+        parameters.clearance: {min: 1.8, max: 4.2, step: 0.1}
+        parameters.nose: {min: 0.8, max: 3.0, step: 0.2}
+        parameters.taper: {min: 0.66, max: 0.92, step: 0.02}
+        parameters.legs: {min: 4, max: 7}
+        parameters.leg.splay: {min: 0.0, max: 1.0, step: 0.1}
+        parameters.underBevel.inset: {min: 0.5, max: 1.6, step: 0.1}
+        parameters.topBevel.rise: {min: 0.3, max: 0.9, step: 0.1}
+        materials.facade: {choices: [facade-red, facade-blue, facade-moss, facade-ochre, facade-white, facade-petrol]}
+        materials.crown: {choices: [facade-white, facade-graphite], weights: [2, 1]}
+        components.door.x: {min: -7.0, max: 7.0, step: 0.5}
+        components.door.stair: {choices: [left, right, out]}
+        components.front-windows.spacing: {min: 1.9, max: 3.0, step: 0.1}
+        components.mast.height: {min: 3.0, max: 7.0, step: 0.5}

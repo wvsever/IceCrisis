@@ -16,6 +16,7 @@ from af_contracts.errors import ContractError
 from af_contracts.receipts import load_source_receipts
 
 from .built import BuiltAsset, BuiltMaterials, pixel_scale
+from .layout import placed_parts
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILES = ("fixture", "full")
@@ -28,8 +29,14 @@ ITEMS = {"AF-ROCK-001": "Boulders, ledges, arches, sea stacks and cairns", "AF-I
          "AF-STATION-001": "Research station: modules, power, antennas and pipes",
          "AF-SEAICE-002": "Broken edges and pressure ridges that follow the outline of a floe",
          "AF-ROAD-001": "Bridges, causeways, guard walls, marker stones and snow cuttings of Norwegian roads"}
+DEFINED = {"AF-HOUSE-002": "Generated Norwegian and Greenlandic houses", "AF-STATION-002": "Generated research stations: modules, halls, outposts",
+           "AF-HARBOUR-001": "Quays and bridges made from structure definitions",
+           "AF-OFFICE-001": "Office buildings made from structure definitions",
+           "AF-INDUSTRY-001": "Halls, silos, tank farms and process plant made from structure definitions",
+           "AF-SHIP-002": "Ships and boats made from structure definitions",
+           "AF-NATURE-001": "Arrangements of rock, ice, snow and plants made from structure definitions"}
 RIDGES, ROADS = "AF-SEAICE-002", "AF-ROAD-001"
-STRUCTURES = (HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, *ITEMS)
+STRUCTURES = (HOUSES, PLATFORMS, SHIPS, PROPS, LANDMARK, *ITEMS, *DEFINED)
 YARD, SKERRIES = GROUNDS = "AF-TERRAIN-002", "AF-TERRAIN-003"
 SURFACES = "AF-MATERIAL-002"
 STRUCTURE_MATERIAL = "af-structure"
@@ -51,7 +58,7 @@ TITLES = {
     HOUSES: "Greenlandic and Norwegian timber houses", PLATFORMS: "Offshore drilling platforms", SHIPS: "Moored and anchored ships",
     PROPS: "Harbour, storage and settlement scenery", LANDMARK: "Head office with its car park, and the plants round it", YARD: "Review islet for single objects",
     SKERRIES: "Skerries of the Atlantic road near Storseisundet",
-    SURFACES: "Procedural painted wood, steel, concrete and other structure surfaces", **ITEMS,
+    SURFACES: "Procedural painted wood, steel, concrete and other structure surfaces", **ITEMS, **DEFINED,
 }
 LICENCE = {"name": "Original project work; no public licence has been granted", "attribution": "IceCrisis Arctic Factory"}
 LIMITATIONS = {
@@ -72,6 +79,7 @@ LIMITATIONS = {
     SURFACES: ["Colours, wear and roughness are artistic estimates."],
 }
 VIEW_DISTANCES = "Intended view distances put the measured LOD error at one pixel for 1080 lines and a 50 degree field of view."
+ONLY_PLACED = "Holds only the parts that one scene places, not the whole asset."
 DIRTY = "Built from a worktree with uncommitted changes, so the recorded commit does not identify the exact input."
 IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 
@@ -240,6 +248,10 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
         references[asset_id] = build.dependency_reference(result[asset_id], "materials")
 
     assets = {asset_id: BuiltAsset(built, asset_id, profile) for asset_id in geometry}
+    limited = placed_parts(structures) if structures else {}
+    for asset_id, parts in limited.items():
+        if sorted(part["part"] for part in assets[asset_id].parts) != parts:
+            raise ContractError(f"{asset_id}: the layout names it in onlyPlaced, but {built} does not hold exactly the parts that it places")
     seeds = {asset.meta["seed"] for asset_id, asset in assets.items() if asset_id in (TERRAIN, GLACIER, SEAICE)}
     if len(seeds) > 1:
         raise ContractError(f"{built}: assets were built with different seeds {sorted(seeds)}")
@@ -257,11 +269,13 @@ def compose(layout: dict[str, Any], built: Path, materials: Path, commit: str, s
         seed = asset.meta["seed"]
         split = asset_id == TERRAIN and asset.meta.get("geometryLayout") == "tile-lod"
         result[asset_id] = finish(
-            asset_id, asset.directory, seed=seed, configuration={"profile": profile, **({"geometryLayout": "tile-lod"} if split else {})}, toolchain=toolchain, file_roles=asset.roles,
-            command=f"python -m af_producer{'.structures' if asset_id in (*STRUCTURES, *GROUNDS) else ' build'} --profile {profile} --seed {seed} --out OUT{' --split-terrain-tiles' if split else ''}", bounds=asset.bounds,
+            asset_id, asset.directory, seed=seed, configuration={"profile": profile, **({"geometryLayout": "tile-lod"} if split else {}),
+                                                                                **({"parts": limited[asset_id]} if asset_id in limited else {})}, toolchain=toolchain, file_roles=asset.roles,
+            command=f"python -m af_producer{'.structures' if asset_id in (*STRUCTURES, *GROUNDS) else ' build'} --profile {profile} --seed {seed} --out OUT{' --split-terrain-tiles' if split else ''}"
+                    + "".join(f" --part {asset_id}/{part}" for part in limited.get(asset_id, [])), bounds=asset.bounds,
             geometry={"materials": asset.materials, "parts": asset.parts, "tileEdges": edges}, dependencies=needed,
             anchors=[{"id": a["id"], "position": a["position"]} for a in asset.meta.get("anchors", [])],
-            limitations=[VIEW_DISTANCES])
+            limitations=[VIEW_DISTANCES, *([ONLY_PLACED] if asset_id in limited else [])])
 
     with tempfile.TemporaryDirectory(prefix="af-light-") as scratch:
         recipe = {"schemaVersion": 1, "assetId": LIGHT, "profiles": layout["lighting"]["profiles"]}

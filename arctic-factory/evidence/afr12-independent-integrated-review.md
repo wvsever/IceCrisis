@@ -107,3 +107,81 @@ Two independently submitted requests against the candidate:
 Both request neutral-overcast and WebGPU. Exact front camera transform and EV100 remain identical, but the neutral-overcast profile now includes groundAlbedo 0.5 (#1294; prior implicit 0.22). Thus this is a matched camera, deliberately changed lighting/combined candidate comparison, not a controlled isolated material test or identical lighting baseline. Verify actual receipt, viewport and software adapter before any comparison. The street view is a new independent viewpoint, not a before/after pair. Candidate originals not yet available.
 
 This increment verified the historical archive and original locally and inspected it; no local repository build, Blender render, regression test suite, original owner-photo comparison or candidate screenshot inspection performed. No renderer, geometry, gameplay, collision or acceptance changes. No visual improvement claimed yet.
+
+
+## Cycle 003 — independent integrated comparison (2 January 2027)
+
+Both cycle 002 requests completed successfully. The reviewer downloaded the two archives and re-downloaded the original baseline. All three ZIP SHA-256 values matched the respective trusted terminal REF responses; ZIP CRC checks passed, captures.json SHA-256 matched each terminal receipt, each case JSON hash matched its manifest, PNG hashes and byte counts matched the manifests and terminal receipts, and PIL verified all three original 1920 × 1080 PNGs. Opened each unmodified image for visual inspection. No AI processing. The comparison is of exact historical integrated main checkouts, not of individual specialist PRs or today's main.
+
+| Evidence | Front | Street |
+| --- | --- | --- |
+| Source checkout | 14873f64ea1810ad08be3d98987e105b80849966 | same |
+| Scene revision | r-e0649df85fe77a2b7bbb548c318841eb | same |
+| Run / artifact | [53266422295](https://github.com/wvsever/IceCrisis/actions/runs/53266422295) / 18452807470 | [53263717917](https://github.com/wvsever/IceCrisis/actions/runs/53263717917) / 18451683022 |
+| Terminal response | [front](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-0aa1c97e-8e89-4efb-8e81-262b509912b2.json) | [street](https://github.com/wvsever/IceCrisis/blob/remote-factory/responses/responses/rf-3f09233c-c8e0-4788-9d52-ef9f90bc00c2.json) |
+| Archive SHA-256 | cbc309b35ea4ec6081ef81af92fc9c9dc1b13e31a4f9173950d682e57c6dc951 | 97cee448ce76dd5d29e208dc56dbdcb06ccceea6ca8859cf6f00bb91236c6cdc |
+| Manifest SHA-256 | 598f79094965a7618430e5e2fcfd68fceff80ba49285f9d14f64d0c16b553b5a | 5ddc0f917fa9ac9745e1daf9642720d5cc7d5c2ab6ce9ed44aa4ae06df3f0902 |
+| Case receipt SHA-256 | 294aa65dcb39719e7838c67d1aa27713cf6fdfb24e836758e7d8d4b0eb0bb5b9 | 4a313599fa03f6594d64229dce0644b50a912e00c548fcde1794bdb18a049729 |
+| Original PNG SHA-256 | db0db4186f07e46c91e239904ea3111448a19fc3f688d58d6d9708b97e16235e | 9ec226d5b68adab8a31179185c9df8f17091de5f52c72fa78c5bc9dd81ce3e56 |
+| Original PNG bytes | 2,636,368 | 2,394,646 |
+| Artifact expiry UTC | 2027-01-16 07:34:09 | 2027-01-16 07:12:01 |
+| Actual backend | WebGPU, Google SwiftShader, no compatibility mode, Chromium 153.0.8010.12, Three revision 188, AgX | same |
+
+Original file names are office-front--neutral-overcast.png and office-street--neutral-overcast.png. The two candidate captures share package manifest SHA-256 59961d709ae7223ef470d2c9bb0f0bf9d285dc502dfe5626a0241a396a1eb824. Durable project storage is not established; REF expiry remains material.
+
+### Matched front visual assessment
+
+Baseline is the verified cycle 001 original. Camera, viewport, timeSeconds, exposure, backend, browser version and LOD summary match. Ground albedo now explicitly 0.5 and multiple asset/renderer changes coexist; this is a combined integrated comparison, not isolated causal attribution. Street is an additional viewpoint only.
+
+| Existing ID | Updated assessment at 14873f64 | Disposition |
+| --- | --- | --- |
+| AFR12-009 | Angular wall snowbanks and hard irregular pavement transitions remain | Open, high |
+| AFR12-010 | Previously nearly opaque dark clear panes now show neutral reflected tree silhouettes, but little discernible interior depth | Improved, open |
+| AFR12-011 | Brick and clear-pane surfaces brighter; overcast contact shading still looks hard or weak in places | Improved, open |
+| AFR12-012 | Pale roof panel fields and bright seams remain prominent on both roof slopes | Open, medium |
+| AFR12-013 | Mortar relief reads less exaggerated; material remains mechanically repetitive at this distance | Improved, open |
+| AFR12-014 | Left hedge remains strongly rectilinear; spruce layers still visually repetitive | Open, medium |
+| AFR12-015 | Repetitive icicle distribution remains visible | Open, medium |
+| AFR12-016 | Distant mountain remains visually similar; no dedicated matched terrain viewpoint here | Open, medium |
+
+No defect closed solely because of merged specialist PRs. Local pixel analysis on the unmodified RGB originals (median encoded RGB weighted 0.2126/0.7152/0.0722, 0–255, not physical luminance; coordinates x0,y0,x1,y1 in original image, half-open, origin top-left) corroborates the observations:
+
+| Region | Coordinates | Baseline | Candidate |
+| --- | --- | ---: | ---: |
+| Brick between windows | 694,629,757,669 | 50.00 | 59.79 |
+| First clear pane | 629,600,659,652 | 49.37 | 70.43 |
+| Third clear pane | 1021,604,1044,651 | 49.65 | 71.79 |
+| Roof module | 468,353,493,368 | 157.58 | 158.23 |
+| Foreground snow | 326,990,419,1022 | 204.72 | 204.86 |
+
+The full-image mean absolute per-channel encoded RGB change is 3.60/255. That is a difference measure, not a photorealism score. No physical colour measurement or direct real-photo comparison performed.
+
+### Architectural regression review
+
+AFR12-002: street screenshot independently confirms two full circular lower windows with horizontal dividers, one shuttered opening on the long black extension wall, and separate glazed entrance on its perpendicular return. Both upper window bands visible. Front confirms four rectangular lower windows, three basement openings visible, terrace rails, stair, PV module divisions. The complete staggered gable cladding cannot be established from the oblique street view; retain the dedicated gable check. These are checks against documented owner corrections, not dimensional verification against real photographs. Garage aperture and basement clearance require dedicated close views; no certification of hidden geometry.
+
+New observed issue AFR12-017 (medium): the long black entrance wall reads as a large almost featureless matte surface; the street image also shows low contrast on white gable joints. Refer to AFR-02/04 for restrained coating and seam visibility without reintroducing openings or changing the owner's geometry. Street snow partly covers the entrance paving; coordinate AFR-05/16 to verify clearance in a dedicated view. Severity is photographic judgment, not surveyed mismatch.
+
+### Performance signal (AFR12-008, AFR-11)
+
+| Receipt field | Baseline front | Candidate front | Candidate street |
+| --- | ---: | ---: | ---: |
+| Frame ms | 45690 | 63973 | 50541 |
+| Total renderer ms | 53272 | 73093 | 56372 |
+| Draw calls | 645 | 645 | 754 |
+| Triangles | 22679976 | 22775882 | 22318005 |
+| Geometries / textures | 238 / 32 | 238 / 32 | 243 / 32 |
+
+Front frame time is +40.0%, total renderer time +37.2%, submitted triangles +0.42%. Both receipts report 4 CPUs and the same software adapter, but host load and actual CPU model are not controlled. This is one sample per revision, not a statistically established performance regression or evidence of hardware GPU performance. Investigate with bounded repeated captures and shader/lighting cost attribution using existing AFR-11/10 instruments; do not lower resolution or photographic quality. Street timings are not a matched comparison.
+
+### Next integrated baseline
+
+Latest main [ef01bab768e6a75b3675944d8c77b4df9be9009f](https://github.com/wvsever/IceCrisis/commit/ef01bab768e6a75b3675944d8c77b4df9be9009f) includes newer work on surface ageing, glazing, interior proxy, shadow detail, vegetation, atmosphere, rock domains and photographic diagnostics. Do not infer their visual success from source deltas. REF now exposes AF-LANDSCAPE-002 offshore-platform/field in addition to earlier scenes. Five office close views are still absent from the REF allowlist; AFR12-005 remains open. AFR-15 harbour PR #1331 observed open; no overlapping evidence file edits.
+
+Submitted fresh neutral-overcast WebGPU captures on that SHA:
+- [office-front](https://github.com/wvsever/IceCrisis/blob/remote-factory/requests/afr12-cycle003-20270102/factory-requests/rf-47a5dbb1-c6e9-4c44-95e4-29025946d775.json)
+- [office-gable](https://github.com/wvsever/IceCrisis/blob/remote-factory/requests/afr12-cycle003-20270102/factory-requests/rf-3ca11083-58d4-4b6f-9f2d-c368b29f5818.json)
+
+These are submitted requests, not completed screenshots. Front is for repeated combined candidate review; gable is for the outstanding white-panel feature. Verify actual receipt inputs before declaring any matched result. Keep the existing AFR-24 diagnostics implementation rather than building a second comparison system. Expand independent review to fjord and offshore scenes after these two bounded requests; no additional capture service.
+
+This increment contains no geometry, rendering, gameplay or collision edits. Executed independent archive integrity/PNG verification and local region measurements, but not repository build/tests, Blender, hardware benchmarking or direct owner-photo comparison. No release or promotion claim.
