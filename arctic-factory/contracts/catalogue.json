@@ -220,6 +220,13 @@
       "status": "producer"
     },
     {
+      "id": "AF-LANDSCAPE-008",
+      "category": "AF-13",
+      "target": "Working harbour made from structure definitions",
+      "dependency": "Exact accepted component revisions",
+      "status": "producer"
+    },
+    {
       "id": "AF-ROCK-001",
       "category": "AF-08",
       "target": "Boulders, ledges, arches, sea stacks and cairns",
