@@ -29,6 +29,33 @@ class Office(unittest.TestCase):
         self.parts = {p["id"]: p for p in LAYOUT["structures"]["placements"]}
         self.office = self.parts["office"]["z"] - self.site[1]
 
+    def test_owner_corrected_headquarters_identity(self):
+        """Independent design intent: do not derive expected features from the YAML under test."""
+        opening_types = ("window", "window-band", "round-window", "garage-door", "roller-shutter")
+        expected = {
+            "parking-front": {
+                **{f"front-{i}": "window" for i in range(1, 5)},
+                **{f"cellar-{i}": "window" for i in range(1, 4)},
+            },
+            "street-front": {"round-1": "round-window", "round-2": "round-window"},
+            "upper-street-front": {"band-1": "window-band", "band-2": "window-band"},
+            "entrance-front": {"entrance-shutter": "roller-shutter"},
+            "entrance-return": {"entrance-glass": "window"},
+            "gable-end": {"slit": "window", "garage-door": "garage-door"},
+        }
+        for host, features in expected.items():
+            with self.subTest(host=host):
+                self.assertEqual({c.id: c.type for c in HQ.on(host, *opening_types)}, features)
+        circles = HQ.on("street-front", "round-window")
+        self.assertAlmostEqual(circles[0].position[1], circles[1].position[1])
+        self.assertAlmostEqual(circles[0].radius, circles[1].radius)
+        self.assertTrue(all(c.recess > 0 for c in circles))
+        gable = HQ.on("gable", "staggered-joints")
+        self.assertEqual([c.id for c in gable], ["gable-cladding"])
+        self.assertEqual(len(gable[0].upright), 7)
+        self.assertEqual(len(gable[0].level), 6)
+        self.assertEqual((HQ.roof.columns, HQ.roof.rows), (17, 3))
+
     def test_gable_review_camera_inside_foreground_tree_line(self):
         camera = next(c for c in LAYOUT["cameras"] if c["id"] == "office-gable")
         # Previous position x=65 pointed directly through young-spruce-4 at x=61.
