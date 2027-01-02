@@ -151,3 +151,26 @@ test('expanded fixed review views agree across registry, request schema, workflo
     assert.throws(() => resolveLandscape(ask, main, env), /no camera/);
   }
 });
+
+test('fixed profiles resolve only against their own committed layout and registry', () => {
+  const registryBytes = readFileSync(new URL('../contracts/operations.json', import.meta.url));
+  const profiles = JSON.parse(registryBytes).operations['landscape.capture'].fixedCameraProfiles;
+  const schema = JSON.parse(readFileSync(new URL('../contracts/request.schema.json', import.meta.url)));
+  const workflow = readFileSync(new URL('../../.github/workflows/remote-factory-landscape.yml', import.meta.url), 'utf8');
+  for (const [camera, profile] of Object.entries(profiles)) {
+    const bytes = readFileSync(new URL('../../arctic-factory/scenes/' + profile.scene + '.layout.json', import.meta.url));
+    const env = { ancestor: older => older === commit, read: (_, path) => path.endsWith('.layout.json') ? bytes :
+      path.endsWith('operations.json') ? registryBytes : Buffer.from('entrypoint') };
+    const ask = { ...request, parameters: { ...request.parameters, scene: profile.scene, camera } };
+    const result = resolveLandscape(ask, main, env).resolved;
+    assert.match(result.casesSha256, /^[0-9a-f]{64}$/);
+    assert.ok(JSON.stringify(schema).includes('"' + camera + '"'));
+    assert.ok(workflow.includes(camera));
+    assert.throws(() => resolveLandscape(ask, main, { ...env, read: (_, path) => path.endsWith('operations.json') ?
+      Buffer.from('{"operations":{"landscape.capture":{}}}') : env.read(_, path) }), /no fixed camera profile/);
+    const broken = JSON.parse(bytes);
+    broken.cameras = broken.cameras.filter(c => c.id !== profile.cameras[0]);
+    assert.throws(() => resolveLandscape(ask, main, { ...env, read: (_, path) => path.endsWith('.layout.json') ?
+      Buffer.from(JSON.stringify(broken)) : env.read(_, path) }), /no camera/);
+  }
+});

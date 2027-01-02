@@ -17,7 +17,7 @@ import { RallyCamera, VIEWS } from './camera.ts';
 import { CAVE } from './sim/vallavik.ts';
 import { better, gapOf, medalOf, MEDALS, packed, read, signed, unpacked, type Best } from './records.ts';
 import { courseId, COURSES } from './sim/courses.ts';
-import { helped } from './sim/help.ts';
+import { braked, helped } from './sim/help.ts';
 import { autopilot } from './sim/driver.ts';
 import { clockOf, DT, IDLE, newRun, RATE, step, timeOf, type Keys, type Run } from './sim/rally.ts';
 import { SOFT } from './sim/solid.ts';
@@ -130,7 +130,7 @@ function big(text: string, seconds = Infinity, less = false) { hud.big.textConte
 function tell(was: { splits: number; resets: number; finish: number | null }) {
   const left = Math.ceil(-run.tick / RATE); if (run.tick <= 0 && left < told) { told = left; sound.count(left === 0); if (left) big(String(left)); else big('Go!', 1); }
   if (run.splits.length > was.splits) { const n = was.splits, t = run.splits[n]!, old = best?.splits[n], ahead = old !== undefined && t <= old; hud.split.textContent = `Split ${n + 1}  ${timeOf(t)}${old === undefined ? '' : `  ${signed(t - old, timeOf)}`}`; hud.split.className = old === undefined ? '' : ahead ? 'ahead' : 'behind'; sound.split(old === undefined || ahead); }
-  if (run.finish === null && run.resets === was.resets && (run.astray === 4 * RATE || run.stuck === 1.2 * RATE)) big('R: back on the road, for 5 seconds', 2.5, true);
+  if (run.finish === null && run.resets === was.resets && (run.astray === 4 * RATE || run.stuck === 1.5 * RATE)) big('R: back on the road, for 5 seconds', 2.5, true);
   if (run.resets > was.resets) { big('Back on the road: 5 seconds added', 2.5, true); chase.jump(); before = pose(run.car); }
   if (run.finish !== null && was.finish === null) { sound.count(true); big(timeOf(run.finish)); behind = time + 3.5; }
 }
@@ -205,7 +205,7 @@ function frame(now: number) {
   if (document.hasFocus() && !debug && seconds && pace.feed(seconds)) resize();
   const moves = phase !== 'paused'; if (moves) {
     time += seconds; steps.add(seconds); if (phase === 'run' && !auto) keys = readKeys(seconds);
-    while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done' || phase === 'film') keys = IDLE; else if (auto) keys = autopilot(stage, run); if (beside && phase === 'run') { run.stuck = run.astray = 0; keys = { ...IDLE, gas: 1 }; if (beside.held) { run.car.vx *= 0.2; run.car.vz *= 0.2; } } once(phase === 'run' && !auto && !beside && byKey && helps.checked ? helped(stage, run, keys) : keys); }
+    while (steps.next()) { if (phase === 'menu') { keys = autopilot(stage, run); if (run.finish !== null || run.resets) { run = demo(); placed = -1; chase.jump(); world.clear(); } } else if (phase === 'done' || phase === 'film') keys = IDLE; else if (auto) keys = autopilot(stage, run); if (beside && phase === 'run') { run.stuck = run.astray = 0; keys = { ...IDLE, gas: 1 }; if (beside.held) { run.car.vx *= 0.2; run.car.vz *= 0.2; } } once(phase === 'run' && !auto && !beside && byKey ? braked(run, helps.checked ? helped(stage, run, keys) : keys) : keys); }
     if (film) { film.until ||= film.copy.ended || run.finish !== null ? time + 3 : 0; if (film.until && time > film.until) stop(); }
     if (phase === 'run') { show(); if (run.finish !== null && time > behind) { finished(); menu('done'); } }
   }

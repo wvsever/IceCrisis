@@ -119,11 +119,17 @@ function show() {
 /** An arrow over each charger that still counts. What is out of the picture gets one at the edge that points to it. */
 const marks = yard.chargers.map(() => get('marks').appendChild(document.createElement('i'))), spot = new Vector3();
 function point() {
-  const w = innerWidth, h = innerHeight, edge = Math.min(w, h) * 0.06, bob = Math.sin(time * 4) * h * 0.004; camera.updateMatrixWorld();
+  const w = innerWidth, h = innerHeight, small = Math.min(w, h), edge = small * 0.06, bob = Math.sin(time * 4) * h * 0.004, taken: [number, number][] = []; camera.updateMatrixWorld();
   marks.forEach((o, n) => {
     const c = run.chargers[n]!, b = yard.chargers[n]!; o.hidden = c.state === 'down' || c.counted || over(run); if (o.hidden) return;
-    spot.set(b.x, b.top + 0.55, b.z).applyMatrix4(camera.matrixWorldInverse); const behind = spot.z > -0.5; if (behind) spot.z = -0.5; spot.applyMatrix4(camera.projectionMatrix); let x = (spot.x * 0.5 + 0.5) * w, y = (0.5 - spot.y * 0.5) * h + bob, turned = 0;
-    const out = behind || x < edge || x > w - edge || y < edge || y > h - edge; if (out) { x = behind || x < edge || x > w - edge ? (spot.x < 0 ? edge : w - edge) : x; y = behind ? h * 0.55 : clamp(y, h * 0.3, h * 0.7); turned = spot.x < 0 ? 90 : -90; if (!behind && x > edge && x < w - edge) turned = 0; }
+    spot.set(b.x, b.top + 0.55, b.z).applyMatrix4(camera.matrixWorldInverse); const side = Math.atan2(spot.x, -spot.z); let x = 0, y = 0, turned = 0, out = Math.abs(side) > 1.4;
+    if (!out) { spot.applyMatrix4(camera.projectionMatrix); x = (spot.x * 0.5 + 0.5) * w; y = (0.5 - spot.y * 0.5) * h + bob; out = x < edge || x > w - edge || y < edge || y > h - edge; }
+    if (out) {
+      // Beside the picture: an arrow at that side. Behind whoever watches: one at the bottom that points down.
+      if (Math.abs(side) > 2.2) { x = w * (0.5 + Math.sin(side) * 0.42); y = h - edge; } else { x = side < 0 ? edge : w - edge; y = h * (0.4 + 0.3 * clamp((Math.abs(side) - 0.6) / 1.6, 0, 1)); turned = side < 0 ? 90 : -90; }
+      // No two on top of each other, and none under what stands in the corners and in the middle below.
+      const step = small * 0.055; if (turned) while (taken.some(([p, q]) => p === x && Math.abs(q - y) < step)) y += step * 0.5; else { const way = x < w / 2 ? 1 : -1; x = w / 2 - way * clamp(Math.abs(x - w / 2), w * 0.12, w * 0.34); while (taken.some(([p, q]) => q === y && Math.abs(p - x) < step)) x -= way * step * 0.5; } taken.push([x, y]);
+    }
     o.className = out ? 'far' : ''; o.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${turned}deg)`;
   });
 }

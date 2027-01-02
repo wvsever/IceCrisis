@@ -262,3 +262,58 @@ All receipts report four CPUs, four 2048 shadow cascades and 960×540 planar ref
 ### Integrated follow-up
 
 Current main includes AFR-07 targeted manual full-scene capture support (#1408), optional AFR-24 landmark suggestion tooling (#1401), and AFR-16/19 coverage expansion (#1398/#1403). Current AFR-05 slush PR #1410 observed open; no overlapping evidence path identified from its scope. Do not create a second comparison pipeline. Keep exact parent/candidate comparisons for #1322 and AFR-08 isolated water changes already documented by those specialists; the older baseline here is not a controlled comparison of either change. Next available bounded integrated requests should cover front/gable and then one fjord-overview and one coast or waterline case; coordinate shared capture capacity. Harbour review is still pending. No new tests, code, geometry, material, gameplay, collision or acceptance changes; executed local original integrity checks and visual inspection only. No current-main photographic improvement claim.
+
+
+## Cycle 006 — independent harbour, settlement and vessel review (2 January 2027)
+
+Current main [4deb449994f4d3f715d66287bf0fc7ace86f40b0](https://github.com/wvsever/IceCrisis/commit/4deb449994f4d3f715d66287bf0fc7ace86f40b0). Reused completed historical specialist PR artifacts instead of consuming additional REF capacity; no new render request or quota bypass. Independently downloaded both ZIPs, checked SHA-256 against the GitHub artifact digest (harbour) and documented digest (vessels), checked ZIP CRC and all 40 PNG SHA-256 values, sizes and PNG decoding against their manifests and expected dimensions. Independently opened all five harbour originals and inspected a ten-image contact sheet comprising all five vessels' near and water-level originals; this is not inspection of every original vessel view at full resolution. No image synthesis or enhancement. No latest-main visual claim.
+
+### Harbour original evidence — integrated settlement at historical PR head
+
+[Run 53268618914](https://github.com/wvsever/IceCrisis/actions/runs/53268618914), artifact [18454657323](https://github.com/wvsever/IceCrisis/actions/runs/53268618914/artifacts/18454657323), checkout 9a2e7f0f63add0a020ab20d03696c3704b17ee40, AF-LANDSCAPE-002 revision r-f824ab62cfcb0252f138f3a98e79f1a4. ZIP 15,658,107 bytes, SHA-256 2a9e14382e6e155ac7f23e0b0668d0de096d72e19330131957f45f16ea08f0d4. captures.json SHA-256 6be172668a194a51197c48e018dd980dcbae8b646bc82510d4d05590c96fc4de; manifest says exact clean producer/renderer checkout. All five case JSON hashes match the manifest; PNG hashes and byte counts match the individual receipts. Original 1920×1080, actual WebGPU, software SwiftShader, no compatibility mode. Clear daylight; the quay receipt records EV100 13.7, sun 155° azimuth, 28° elevation, groundAlbedo 0.22, Chromium 153.0.8010.12, Three revision 188, four CPUs.
+
+| Camera (clear-daylight) | PNG SHA-256 | Frame ms | Total renderer ms |
+| --- | --- | ---: | ---: |
+| settlement-overview | fcfe6ae083701bcf8245800d3c3db640282a59190d8919b050af2371ca69a80a | 60999 | 72802 |
+| settlement-harbour | e9a5a788c306a3dd568e3a42d0fcd08bcd996d54b417ef5d6bd2aa86411e7c5a | 93348 | 103352 |
+| settlement-village | 0d0915b62f1bf1a0fa2de95a6f7a3b636993d624597e7be1593287e9b6bffae0 | 104659 | 114922 |
+| harbour-quay-deck | 80dd10cc79beb544164ac3298f3a9aa47066212012445da3ff93df9dc47c2f76 | 102026 | 111862 |
+| harbour-overhead | 0dfcfca7fe7657045dd13dcffd3a21eb60cde90d5d23b730d46dcf7e46ac80b0 | 69577 | 79274 |
+
+Original names append --clear-daylight.png to camera IDs. Manifest total capture wall 502929 ms (8.38 min), isolated mode, distinct camera/LOD loads. These numbers are capture-specific, not hardware GPU speed or a benchmark distribution. The village view is the slowest of these five; investigate actual cost before changing quality. Archive was not expired at retrieval; no durable shared-storage upload established.
+
+### Vessel original evidence — isolated Cycles CPU inspection
+
+[Run 53279306646](https://github.com/wvsever/IceCrisis/actions/runs/53279306646), artifact [18459110932](https://github.com/wvsever/IceCrisis/actions/runs/53279306646/artifacts/18459110932), checkout 74da10c40b0c05695a11de6592fddebe989bf11a. ZIP 10,521,645 bytes SHA-256 c513a46d26556f8574f901f33399ed3f4872e8cd5e1f4924f147c5c363aead56. manifest.json SHA-256 2289ba95e11ed64333e8f7c7fc68f634e96529b2cd54c374ee2aaae6dec88189. All 35 manifest PNG entries checked for hash, byte length and 640×360. Blender 4.5.14 LTS Cycles CPU, 24 samples, LOD0, seed 1, four threads, clear-daylight, water-level eye 1.7 m, isolated part preview. This is not a full scene runtime capture; there is no matched before/after comparison in this cycle.
+
+| Near original (overview/ + part + -lod0--near.png) | PNG SHA-256 |
+| --- | --- |
+| fishing_boat | 2071c25ddcf0316480d5367b10c43612b9f50fd7a1fa1c95f9ec92ea6e947e69 |
+| trawler | a7620854c65be0d0e67f05de59d3df705aba460822a46eeee256e54de7ab24f2 |
+| supply_ship | f65d67ee6db3472d86f0d789d3b9a60cb1436d4c243d83ff778a21b599564dfc |
+| icebreaker | 68e54303e784ef57a5e3099d08741702208b343cb66422bf750e6f895ae7da93 |
+| rescue_boat | d4f3886b567ad5705830eae13c4f0e56e1272549314b078ce9dca882839bd1c5 |
+
+The silhouettes, railings, antennas, working gear, fishing rigging and rescue boat identity read credibly at this scale. Dark bridge windows and repetitive icing reduce photographic plausibility. Fine winch cable lay and wiper linkage are below reliable evidence resolution; do not conclude that the newer wipers or backing correction are resolved. Existing AFR-14 documents the winch baseline and comparison. Compare identical camera transforms rather than bounds-derived framing alone.
+
+### Defect register — maritime and settlement expansion
+
+The following are historical original observations (not assertions about present main), separate from current source candidate hypotheses. Review of external harbour photograph metadata was performed: [Port of Nuuk](https://commons.wikimedia.org/wiki/File:Port_of_Nuuk_(SIKUKI_-_Nuuk_Harbour_AS).jpg), Quintin Soloviev, 19 June 2025, CC BY 4.0; [Port of Longyearbyen](https://commons.wikimedia.org/wiki/File:Port_of_Longyearbyen.jpg), Bernt Rostad, 24 March 2015, CC BY 2.0. The latter caption describes unloading an import vessel. Actual reference image pixels were not inspected here, so all new visual judgments are against generic photographic plausibility, not a direct matched real-photo comparison. AFR-14 vessel reference inventory remains applicable. No reference photos copied.
+
+| ID | Region / evidence | Observation / severity | Proposed follow-up and owner |
+| --- | --- | --- | --- |
+| AFR12-024 | settlement-overview, harbour-overhead, village | Houses and quay are separated by steep rough rock; pedestrian connections not clearly continuous, especially from dock to village / high | AFR-18/16/07: inspect graded access, steps, timber walks and foundation contacts; existing walkways PR #1448 addresses related content; verify in actual scene before changes to placement |
+| AFR12-025 | harbour-quay-deck, both rock shoulders, settlement-harbour water contact | Abrupt exposed angular rock planes and dry-looking contact, repeating the fjord concern in a new scene / high | AFR-07/08/15: inspect coast mesh/normal transitions, local wetting and structural interface; no gameplay waterline or collision changes |
+| AFR12-026 | harbour-quay-deck foreground snow/paving | Sharp irregular edges and isolated flat snow patches; surface has repetitive seams / medium | AFR-05/15/16: distinguish snow film from accumulation, inspect realistic compaction and drainage, retain navigable clearance. Do not infer the foreground rectangular plate is the drain strip corrected by AFR-15 without asset mapping |
+| AFR12-027 | near vessel previews, particularly trawler and supply_ship | Bridge glazing dark and flat, interior depth limited / medium | AFR-14/01/23: assess coherent bridge backing #1446 and existing shared optics; compare both CPU and actual software WebGPU separately |
+| AFR12-028 | trawler, icebreaker, rescue_boat near views | Similar sharp irregular snow/ice bands around ledges and railings; local variation desirable / medium | AFR-14/05/21: adjust existing shared icing and runoff rules, not hull identity |
+| AFR12-029 | settlement-village, foreground tank | Broad uniform white surface, subtle seams, restrained but very even wear / medium | AFR-19/21: assess localized runoff, seam definition and surface roughness in close matched estate views; avoid excessive damage |
+| AFR12-030 | vessel close-ups, winches/wipers | Resolution and framing insufficient for visual verification of small fittings / evidence gap, not an observed geometry defect | AFR-10/14: targeted higher-resolution bridge/deck view, exact receipt, same camera transform; use existing part renderer |
+
+### Integration and resource coordination
+
+Checked current operation registry: eight landscape scenes now admitted, including AF-LANDSCAPE-008 dedicated harbour and AF-LANDSCAPE-009 industrial estate; all five former missing office close views are exposed. AFR12-005 is partially resolved at contract level for office coverage; actual capture of newly admitted close views remains unverified. Historical settlement views above are AF-LANDSCAPE-002, not the dedicated harbour AF-LANDSCAPE-008, so do not equate their layouts or claim current new harbour coverage.
+
+Open specialist PRs observed: #1448 (walkways and stairs), #1446 (bridge window backings), #1434 (industrial pumps), #1445 (ageing), #1451 (bounded multi-angle REF), #1450 (CPU material benchmarking), #1444 (submerged optics), #1443 (Cycles metallic/snow conversion), #1442 (glazing frost), #1440 (sea ice). Route the findings to existing ownership; no competing implementation. Once merged, the proposed multi-angle REF route may reduce redundant preparation; verify actual merged contract and available quota before using, not bypassing today's 24-request limit. Current daily limits remain 24 requests / 240 minutes, operationActive 1. Prefer one shared bounded exact-main multi-angle request if supported; otherwise prioritize front/gable, settlement-overview/quay-deck and targeted close-up as capacity allows, reuse existing completed captures first.
+
+No new geometry, renderer, definition, gameplay, collision or acceptance changes. No local repository test execution, game start, new capture, direct real-photo pixel comparison, new performance benchmark or verified latest-main improvement. Integrity checks on downloaded original files were executed locally.

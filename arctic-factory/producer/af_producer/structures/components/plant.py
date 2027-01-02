@@ -123,7 +123,7 @@ def chimney(k, c, materials):
         door(k, 0, 0, S(DARK), .8, 1.2, light=False)
 
 
-@component("sphere-tank", radius=Number(1.5, 12, 5), clear=Number(.5, 6, 1.6, "metres under the sphere"), legs=Whole(5, 16, 8), finish=Material("silo"), steel=Material("steel"), bands=BANDS, equator=Material(None), crown=Flag(True), stair=Flag(True), label=Text("", LABEL))
+@component("sphere-tank", radius=Number(1.5, 12, 5), clear=Number(.5, 6, 1.6, "metres under the sphere"), legs=Whole(5, 16, 8), finish=Material("silo"), steel=Material("steel"), bands=BANDS, equator=Material(None), crown=Flag(True), stair=Flag(True), label=Text("", LABEL), detailed=Flag(False))
 def sphere_tank(k, c, materials):
     """Gas sphere on legs that meet it at its equator, with a stair to the platform on its crown. `bands` count from its foot to its crown."""
     R, d = c.radius, k.detail; y = c.clear + R; n = _lod(k, int(min(64, max(28, 9 * R))), 18, 10); arc = lambda a, b, m, out=0: [((R + out) * np.cos(t), y + (R + out) * np.sin(t)) for t in np.linspace(a, b, m)]
@@ -137,6 +137,31 @@ def sphere_tank(k, c, materials):
         k.box((f[0], -1.2, f[2]), (w * 2.6, 3.0, w * 2.6), "concrete", CONC, .3)
     bars(k, [(f, f + (0, y - .1 + R * .1, 0)) for f in feet], w, c.steel, 12, caps=True)
     bars(k, [(feet[i] + (0, h0, 0), feet[(i + 1) % c.legs] + (0, h1, 0)) for i in range(c.legs) for h0, h1 in ((.5, y * .82), (y * .82, .5))], .07, c.steel, 4, to=1)
+    if c.detailed and d < 2:
+        # The column bears through a steel base plate into the existing concrete pedestal.
+        # Keep the fittings within the existing pedestal footprint and tank envelope.
+        plates = [(f[0], .33, f[2], 2.0 * w, .06, 2.0 * w) for f in feet]
+        boxes(k, plates, GALV, to=1)
+        bars(k, [((f[0], y - .35 * w, f[2]), (f[0], y + .20 * w, f[2]))
+                 for f in feet], 1.18 * w, c.steel, 12, caps=True, to=1)
+        # Connection plates at the ends of the existing diagonal braces.
+        for f in feet:
+            radial = np.array([f[0], 0, f[2]]) / r
+            tangent = np.array([-radial[2], 0, radial[0]])
+            for height in (.6, .1 + y * .82):
+                centre = np.array([f[0], height, f[2]])
+                bars(k, [(centre - tangent * .65 * w, centre + tangent * .65 * w)],
+                     .22 * w, c.steel, 4, .58 * w, to=1)
+            if d == 0:
+                # Small exposed anchor nuts and stiffeners; no extra foundation mass.
+                bolts = [(f[0] + sx * .72 * w, f[2] + sz * .72 * w)
+                         for sx in (-1, 1) for sz in (-1, 1)]
+                bars(k, [((x, .36, z), (x, .36 + .12 * w, z)) for x, z in bolts],
+                     .17 * w, GALV, 6, caps=True, to=0)
+                for direction in (radial, -radial, tangent, -tangent):
+                    foot = np.array([f[0], .36, f[2]]) + direction * .85 * w
+                    head = np.array([f[0], .36 + .85 * w, f[2]]) + direction * .44 * w
+                    bars(k, [(foot, head)], .14 * w, c.steel, 4, to=0)
     if c.crown:
         e = max(.9, R * .24); top = y + R + .12; k.box((0, top, 0), (2 * e, .08, 2 * e), *GRATE); rail(k, [(-e, top, -e), (e, top, -e), (e, top, e), (-e, top, e)], closed=True); bars(k, [((0, top - .5, 0), (0, top + .9, 0))], .5, GALV, 12, caps=True, to=1)
     if c.stair:                                                # winds from the ground over the shoulder to the crown
