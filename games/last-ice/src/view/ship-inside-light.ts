@@ -2,7 +2,6 @@ import { CubeCamera, Box3, Color, CubeTexture, DataTexture, DataUtils, HalfFloat
 import { CubeRenderTarget, type WebGPURenderer } from 'three/webgpu';
 import type { V3 } from '../sim/solid';
 import { Held, without } from './light-cull';
-import { inFront } from './light-first';
 import { place, toPicture } from './light-screen';
 import { GameLights, normalWorldOf, SHARE, type Reflected, type Shining } from './light-shade';
 import { LITE } from './materials';
@@ -71,7 +70,7 @@ class RoomLights extends GameLights {
       reflectedLight.directSpecular.mulAssign(smoothstep(0.1, 0.32, roughness));
       If(uMirrorOn.greaterThan(0).and(N.y.greaterThan(0.5)).and(abs(W.y.sub(uMirrorY)).lessThan(0.05)), () => {
         const q = uMirrorM.mul(vec4(W, 1)).toVar(), at = q.xy.div(q.w).add(cameraViewMatrix.mul(vec4(N.x, 0, N.z, 0)).xy.mul(vec2(-0.22, -0.3)));
-        c.assign(mix(uMirror.sample(clamp(at, 0.002, 0.998)).level(roughness.mul(7)).rgb, c, smoothstep(0.5, 0.8, roughness).oneMinus().mul(uMirrorOn).oneMinus()));
+        c.assign(mix(uMirror.sample(clamp(at, 0.002, 0.998)).level(roughness.mul(7).add(Math.log2(SIZE / 0.6)).max(0)).rgb, c, smoothstep(0.5, 0.8, roughness).oneMinus().mul(uMirrorOn).oneMinus()));
       });
     }
     radiance.addAssign(c);
@@ -175,6 +174,8 @@ export function wearTexture(like: Texture): DataTexture {
 
 /** Metres above a wet floor from where it has a mirror of its own; the mirror comes in over the last 2.5. */
 const HIGH = 9;
+/** The mirror of a wet floor as a part of the width and height of the picture. Wet steel is never quite smooth, so finer would not show. */
+const SIZE = 0.42;
 /** The picture that a calm wet floor shows: the room seen from below. One height at a time. */
 export class Mirror {
   readonly floors: { mesh: Mesh; y: number }[] = [];
@@ -208,7 +209,7 @@ export class Mirror {
     const from = new Vector3().setFromMatrixPosition(camera.matrixWorld); if (from.y <= y + 0.05) { u.uMirrorOn.value = 0; this.held.drop(); return; }
     const w = renderer.getDrawingBufferSize(this.size), of = `${y} ${w.x} ${w.y}`; if (!this.held.due(camera, of)) return;
     const t = this.target ??= new RenderTarget(4, 4, { type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, samples: 4 });
-    t.setSize(Math.max(4, Math.round(w.x * 0.6)), Math.max(4, Math.round(w.y * 0.6)));
+    t.setSize(Math.max(4, Math.round(w.x * SIZE)), Math.max(4, Math.round(w.y * SIZE)));
     // The same way as Reflector in three: the camera under the floor, with the floor as its near plane.
     const turn = new Matrix4().extractRotation(camera.matrixWorld), look = new Vector3(0, 0, -1).applyMatrix4(turn), up = new Vector3(0, 1, 0).applyMatrix4(turn), near = renderer.coordinateSystem === WebGPUCoordinateSystem;
     c.position.set(from.x, 2 * y - from.y, from.z); look.y *= -1; up.y *= -1; c.up.copy(up); c.lookAt(look.add(c.position)); c.far = camera.far; c.updateMatrixWorld();
@@ -218,7 +219,7 @@ export class Mirror {
     const plane = new Plane(new Vector3(0, 1, 0), -y - 0.004).applyMatrix4(c.matrixWorldInverse), e = c.projectionMatrix.elements, clip = new Vector4(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
     const q = new Vector4((Math.sign(clip.x) + e[8]!) / e[0]!, (Math.sign(clip.y) + e[9]!) / e[5]!, -1, (1 + e[10]!) / e[14]!); clip.multiplyScalar((near ? 1 : 2) / clip.dot(q)); e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + (near ? 0 : 1); e[14] = clip.w; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     const was = this.floors.map((f) => f.mesh.visible); for (const f of this.floors) if (f.y === y) f.mesh.visible = false;
-    this.aside(renderer, scene, () => { renderer.setRenderTarget(t); inFront(renderer, scene, c, 0.002, () => without(renderer, 0.012, () => renderer.render(scene, c), undefined, camera, 0.002), camera); });
+    this.aside(renderer, scene, () => { renderer.setRenderTarget(t); without(renderer, 0.02, () => renderer.render(scene, c), undefined, camera, 0.003); });
     this.floors.forEach((f, n) => { f.mesh.visible = was[n]!; }); u.uMirror.value = t.texture; u.uMirrorOn.value = Math.min(1, Math.max(0, (HIGH - from.y + y) / 2.5)); u.uMirrorY.value = y; this.held.keep(of);
   }
 }

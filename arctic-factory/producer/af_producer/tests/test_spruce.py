@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 
 from af_producer.structures.kit import Kit
-from af_producer.structures.spruce import _leaves, _shoot_planes, _terminal_shoot
+from af_producer.structures.spruce import _leaves, _shoot_planes, _terminal_shoot, _needle_spraylets
 
 
 class SpruceShootsTest(unittest.TestCase):
@@ -82,6 +82,28 @@ class SpruceShootsTest(unittest.TestCase):
             return np.stack([s, 10 + s * .2, np.zeros_like(s)], axis=1)
         end, _ = _terminal_shoot(along, 9.9, 10, 1, 0)
         self.assertAlmostEqual(end[1, 1], along(np.array([1.03]))[0, 1])
+
+    def test_needle_spraylets_are_radial_narrow_and_deterministic(self):
+        e = np.linspace(.05, .95, 12)
+        v = np.random.RandomState(11).rand(len(e), 5)
+        for go in ((1., 0, 0), (0., 1, 0), (0., -1, 0)):
+            with self.subTest(go=go):
+                offsets, widths, normals = _needle_spraylets(go, e, v, 15.5, .6)
+                self.assertEqual(offsets.shape, (len(e), 3))
+                self.assertEqual(widths.shape, (len(e),))
+                self.assertTrue(np.all(np.isfinite(offsets)))
+                self.assertTrue(np.all(np.isfinite(normals)))
+                size = (.050 + .0025 * 15.5 + .22 * .6 * (1 - e) ** .8) * (.75 + .5 * v[:, 0])
+                np.testing.assert_allclose(np.linalg.norm(offsets, axis=1), size, atol=1e-6)
+                ratio = widths / (.012 + .0020 * 15.5 + .13 * size)
+                self.assertTrue(np.all((ratio >= .65) & (ratio <= .90)))
+                np.testing.assert_allclose(np.linalg.norm(normals, axis=1), 1, atol=1e-6)
+                np.testing.assert_allclose(normals @ np.asarray(go), 0, atol=1e-6)
+                radial = offsets - (offsets @ np.asarray(go))[:, None] * np.asarray(go)
+                self.assertGreater(np.linalg.matrix_rank(radial, tol=1e-5), 1)
+                for x, y in zip((offsets, widths, normals),
+                                _needle_spraylets(go, e, v, 15.5, .6)):
+                    np.testing.assert_array_equal(x, y)
 
     def test_zero_length_shoot_is_ignored(self):
         k = Kit(11, 0, "spruce")

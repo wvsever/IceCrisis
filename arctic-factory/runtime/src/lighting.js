@@ -20,6 +20,9 @@ const RECIPES = {
   clear: { zenith: [460, 1580, 4320], horizon: [8620, 10780, 10750], sunward: [31740, 30420, 26140], glow: 0.10, cloudCover: 0.22, cloudLuminance: 9000 },
   overcast: { zenith: [5900, 6200, 6500], horizon: [3150, 3400, 3700], sunward: [3700, 3900, 4100], glow: 0.02, cloudCover: 1, cloudLuminance: 5600 },
   golden: { zenith: [40, 300, 1120], horizon: [2620, 3310, 2690], sunward: [13560, 11090, 6870], glow: 0.16, cloudCover: 0.35, cloudLuminance: 2400 },
+  // Approximate diffuse luminance in linear RGB cd/m2; no moon, aurora or artificial lamps.
+  twilight: { zenith: [0.65, 1.8, 5.5], horizon: [2.4, 3.8, 6.0], sunward: [8.0, 5.0, 4.0], glow: 0, cloudCover: 0.18, cloudLuminance: 2.8 },
+  night: { zenith: [0.0015, 0.003, 0.008], horizon: [0.004, 0.006, 0.012], sunward: [0.009, 0.011, 0.016], glow: 0, cloudCover: 0.12, cloudLuminance: 0.003 },
 };
 
 const vec3 = (v, fallback, name) => {
@@ -40,7 +43,7 @@ export function normalizeLighting(profile) {
   if (typeof profile?.id !== 'string') throw new Error('Lighting profile needs an id');
   const elevation = number(profile.sunElevationDegrees, undefined, 'sunElevationDegrees', -90, 90);
   const slug = profile.sky?.recipe ?? '', parameters = profile.sky?.parameters ?? {};
-  const model = /overcast/.test(slug) ? 'overcast' : /golden/.test(slug) ? 'golden' : /clear|daylight/.test(slug) ? 'clear' : null;
+  const model = slug === 'blue-hour' ? 'twilight' : slug === 'polar-night' ? 'night' : /overcast/.test(slug) ? 'overcast' : /golden/.test(slug) ? 'golden' : /clear|daylight/.test(slug) ? 'clear' : null;
   if (!model) throw new Error(`Unknown sky recipe ${JSON.stringify(slug)}`);
   const recipe = RECIPES[model];
   const p = name => number(parameters[name], 1, `sky.${name}`, 0);
@@ -72,6 +75,15 @@ export function normalizeLighting(profile) {
     exposureEv100: number(profile.exposureEv100, undefined, 'exposureEv100', -10, 24),
     ignored: Object.keys(parameters).filter(k => !SKY_PARAMETERS.includes(k)).sort(),
   };
+}
+
+/** No direct solar energy reaches the scene once the geometric sun is below the horizon. */
+export const directSunLux = p => p.sun.elevationDegrees > 0 ? p.sun.illuminanceLux : 0;
+
+/** Cloud colour retains chromaticity even when absolute sky luminance is below 1 cd/m². */
+export function cloudRadiance(p) {
+  const body = p.sky.horizon.map((h, i) => h * 0.4 + p.sky.sunward[i] * 0.6);
+  return body[1] > 0 ? body.map(v => v / body[1] * p.sky.cloudLuminance) : [0, 0, 0];
 }
 
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);

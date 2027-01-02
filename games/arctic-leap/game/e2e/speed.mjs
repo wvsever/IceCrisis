@@ -1,6 +1,6 @@
 /**
- * Times the built game at each quality, standing at the start: node e2e/speed.mjs [out.json] [--gpu] [--root=<games/arctic-leap/game of a worktree>]... [--quality=low]... [--backend=webgpu|webgl2] [--seconds=15] [--repeat=2] [--headless] [--extra=ahead=2]...
- * Each --extra times the same build once more with that in its address, such as ahead=2 for a shorter queue of pictures.
+ * Times the built game at each quality, standing at the start: node e2e/speed.mjs [out.json] [--gpu] [--root=<games/arctic-leap/game of a worktree>]... [--quality=low]... [--backend=webgpu|webgl2] [--seconds=15] [--repeat=2] [--headless] [--extra=WORD=VALUE]...
+ * Each --extra times the same build once more with that in its address, to measure what one part costs.
  * Every root needs its own build in dist/. Two are timed in turn: A B, A B. Leave the window in front and do not touch the computer.
  * Without --gpu it draws in software. That only shows that the script works, and the result says so.
  */

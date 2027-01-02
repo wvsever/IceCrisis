@@ -1,0 +1,55 @@
+# Huts, cabins and hulls of many makers on one site, as a camp grows over the years.
+schemaVersion: 1
+kind: collection
+id: field-camp
+title: Huts and cabins of a field camp
+part: {asset: AF-STATION-002}
+members:
+  - definition: round-hut
+    id: camp-hut
+    variants:
+      count: 5
+      seed: 19
+      fields:
+        parameters.radius: {min: 1.8, max: 3.0, step: 0.1}
+        parameters.squash: {min: 0.8, max: 1.1, step: 0.05}
+        parameters.facets: {choices: [true, false], weights: [1, 2]}
+        parameters.sides: {choices: [8, 10, 12]}
+        parameters.legs: {min: 0.5, max: 1.7, step: 0.1}
+        parameters.windows: {min: 4, max: 7, step: 1}
+        parameters.hatch: {choices: [none, dome, vent]}
+        parameters.porch: {choices: [0, 1.2], weights: [2, 1]}
+        parameters.stripe.height: {choices: [0, 0.4, 0.8]}
+        materials.shell.tint: {choices: [[0.62, 0.10, 0.05], [0.72, 0.25, 0.04], [0.80, 0.58, 0.10], [0.10, 0.27, 0.36], [0.14, 0.34, 0.24], [0.84, 0.845, 0.83]]}
+        materials.accent.tint: {choices: [[0.84, 0.85, 0.84], [0.13, 0.14, 0.15], [0.80, 0.58, 0.10]]}
+  - definition: station-cabin-striped
+    id: camp-cabin
+    variants:
+      count: 5
+      seed: 23
+      fields:
+        parameters.length: {min: 6.5, max: 13.0, step: 0.5}
+        parameters.height: {min: 2.7, max: 3.3, step: 0.1}
+        parameters.corner: {choices: [4, 7, 14, 40]}
+        parameters.windows: {min: 2, max: 5, step: 1}
+        parameters.windowShape: {choices: [square, round]}
+        parameters.legs: {min: 0.7, max: 2.2, step: 0.1}
+        parameters.stripe.height: {choices: [0, 0.3, 0.45, 0.8]}
+        parameters.porch: {choices: [0, 1.3]}
+        parameters.solar: {choices: [true, false], weights: [1, 3]}
+        materials.shell.tint: {choices: [[0.84, 0.84, 0.81], [0.56, 0.11, 0.06], [0.80, 0.45, 0.06], [0.12, 0.25, 0.42], [0.15, 0.33, 0.28], [0.30, 0.32, 0.34]]}
+        materials.accent.tint: {choices: [[0.62, 0.11, 0.07], [0.84, 0.84, 0.81], [0.80, 0.58, 0.10], [0.10, 0.20, 0.36]]}
+        materials.ends.tint: {choices: [[0.62, 0.11, 0.07], [0.84, 0.84, 0.81], [0.16, 0.17, 0.18], [0.80, 0.58, 0.10]]}
+  - definition: tube-station
+    id: camp-hull
+    variants:
+      count: 3
+      seed: 2
+      fields:
+        parameters.length: {min: 22.0, max: 32.0, step: 1.0}
+        parameters.clearance: {min: 1.9, max: 3.4, step: 0.1}
+        parameters.leg.style: {choices: [v, columns, skis, piston]}
+        parameters.nose: {min: 1.6, max: 4.0, step: 0.2}
+        materials.facade: {choices: [facade-white, facade-red, facade-blue, facade-moss]}
+        materials.crown: {choices: [facade-white, facade-graphite]}
+        materials.nose: {choices: [facade-ochre, facade-white, facade-graphite]}

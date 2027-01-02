@@ -46,7 +46,115 @@
     "profiles": [
       {"id": "neutral-overcast", "sunAzimuthDegrees": 215, "sunElevationDegrees": 32, "sunColour": [1, 0.98, 0.95], "sunIlluminanceLux": 12000, "sky": {"recipe": "overcast", "parameters": {"zenithScale": 1.15, "horizonScale": 0.9, "cloudCover": 0.7, "cloudLuminance": 4300}}, "haze": {"colour": [0.94, 0.97, 1], "densityPerMetre": 0.00004, "heightFalloffMetres": 900}, "weather": "overcast", "exposureEv100": 12.4},
       {"id": "clear-daylight", "sunAzimuthDegrees": 155, "sunElevationDegrees": 28, "sunColour": [1, 0.94, 0.86], "sunIlluminanceLux": 82000, "sky": {"recipe": "clear", "parameters": {}}, "haze": {"colour": [1, 1, 1], "densityPerMetre": 0.00004, "heightFalloffMetres": 1100}, "weather": "clear", "exposureEv100": 13.7},
-      {"id": "golden-hour", "sunAzimuthDegrees": 318, "sunElevationDegrees": 9, "sunColour": [1, 0.63, 0.34], "sunIlluminanceLux": 26000, "sky": {"recipe": "golden-hour", "parameters": {}}, "haze": {"colour": [1, 1, 1], "densityPerMetre": 0.000032, "heightFalloffMetres": 900}, "weather": "clear", "exposureEv100": 11.7}
+      {"id": "golden-hour", "sunAzimuthDegrees": 318, "sunElevationDegrees": 9, "sunColour": [1, 0.63, 0.34], "sunIlluminanceLux": 26000, "sky": {"recipe": "golden-hour", "parameters": {}}, "haze": {"colour": [1, 1, 1], "densityPerMetre": 0.000032, "heightFalloffMetres": 900}, "weather": "clear", "exposureEv100": 11.7},
+      {
+        "id": "sunrise",
+        "sunAzimuthDegrees": 85,
+        "sunElevationDegrees": 5,
+        "sunColour": [
+          1,
+          0.68,
+          0.43
+        ],
+        "sunIlluminanceLux": 17000,
+        "sky": {
+          "recipe": "golden-hour",
+          "parameters": {
+            "luminanceScale": 0.65
+          }
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 0.000032,
+          "heightFalloffMetres": 900
+        },
+        "weather": "clear",
+        "exposureEv100": 10.8
+      },
+      {
+        "id": "sunset",
+        "sunAzimuthDegrees": 275,
+        "sunElevationDegrees": 4,
+        "sunColour": [
+          1,
+          0.54,
+          0.29
+        ],
+        "sunIlluminanceLux": 12500,
+        "sky": {
+          "recipe": "golden-hour",
+          "parameters": {
+            "luminanceScale": 0.48
+          }
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 0.000032,
+          "heightFalloffMetres": 900
+        },
+        "weather": "clear",
+        "exposureEv100": 10.2
+      },
+      {
+        "id": "blue-hour",
+        "sunAzimuthDegrees": 275,
+        "sunElevationDegrees": -6,
+        "sunColour": [
+          1,
+          1,
+          1
+        ],
+        "sunIlluminanceLux": 0,
+        "sky": {
+          "recipe": "blue-hour",
+          "parameters": {}
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 0.000032,
+          "heightFalloffMetres": 900
+        },
+        "weather": "clear",
+        "exposureEv100": 3.5
+      },
+      {
+        "id": "polar-night",
+        "sunAzimuthDegrees": 180,
+        "sunElevationDegrees": -15,
+        "sunColour": [
+          1,
+          1,
+          1
+        ],
+        "sunIlluminanceLux": 0,
+        "sky": {
+          "recipe": "polar-night",
+          "parameters": {}
+        },
+        "haze": {
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "densityPerMetre": 0.000032,
+          "heightFalloffMetres": 900
+        },
+        "weather": "clear",
+        "exposureEv100": -3
+      }
     ]
   },
   "clearanceAnchors": [

@@ -1,0 +1,20 @@
+# Cabins that share the frame of the station module and differ in nearly everything else.
+schemaVersion: 1
+id: station-cabin
+abstract: true
+extends: station-module
+title: Station cabin
+part: {asset: AF-STATION-002}
+variations:
+  striped:
+    title: Cabin with a stripe and a wind trap
+    parameters: {length: 10.0, windows: 4, stripe: {height: 0.45, y: 0.45}, porch: 1.3}
+    materials: {shell: {tint: [0.84, 0.84, 0.81]}, accent: {tint: [0.62, 0.11, 0.07]}, ends: {tint: [0.62, 0.11, 0.07]}}
+  sledge:
+    title: Cabin on runners, with portholes
+    parameters: {length: 7.0, legs: 0.7, windows: 3, windowShape: round, skids: true, corner: 5}
+    materials: {shell: {tint: [0.80, 0.45, 0.06]}, ends: {tint: [0.16, 0.17, 0.18]}}
+  solar:
+    title: Cabin with solar modules on its sides
+    parameters: {length: 12.0, height: 3.3, windows: 5, solar: true, legs: 2.0, corner: 30}
+    materials: {shell: {tint: [0.15, 0.33, 0.28]}, ends: {tint: [0.80, 0.80, 0.76]}}

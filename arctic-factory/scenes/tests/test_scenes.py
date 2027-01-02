@@ -384,7 +384,7 @@ class Layout(unittest.TestCase):
             "missing \\['golden-hour'\\]": edit(["lighting", "profiles", 2], None),
             "is not one of": edit(["lighting", "profiles", 0, "sky", "recipe"], "hdri"),
             "must be 'untested'": edit(["adapters", 0, "status"], "compatible"),
-            "is less than 0": edit(["lighting", "profiles", 0, "sunElevationDegrees"], -3),
+            "is less than -90": edit(["lighting", "profiles", 0, "sunElevationDegrees"], -91),
         }
         valid = canonical.read_json(LAYOUT)
         check_layout(valid)

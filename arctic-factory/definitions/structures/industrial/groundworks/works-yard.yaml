@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: works-yard
+title: Worked yard of an industrial estate
+generator: yard-surface
+part: {asset: AF-INDUSTRY-001}
+parameters:
+  size: [174, 114]
+  snow: 0.62
+  bank: 1.0
+  lanes:
+    - {width: 9, points: [[-86, 14], [-40, 13], [10, 14], [60, 13], [84, 14]]}
+    - {width: 7, points: [[-82, 14], [-80, -14], [-40, -16], [20, -14], [74, -15], [80, 13]]}
+    - {width: 6, points: [[6, 14], [5, -14]]}
+    - {width: 8, points: [[40, 14], [42, 44]]}
+    - {width: 8, points: [[-42, 13], [-43, 42]]}
+provenance: {source: original-design}

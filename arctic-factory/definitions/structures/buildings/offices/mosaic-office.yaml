@@ -1,0 +1,35 @@
+# Five storeys of housing administration: pale panels with coloured ones strewn among them, balconies and a deep red stair tower.
+schemaVersion: 1
+id: mosaic-office
+extends: office-block
+title: Office with a coloured mosaic front
+parameters: {width: 27.0, depth: 13.0, storeys: 5, groundHeight: 3.8, storeyHeight: 3.2, cladding: staggered, panels: 1.35}
+materials: {facade: facade-white, accent: facade-petrol, trim: {surface: painted-steel, tint: [0.30, 0.32, 0.33], wear: 0.15}}
+changes:
+  set:
+    entrance: {x: 3.0, width: 4.4}
+    front-rows: {spacing: 3.0, width: 1.5, storeys: [2, 3, 4, 5], span: [-1, 0.72]}
+  add:
+    - {id: shop-glass, type: glazing, host: main.front, storeys: [1], margin: 0.8, pane: 1.5, sill: 0.4, height: 2.7, lit: 0.8}
+    - {id: colours, type: mosaic, host: main.front, storeys: [2, 3, 4, 5], width: 1.35, share: 0.42, rows: 2, seed: 4, finishes: [facade-petrol, facade-ochre, facade-rust, facade-blue]}
+    - {id: colours-right, type: mosaic, host: main.right, storeys: [2, 3, 4, 5], width: 1.35, share: 0.25, rows: 2, seed: 9, finishes: [facade-petrol, facade-ochre, facade-rust, facade-blue]}
+    - {id: balcony, type: balcony, host: main.front, x: 11.4, storey: 2, width: 3.2, rail: glass}
+    - {id: balcony-3, type: balcony, host: main.front, x: 11.4, storey: 3, width: 3.2, rail: glass}
+    - {id: balcony-4, type: balcony, host: main.front, x: 11.4, storey: 4, width: 3.2, rail: glass}
+    - {id: balcony-5, type: balcony, host: main.front, x: 11.4, storey: 5, width: 3.2, rail: glass}
+    - {id: balcony-doors, type: glazing, host: main.front, storeys: [2, 3, 4, 5], span: [0.74, 0.96], margin: 0, sill: 0.1, height: 2.3, pane: 1.4, ledge: false}
+    - {id: tower, type: wing, position: [-16.5, 0, 1.0], width: 6.0, depth: 7.0, storeys: 6, groundHeight: 3.8, storeyHeight: 3.2, finish: facade-red, roof: {parapet: 0.5}}
+    - {id: tower-glass, type: glazing, host: tower.front, margin: 2.0, pane: 1.0, sill: 0.1, height: 2.9, lit: 0.9, blinds: 0, ledge: false}
+variations:
+  low:
+    title: Low office with a coloured mosaic front
+    parameters: {storeys: 3}
+    materials: {facade: facade-graphite, accent: facade-ochre}
+    changes:
+      remove: [balcony-4, balcony-5]
+      set:
+        front-rows: {storeys: [2, 3]}
+        colours: {storeys: [2, 3]}
+        colours-right: {storeys: [2, 3]}
+        balcony-doors: {storeys: [2, 3]}
+        tower: {storeys: 4, finish: brick-dark}

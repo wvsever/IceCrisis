@@ -85,6 +85,24 @@ class OfficeTest(unittest.TestCase):
         k = drawn(design, 1); low = [c for c in k.chunks if c[4][0] == INDEX["facade-coating"]]
         self.assertGreater(min(c[0][:, 1].min() for c in low), .9); self.assertLess(min(c[0][:, 1].min() for c in k.chunks), -2.5)
 
+    def test_every_roof_form_closes_on_its_walls(self):
+        """Each form rises above the eaves and covers the corners of the building, at every level of detail."""
+        for form, pitch in (("gable", 20), ("mono", 10), ("gambrel", 50), ("hip", 25), ("mansard", 60), ("barrel", 20)):
+            x = resolved(OFFICE.replace("storeys: 2}", f"storeys: 2, roof: {{form: {form}, pitch: {pitch}}}}}")); eave = office_block.plan(x.parameters, x.components).volumes["main"].eave
+            for detail in range(3):
+                with self.subTest(form, detail=detail):
+                    top = np.concatenate([c[0] for c in drawn(x, detail).chunks]); top = top[top[:, 1] > eave - .6]
+                    self.assertGreater(top[:, 1].max(), eave + .8); self.assertGreaterEqual(np.ptp(top[:, 0]), 20); self.assertGreaterEqual(np.ptp(top[:, 2]), 10)
+        with self.assertRaisesRegex(DefinitionError, "a mono roof has a pitch between 3 and 22"):
+            resolved(OFFICE.replace("storeys: 2}", "storeys: 2, roof: {form: mono, pitch: 40}}"))
+
+    def test_colours_reach_their_walls(self):
+        """From upperFrom on the walls have the second colour, and below it none of it."""
+        design = resolved(OFFICE.replace("storeys: 2}", "storeys: 2, upperFrom: 2}\nmaterials: {facade: {tint: [0.5, 0.1, 0.1]}, upper: {tint: [0.1, 0.1, 0.5]}}")); p = design.parameters
+        for detail in range(3):
+            skin = [c for c in drawn(design, detail).chunks if c[4][0] == INDEX["facade-coating"]]; of = lambda tint: np.concatenate([c[0] for c in skin if np.allclose(c[3][..., :3], tint, atol=.02)])
+            self.assertGreater(of((.1, .1, .5))[:, 1].min(), p.floor + 2); self.assertLess(of((.5, .1, .1))[:, 1].min(), p.floor + .5)
+
 
 class StationTest(unittest.TestCase):
     def test_a_link_meets_both_halls(self):
@@ -131,13 +149,13 @@ class DefinedTest(unittest.TestCase):
         lib = definitions.library()
         for asset in ("AF-OFFICE-001", "AF-STATION-002"):
             for name in lib.made(asset):
-                if name[-3:].isdecimal() and name[-3:] > "002":                       # two of each series; `definitions check --levels` looks at all
+                if name[-3:] != "002":                       # the second of each series; test_definitions looks at the first, the last and all others
                     continue
                 with self.subTest(name):
                     self.assertEqual(definitions.levels(lib.resolve(name)), [])
 
     def test_series_differ_and_repeat(self):
-        for series, count in (("town-office", 6), ("quay-office", 4), ("polar-station", 6)):
+        for series, count in (("town-office", 6), ("quay-office", 4), ("polar-station", 6), ("gabled-office", 5), ("camp-hut", 5), ("camp-cabin", 5)):
             ids = [f"{series}-{i + 1:03d}" for i in range(count)]; made = [definitions.digest(definitions.Library().resolve(i)) for i in ids[:2]]
             self.assertEqual(made, [definitions.digest(definitions.library().resolve(i)) for i in ids[:2]])
             self.assertEqual(len({definitions.digest(definitions.library().resolve(i)) for i in ids}), count)

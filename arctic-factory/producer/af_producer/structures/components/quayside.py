@@ -5,7 +5,7 @@ face, +Z the water, x runs along it. Those of the deck draw at the origin, stand
 """
 from contextlib import contextmanager
 import numpy as np
-from ..harbour import (BLACK, CONC, GALV, ROPE, RUST, _bar, _barrel, _bollard, _chain, _coil, _curve, _drain, _eye, _forklift, _great_tyre, _hawser,
+from ..harbour import (BLACK, CONC, GALV, ROPE, RUST, _bar, _barrel, _bollard, _chain, _coil, _curve, _drain, _drain_grating, _eye, _forklift, _great_tyre, _hawser,
                        _ladder, _life_ring, _lod, _pallet, _panel_fender, _service_post, _street_lamp, _tub, _wall_ladder, _wheel_bin, _wrapped)
 
 
@@ -156,7 +156,7 @@ def hatch(k, p, yaw):
 def channel(k, p, yaw, length=26.0):
     """Grating over a drain that runs along the quay."""
     with _turned(k, p, yaw) as (x, y, z):
-        k.box((x, y + .006, z), (.36, .018, length), "metal", (.40, .40, .39), .6, skip="-y", cell=_lod(k, .5, 2))
+        _drain_grating(k, x, y, z, length, .36)
 
 
 def pedestal_crane(k, paint=(.74, .49, .10), slew=48.0, luff=34.0, drop=3.6):

@@ -1,0 +1,17 @@
+# The hut of a field party: shells of glass fibre, carried in by helicopter and bolted together on the spot.
+schemaVersion: 1
+id: round-hut
+generator: round-hut
+title: Round field hut, red
+part: {asset: AF-STATION-002}
+parameters: {radius: 1.9, squash: 0.85, legs: 0.9, windows: 5}
+variations:
+  observatory:
+    title: Round hut with a clear dome, for watching the sky
+    parameters: {radius: 2.6, squash: 0.95, legs: 1.6, legCount: 8, windows: 7, hatch: dome, porch: 1.2, stripe: {height: 0.5, y: 0.2}}
+    materials: {shell: {tint: [0.10, 0.27, 0.36]}, accent: {tint: [0.86, 0.66, 0.14]}}
+  folded:
+    title: Folded dome in facets, white and orange
+    parameters: {radius: 4.2, squash: 0.8, facets: true, sides: 12, tuck: 0.3, legs: 0, windows: 7, window: 0.42, porch: 1.8}
+    materials: {shell: {tint: [0.84, 0.845, 0.83]}, crown: {finish: shell-orange}, accent: {finish: shell-orange}}
+provenance: {source: original-design}

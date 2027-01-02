@@ -1,0 +1,28 @@
+schemaVersion: 1
+id: fuel-quay
+title: L-shaped fuel quay with tanks and a light
+generator: quay
+part: {asset: AF-HARBOUR-001}
+parameters:
+  length: 32
+  width: 10
+  deck: 2.4
+  face: sheet-pile
+  head: {width: 24, length: 10, offset: 7}
+  stripes: [red, white]
+  markings: {edge: white}
+  snow: {depth: 1, lane: [[-16, 2], [16, 2]]}
+materials:
+  piles: {tint: [0.2, 0.26, 0.3], wear: 0.5}
+components:
+  - {id: tanks, type: tank, position: [-2.9, 0, -9], repeat: {count: 3, step: [0, 0, 7]}, radius: 1.3, length: 5.4, band: red}
+  - {id: silo, type: tank, position: [14.5, 0, -21], lying: false, radius: 2.2, length: 7, paint: [0.7, 0.72, 0.73], band: blue}
+  - {id: pump-house, type: shed, position: [6, 0, -22], rotation: {yaw: 90}, width: 3.4, length: 5, height: 2.8, cladding: plaster, paint: orange, trim: white, roof: {form: flat, overhang: 0.4, paint: [0.3, 0.31, 0.32]}, windows: 2, door: {width: 1.2, kind: double, paint: white}}
+  - {id: light, type: beacon, position: [-3, 0, -23.5], height: 5, width: 1.2, form: lattice, bands: [green, white, green], cap: green}
+  - {id: reel, type: cable-reel, position: [2, 0, 9], radius: 1.1, cable: [0.5, 0.1, 0.08]}
+  - {id: fenders, type: panel-fender, host: head-port, position: [0, 0, 0]}
+  - {id: ladder, type: ladder, host: port, position: [0, 0, 4]}
+  - {id: bollards, type: bollard, host: port, position: [0, 0, -14], repeat: {count: 3, step: [0, 0, 11]}, paint: red}
+  - {id: rollers, type: roller-fender, host: sea, position: [-8, 0, 0], repeat: {count: 3, step: [8, 0, 0]}}
+  - {id: lamp, type: lamp, position: [4.3, 0, -6], style: twin, height: 7, paint: white}
+provenance: {source: original-design}

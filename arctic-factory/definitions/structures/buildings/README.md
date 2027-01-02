@@ -3,8 +3,8 @@
 Houses, offices, research stations and other buildings. Keep an exact reconstruction (`exact: true`) apart from the bases that others extend, and say in `provenance` what it rests on.
 
 - [aguilonius-headquarters.yaml](aguilonius-headquarters.yaml): the head office of Charge Rage, part `office` of AF-LANDMARK-001, drawn by the generator `terrace-office`. The [photographic review](../../../docs/aguilonius-photo-review.md#migration-to-a-definition) says which value holds which correction.
-- [offices/](offices): part of AF-OFFICE-001, drawn by `office-block`. `office-block` is the base; `municipal-office`, `harbour-office` (on piles, also in red and with a workshop) and `glass-office` are designs of their own, and `town-offices` samples ten more.
-- [stations/](stations): AF-STATION-002, and the five modules of AF-STATION-001. `station-module` draws the cabins, `raised-station` halls on legs (`ridge-station`, `linked-station`, `coast-station` on piers for rough rock, and six sampled in `polar-stations`), and `outpost` puts other definitions round a deck (`field-outpost`). The `site-*` files are equipment that only goes into something larger.
+- [offices/](offices): part of AF-OFFICE-001, drawn by `office-block`. `office-block` is the base; `municipal-office`, `harbour-office` (on piles, also in red and with a workshop) `glass-office`, `mansard-office`, `stacked-office`, `barrel-office`, `mosaic-office` and `hip-office` are designs of their own. `town-offices` samples ten more and `new-town-offices` seventeen in many shapes and colours.
+- [stations/](stations): AF-STATION-002, and the five modules of AF-STATION-001. `station-module` draws the cabins, `raised-station` halls on legs (`ridge-station`, `linked-station`, `coast-station` on piers for rough rock, and six sampled in `polar-stations`), `round-hut` domes and globes, smooth or folded, and `outpost` puts other definitions round a deck (`field-outpost`). `tube-station` and `ski-station` are halls with other ends and legs, and `field-camp` samples thirteen huts, cabins and hulls. The `site-*` files are equipment that only goes into something larger.
 
 To make another office, extend one of these and change what differs. The wall components place themselves: `windows` and `glazing` divide the wall, and leave out what a wing, a door or an entrance hides.
 
@@ -18,6 +18,23 @@ materials: {facade: boards-yellow}
 changes:
   set: {entrance: {x: 3.0}}
 ```
+
+### What gives offices and stations their shape and colour
+
+| Attribute | Values |
+|---|---|
+| `roof.form` | `flat`, `gable`, `mono` (3 to 22 degrees), `gambrel`, `hip`, `mansard`, `barrel`; with `pitch`, `height`, `ridge`, `overhang`, `cover` (`smooth`, `seamed`) |
+| `cladding` | `panels`, `smooth`, `battens`, `planks`, `cassettes`, `staggered` |
+| `upperFrom`, `band` | The storey from which the walls take the colour `upper`, and a stripe at each floor |
+| Wings | `raise` lifts a wing off the ground on columns; each has its own roof and `finish` |
+| On walls | `windows` (`shape: round`, `surround`, `shutters`), `band`, `mosaic`, `balcony`, `bay`, `sunshade`, `louvres`, `accent`, `fins`, `sign` |
+| On roofs | `chimney`, `skylight`, `flagpole`, `lantern`, `dome`, `antenna-mast`, `solar-rack`, `air-handler`, `vent-stack` |
+| Raised halls | `round`, `nose`, `taper`, and `leg.style`: `piston`, `columns`, `v`, `skis` |
+| Cabins | `corner`, `windowShape`, `stripe`, `porch`, `skids`, `solar` |
+| Round huts | `radius`, `squash`, `tuck`, `facets`, `sides`, `legs`, `windows`, `stripe`, `porch`, `hatch` |
+| Colour slots | `facade`, `upper`, `gable`, `trim`, `windows`, `frame`, `shutters`, `door`, `accent`, `roof`, `foundation`; cabins and huts use `shell`, `accent` and, for cabins, `ends` |
+
+`shape`, `look` and [palettes](../../palettes) work here as for every structure. `python -m af_producer.structures.definitions generators office-block` prints every setting with its limits.
 
 ## Houses
 
