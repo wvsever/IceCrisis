@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newCar, PICKUP, slideOf, type Car } from '../../../arctic-engine/sim/car.ts';
 import { autopilot } from '../src/sim/driver.ts';
 import { newDrift, turned } from '../src/sim/donut.ts';
-import { check, pack, Recorder, unpack } from '../src/sim/replay.ts';
+import { check, course, pack, Recorder, unpack } from '../src/sim/replay.ts';
 import { CHAIN, COUNTDOWN, DT, IDLE, LONG, newRun, over, POINTS, step, type Keys, type Run } from '../src/sim/run.ts';
 import { yard as made } from '../src/sim/yard.ts';
 import { plays } from './person.ts';
@@ -49,5 +49,9 @@ describe('a run', () => {
   it('goes as a replay, and not as a made-up score', () => {
     const r = newRun(yard, 7), log = new Recorder(); play(r, (run) => autopilot(yard, run), COUNTDOWN + LONG, log); expect(over(r)).toBe(true); expect(r.score).toBeGreaterThan(1500); const given = JSON.parse(JSON.stringify(log.of(r)));
     expect(check(yard, given, 7)).toHaveProperty('run'); expect(check(yard, { ...given, score: given.score + 1 })).toHaveProperty('wrong'); expect(check(yard, given, 8)).toHaveProperty('wrong'); expect(check(yard, { ...given, keys: given.keys.slice(2) })).toHaveProperty('wrong'); expect(check(yard, { ...given, keys: [1 << 20, COUNTDOWN + LONG] })).toHaveProperty('wrong'); expect(check(yard, null)).toHaveProperty('wrong');
+  });
+  it('tells the points of a replay at each moment, to race against', () => {
+    const r = newRun(yard, 7), log = new Recorder(), seen = new Map<number, number>(); play(r, (run) => { if (run.tick % 600 === 0 && run.tick >= 0) seen.set(run.tick, run.score); return autopilot(yard, run); }, COUNTDOWN + LONG, log); const line = course(); check(yard, log.of(r), 7, line.watch);
+    expect(line.points).toHaveLength(LONG + 1); for (const [tick, score] of seen) expect(line.points[tick]).toBe(score); expect(line.points.at(-1)).toBe(r.score);
   });
 });
